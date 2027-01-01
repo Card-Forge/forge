@@ -1,7 +1,6 @@
 A reference guide for scripting cards using the API parsed by the Forge engine.
 
 # Base Structure
-By opening any file in the */res/cardsfolder* directory you can see the basic syntax of how the data is created.  
 Here's an example of a vanilla creature:
 ```
 Name:Vanilla Creature
@@ -53,6 +52,9 @@ Metadata like rarity gets placed in edition definition files. These can be found
 - AI SVars right before the Oracle
 - try to avoid writing default params to keep scripts concise
   - e.g. just `SP$ Draw` instead of `SP$ Draw | Defined$ You | NumCards$ 1`
+
+## Checking scripts
+The card-script linter checks scripts against the engine code and finds mistakes such as misspelt parameters. It runs automatically on every pull request that changes card scripts, but it is recommended to run it yourself before you open a pull request. [Card-script linting](../Development/Card-Script-Linting.md) explains how to run it and what its findings mean.
 
 # Keywords
 All keywords need to be prepended with "K:" to be parsed correctly. Each keyword must appear on a separate line.
@@ -145,10 +147,6 @@ CARDNAME is replaced by the card's name ingame.
 - You may choose not to untap CARDNAME during your untap step.
 
 # General SVars
-* `SoundEffect:<file.mp3>`
-
-The sound system supports a special SVar that defines the sound that should be played when the spell is cast.
-
 * `<Name>:Count$<Parameters>`
 
 Count is our general value computation function. It's quite varied with a lot of different things it can calculate and is often being updated. There are way too many parameters that introducing all here doesn't really help. Refer to the `AbilityUtils.xCount` method in the code if you're looking for a specific case.
@@ -188,7 +186,7 @@ Creatures with "Multiple" in this SVar will always be preferred when the AI equi
 * `DiscardMe`
 
 * `SacMe:{1-6}`
-The AI will sacrifice these cards to pay costs. The higher the number the higher the priority. Example: *Hatching Plans* has `SVar:SacMe:5`.
+The AI will prefer sacrificing these cards and plays against them get penalized instead if an opponent controls them. A higher number means the priority would even justify no other benefit is needed, so only use 6 when having it on your board actively hurts you. Example: *Hatching Plans* has `SVar:SacMe:5`.
 
 * `EndOfTurnLeavePlay:True`
 

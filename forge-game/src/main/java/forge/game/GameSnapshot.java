@@ -90,6 +90,7 @@ public class GameSnapshot {
         for (Player p : fromGame.getPlayers()) {
             Player toPlayer = findBy(toGame, p);
             p.copyCommandersToSnapshot(toPlayer, c -> findBy(toGame, c));
+            p.copyKnownTopCardToSnapshot(toPlayer, c -> findBy(toGame, c));
             if (!restore) {
                 // Only wire these while storing: an effect card created after the
                 // snapshot was taken has no counterpart to map on the way back, and
@@ -189,6 +190,7 @@ public class GameSnapshot {
         newPlayer.setLibrarySearched(origPlayer.getLibrarySearched());
         newPlayer.setSpellsCastLastTurn(origPlayer.getSpellsCastLastTurn());
         newPlayer.setCommitedCrimeThisTurn(origPlayer.getCommittedCrimeThisTurn());
+        newPlayer.setDilemmasFacedThisTurn(origPlayer.getDilemmasFacedThisTurn());
         newPlayer.setExpentThisTurn(origPlayer.getExpentThisTurn());
         for (int j = 0; j < origPlayer.getSpellsCastThisTurn(); j++) {
             newPlayer.addSpellCastThisTurn();

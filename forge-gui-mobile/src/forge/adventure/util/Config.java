@@ -27,9 +27,11 @@ import forge.util.FileUtil;
 
 import java.io.*;
 import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.*;
+import java.util.function.Supplier;
 
 /**
  * Main resource class to access files from the selected adventure
@@ -41,6 +43,10 @@ public class Config {
     private final String commonPrefix;
     private final HashMap<String, FileHandle> Cache = new HashMap<>();
     private ConfigData configData;
+    private String[] planeRestrictedEditions, planeAllowedEditions;
+    private boolean excludedSetsNoticePending, placeIgnoresExcludedSets, resourcesLoaded;
+    private Set<String> excludedEditionCodes = Collections.emptySet();
+    private Set<String> partlyExcludedEditionCodes = Collections.emptySet();
     private final String[] adventures;
     private SettingData settingsData;
     private String Lang = "en-us";
@@ -49,8 +55,8 @@ public class Config {
     private ObjectMap<PointOfInterestData, Array<Sprite>> poiSprites = new ObjectMap<>();
     private ObjectMap<String, ObjectMap<String, Array<Sprite>>> animatedSprites = new ObjectMap<>();
 
-    private final FolderDeckCatalog preconDeckCatalog = new FolderDeckCatalog("decks/starter/precon/");
-    private final FolderDeckCatalog commanderPreconDeckCatalog = new FolderDeckCatalog("decks/starter/commanderprecon/");
+    private final FolderDeckCatalog preconDeckCatalog = new FolderDeckCatalog("decks/starter/precon/", false);
+    private final FolderDeckCatalog commanderPreconDeckCatalog = new FolderDeckCatalog("decks/starter/commanderprecon/", true);
     private static final StringBuilder stringBuilder = new StringBuilder(256);
     private static final HashMap<String, String> langPathsMap = new HashMap<>(512);
 
@@ -91,18 +97,6 @@ public class Config {
         }
         if (settingsData.videomode == null || settingsData.videomode.isEmpty())
             settingsData.videomode = "720p";
-        //reward card display fine tune
-        if (settingsData.rewardCardAdj == null || settingsData.rewardCardAdj == 0f)
-            settingsData.rewardCardAdj = 1f;
-        //tooltip fine tune
-        if (settingsData.cardTooltipAdj == null || settingsData.cardTooltipAdj == 0f)
-            settingsData.cardTooltipAdj = 1f;
-        //reward card display fine tune landscape
-        if (settingsData.rewardCardAdjLandscape == null || settingsData.rewardCardAdjLandscape == 0f)
-            settingsData.rewardCardAdjLandscape = 1f;
-        //tooltip fine tune landscape
-        if (settingsData.cardTooltipAdjLandscape == null || settingsData.cardTooltipAdjLandscape == 0f)
-            settingsData.cardTooltipAdjLandscape = 1f;
 
         //prefix = "forge-gui/res/adventure/Shandalar/";
         prefix = getPlanePath(settingsData.plane);
@@ -142,6 +136,102 @@ public class Config {
 
     public ConfigData getConfigData() {
         return configData;
+    }
+
+    /** False where the content's author ignores excluded sets, which keeps every card. */
+    public boolean appliesUserExclusions() {
+        return !CardDb.areExclusionsLifted() && FModel.getMagicDb().getCommonCards().hasPrintExclusion();
+    }
+
+    /** The editions the player excludes as a whole, kept from the last change so card choices need not scan every edition. */
+    public Set<String> getExcludedEditionCodes() {
+        return CardDb.areExclusionsLifted() ? Collections.emptySet() : excludedEditionCodes;
+    }
+
+    /** The editions with only some prints excluded, kept from the last change as the whole ones are. */
+    public Set<String> getPartlyExcludedEditionCodes() {
+        return CardDb.areExclusionsLifted() ? Collections.emptySet() : partlyExcludedEditionCodes;
+    }
+
+    /** Whether a dungeon, town or enemy lifts the player's exclusions here, rather than the whole plane. */
+    public boolean liftsExclusionsLocally() {
+        return CardDb.areExclusionsLifted() && !configData.ignoreExcludedSets;
+    }
+
+    /** Lifts the player's exclusions while the player is in a dungeon or town whose author ignores them. */
+    public void setPlaceIgnoresExcludedSets(boolean ignores) {
+        if (placeIgnoresExcludedSets == ignores || !resourcesLoaded)
+            return;
+        placeIgnoresExcludedSets = ignores;
+        if (configData.ignoreExcludedSets)
+            return;  // the whole plane already lifts them
+        applyUserExclusions();
+        applyTokenEditionFilter();
+    }
+
+    /** Runs the body with the player's exclusions lifted, for an enemy whose author ignores them. */
+    public <T> T withExclusionsLifted(Supplier<T> body) {
+        if (CardDb.areExclusionsLifted())
+            return body.get();
+        // the edition lists hold the player's whole-set exclusions, so the plane's own lists stand in while the body runs
+        String[] restricted = configData.restrictedEditions, allowed = configData.allowedEditions;
+        configData.restrictedEditions = planeRestrictedEditions;
+        configData.allowedEditions = planeAllowedEditions;
+        try {
+            return CardDb.withExclusionsLifted(body);
+        } finally {
+            configData.restrictedEditions = restricted;
+            configData.allowedEditions = allowed;
+        }
+    }
+
+    /** Whether the plane's own edition lists allow the edition, leaving the player's exclusions aside. */
+    public boolean isPlaneEdition(String code) {
+        if (planeAllowedEditions != null && planeAllowedEditions.length > 0)
+            return Arrays.asList(planeAllowedEditions).contains(code);
+        return planeRestrictedEditions == null || !Arrays.asList(planeRestrictedEditions).contains(code);
+    }
+
+    // The player's whole-edition exclusions join the plane's own lists, which every Adventure source already honours
+    private void applyUserExclusions() {
+        if (planeRestrictedEditions == null) {
+            planeRestrictedEditions = configData.restrictedEditions == null ? new String[0] : configData.restrictedEditions;
+            planeAllowedEditions = configData.allowedEditions;
+        }
+        boolean hasWhitelist = planeAllowedEditions != null && planeAllowedEditions.length > 0;
+        Set<String> playerExcluded = FModel.getExcludedEditionCodes();
+        Set<String> playerPartlyExcluded = FModel.getPartlyExcludedEditionCodes();
+        boolean ignore = configData.ignoreExcludedSets || placeIgnoresExcludedSets;
+        CardDb.setExclusionsSuspended(ignore);
+        if (configData.ignoreExcludedSets) {
+            excludedSetsNoticePending = hasWhitelist
+                    ? Arrays.stream(planeAllowedEditions).anyMatch(code -> playerExcluded.contains(code) || playerPartlyExcluded.contains(code))
+                    : !playerExcluded.isEmpty() || !playerPartlyExcluded.isEmpty();
+        }
+        excludedEditionCodes = ignore ? Collections.emptySet() : playerExcluded;
+        partlyExcludedEditionCodes = ignore ? Collections.emptySet() : playerPartlyExcluded;
+        Set<String> excluded = excludedEditionCodes;
+        Set<String> restricted = new LinkedHashSet<>(Arrays.asList(planeRestrictedEditions));
+        restricted.addAll(excluded);
+        configData.restrictedEditions = restricted.toArray(new String[0]);
+        if (hasWhitelist)
+            configData.allowedEditions = Arrays.stream(planeAllowedEditions).filter(code -> !excluded.contains(code)).toArray(String[]::new);
+    }
+
+    /** True once after the player's exclusions would change a plane that ignores them, so the player can be told. */
+    public boolean takeExcludedSetsNotice() {
+        boolean pending = excludedSetsNoticePending;
+        excludedSetsNoticePending = false;
+        return pending;
+    }
+
+    public static void onExclusionChanged() {
+        // outside Adventure the lift must stay off, and loadResources applies the change on return
+        if (currentConfig == null || !currentConfig.resourcesLoaded || !Forge.isMobileAdventureMode)
+            return;
+        currentConfig.applyUserExclusions();
+        currentConfig.applyTokenEditionFilter();
+        RewardData.invalidateCardPool();
     }
 
     // Push the plane's allowed/restricted editions and restricted token pairs into TokenDb.
@@ -200,6 +290,69 @@ public class Config {
 
     public String getLang() {
         return Lang;
+    }
+
+    public boolean isExtraBattleBackgroundsEnabled() {
+        Boolean enabled = settingsData.extraBattleBackgroundsByPlane == null ? null
+                : settingsData.extraBattleBackgroundsByPlane.get(plane);
+        if (enabled != null) {
+            return enabled;
+        }
+        if (settingsData.enableExtraBattleBackgrounds != null) {
+            return settingsData.enableExtraBattleBackgrounds;
+        }
+        return !GuiBase.isMobile() && configData.enableExtraBattleBackgroundsByDefault;
+    }
+
+    public void setExtraBattleBackgroundsEnabled(boolean enabled) {
+        if (settingsData.extraBattleBackgroundsByPlane == null) {
+            settingsData.extraBattleBackgroundsByPlane = new HashMap<>();
+        }
+        settingsData.extraBattleBackgroundsByPlane.put(plane, enabled);
+    }
+
+    public String getCachePrefix() {
+        String safePlane = getPlane().replaceAll("[^A-Za-z0-9._-]", "_");
+        String planeKey = safePlane + "-" + UUID.nameUUIDFromBytes(
+                plane.getBytes(StandardCharsets.UTF_8));
+        String source = getBattleBackgroundSource();
+        String sourceKey = source == null ? "plane-default" : source;
+        return ForgeConstants.CACHE_DIR + "adventure" + ForgeConstants.PATH_SEPARATOR
+                + planeKey + ForgeConstants.PATH_SEPARATOR
+                + UUID.nameUUIDFromBytes(sourceKey.getBytes(StandardCharsets.UTF_8))
+                + ForgeConstants.PATH_SEPARATOR;
+    }
+
+    public String getBattleBackgroundSource() {
+        if (!isUsingCustomBattleBackgroundSource()) {
+            return null;
+        }
+        String source = getCustomBattleBackgroundSource();
+        return source == null ? "" : source;
+    }
+
+    public String getCustomBattleBackgroundSource() {
+        return settingsData.battleBackgroundSources == null ? null
+                : settingsData.battleBackgroundSources.get(plane);
+    }
+
+    public void setBattleBackgroundSource(String source) {
+        if (settingsData.battleBackgroundSources == null) {
+            settingsData.battleBackgroundSources = new HashMap<>();
+        }
+        settingsData.battleBackgroundSources.put(plane, source == null ? "" : source.trim());
+    }
+
+    public boolean isUsingCustomBattleBackgroundSource() {
+        return settingsData.useCustomBattleBackgroundSources != null
+                && Boolean.TRUE.equals(settingsData.useCustomBattleBackgroundSources.get(plane));
+    }
+
+    public void setUseCustomBattleBackgroundSource(boolean useCustomSource) {
+        if (settingsData.useCustomBattleBackgroundSources == null) {
+            settingsData.useCustomBattleBackgroundSources = new HashMap<>();
+        }
+        settingsData.useCustomBattleBackgroundSources.put(plane, useCustomSource);
     }
 
     public String getFilePath(String path) {
@@ -339,17 +492,9 @@ public class Config {
                 }
                 return null;
             case Precon:
-                String preconPath = getPreconDeckPath(index);
-                if (preconPath != null) {
-                    return CardUtil.getDeck(preconPath, false, false, "", false, false);
-                }
-                return null;
+                return getPreconDeck(index);
             case CommanderPrecon:
-                String commanderPreconPath = getCommanderPreconDeckPath(index);
-                if (commanderPreconPath != null) {
-                    return CardUtil.getDeck(commanderPreconPath, false, false, "", false, false);
-                }
-                return null;
+                return getCommanderPreconDeck(index);
         }
         return null;
     }
@@ -448,14 +593,16 @@ public class Config {
 
     private static final class FolderDeckCatalog {
         private final String folderPath;
+        private final boolean addCommanderPrecons;
         private Array<String> setNames;
         private Array<Array<String>> deckNames;
-        private Array<Array<String>> deckPaths;
-        private Array<String> currentPaths;
+        private Array<Array<Supplier<Deck>>> deckLoaders;
+        private Array<Supplier<Deck>> currentLoaders;
         private boolean scanned = false;
 
-        private FolderDeckCatalog(String folderPath) {
+        private FolderDeckCatalog(String folderPath, boolean addCommanderPrecons) {
             this.folderPath = folderPath;
+            this.addCommanderPrecons = addCommanderPrecons;
         }
 
         private void ensureScanned(String prefix, String commonPrefix) {
@@ -480,11 +627,11 @@ public class Config {
             }
 
             File[] dckFiles = dir.listFiles((d, name) -> name.toLowerCase().endsWith(".dck"));
-            if (dckFiles == null || dckFiles.length == 0) {
+            if (dckFiles == null) {
                 return false;
             }
 
-            TreeMap<String, List<String[]>> setMap = new TreeMap<>();
+            TreeMap<String, List<Map.Entry<String, Supplier<Deck>>>> setMap = new TreeMap<>();
             for (File file : dckFiles) {
                 String filename = file.getName();
                 String nameNoExt = filename.substring(0, filename.length() - 4);
@@ -503,43 +650,64 @@ public class Config {
                 stringBuilder.setLength(0);
                 String deckValuePath = stringBuilder.append(folderPath).append(filename).toString();
                 setMap.computeIfAbsent(setDisplayName, k -> new ArrayList<>())
-                    .add(new String[]{deckName, deckValuePath});
+                    .add(new AbstractMap.SimpleImmutableEntry<>(deckName, () -> CardUtil.getDeck(deckValuePath, false, false, "", false, false)));
             }
-            for (List<String[]> decks : setMap.values()) {
-                decks.sort(Comparator.comparing(a -> a[0]));
+            if (addCommanderPrecons) {
+                // official precons come from quest/commanderprecons, the plane folder only adds its own lists
+                for (Deck precon : FModel.getDecks().getCommanderPrecons()) {
+                    String set = precon.getReleaseSet();
+                    if (!Config.instance().isPlaneEdition(set)) {
+                        continue;
+                    }
+                    CardEdition edition = set == null ? null : FModel.getMagicDb().getEditions().get(set);
+                    List<Map.Entry<String, Supplier<Deck>>> decks = setMap.computeIfAbsent(edition == null ? "" : edition.getName(), k -> new ArrayList<>());
+                    String baseName = precon.getName().split(" \\[", 2)[0];
+                    // a plane's own version of a precon replaces the official one
+                    if (decks.stream().noneMatch(d -> d.getKey().equals(baseName))) {
+                        // Textra reads square brackets as markup, and the name carries set and year in brackets
+                        decks.add(new AbstractMap.SimpleImmutableEntry<>(precon.getName().replace("[", "[["), () -> new Deck(precon)));
+                    }
+                }
+            }
+            // a plane folder may hold no files of its own and still offer the shared precons
+            if (setMap.isEmpty()) {
+                return false;
+            }
+            for (List<Map.Entry<String, Supplier<Deck>>> decks : setMap.values()) {
+                decks.sort(Map.Entry.comparingByKey());
             }
 
             setNames = new Array<>();
             deckNames = new Array<>();
-            deckPaths = new Array<>();
+            deckLoaders = new Array<>();
 
             setNames.add("All Editions");
             Array<String> allNames = new Array<>();
-            Array<String> allPaths = new Array<>();
-            for (List<String[]> decks : setMap.values()) {
-                for (String[] deck : decks) {
-                    allNames.add(deck[0]);
-                    allPaths.add(deck[1]);
+            Array<Supplier<Deck>> allLoaders = new Array<>();
+            for (List<Map.Entry<String, Supplier<Deck>>> decks : setMap.values()) {
+                for (Map.Entry<String, Supplier<Deck>> deck : decks) {
+                    allNames.add(deck.getKey());
+                    allLoaders.add(deck.getValue());
                 }
             }
             deckNames.add(allNames);
-            deckPaths.add(allPaths);
+            deckLoaders.add(allLoaders);
 
-            for (Map.Entry<String, List<String[]>> entry : setMap.entrySet()) {
+            for (Map.Entry<String, List<Map.Entry<String, Supplier<Deck>>>> entry : setMap.entrySet()) {
                 if (entry.getKey().isEmpty()) {
                     continue;
                 }
                 setNames.add(entry.getKey());
                 Array<String> names = new Array<>();
-                Array<String> paths = new Array<>();
-                for (String[] deck : entry.getValue()) {
-                    names.add(deck[0]);
-                    paths.add(deck[1]);
+                Array<Supplier<Deck>> loaders = new Array<>();
+                for (Map.Entry<String, Supplier<Deck>> deck : entry.getValue()) {
+                    names.add(deck.getKey());
+                    loaders.add(deck.getValue());
                 }
                 deckNames.add(names);
-                deckPaths.add(paths);
+                deckLoaders.add(loaders);
             }
-            currentPaths = allPaths;
+            currentLoaders = allLoaders;
             return true;
         }
 
@@ -557,27 +725,27 @@ public class Config {
             ensureScanned(prefix, commonPrefix);
             Array<String> result = new Array<>();
             result.add(Forge.getLocalizer().getMessage("lblRandomDeck"));
-            if (deckPaths == null || deckPaths.size == 0) {
+            if (deckLoaders == null || deckLoaders.size == 0) {
                 return result;
             }
-            if (setIndex < 0 || setIndex >= deckPaths.size) {
+            if (setIndex < 0 || setIndex >= deckLoaders.size) {
                 setIndex = 0;
             }
-            currentPaths = deckPaths.get(setIndex);
+            currentLoaders = deckLoaders.get(setIndex);
             result.addAll(deckNames.get(setIndex));
             return result;
         }
 
-        private String getDeckPath(String prefix, String commonPrefix, int deckIndex) {
+        private Deck getDeck(String prefix, String commonPrefix, int deckIndex) {
             ensureScanned(prefix, commonPrefix);
-            if (currentPaths == null || currentPaths.size == 0) {
+            if (currentLoaders == null || currentLoaders.size == 0) {
                 return null;
             }
             if (deckIndex <= 0) {
-                return currentPaths.get(new Random().nextInt(currentPaths.size));
+                return currentLoaders.get(new Random().nextInt(currentLoaders.size)).get();
             }
             int idx = deckIndex - 1;
-            return idx < currentPaths.size ? currentPaths.get(idx) : null;
+            return idx < currentLoaders.size ? currentLoaders.get(idx).get() : null;
         }
     }
 
@@ -594,9 +762,9 @@ public class Config {
         return preconDeckCatalog.filterDecks(prefix, commonPrefix, setIndex);
     }
 
-    /** Resolves deck path from colorId index. Index 0 = random from current filter. */
-    public String getPreconDeckPath(int deckIndex) {
-        return preconDeckCatalog.getDeckPath(prefix, commonPrefix, deckIndex);
+    /** Loads the deck at the colorId index. Index 0 = random from current filter. */
+    public Deck getPreconDeck(int deckIndex) {
+        return preconDeckCatalog.getDeck(prefix, commonPrefix, deckIndex);
     }
 
     public boolean hasCommanderPreconDecks() {
@@ -611,13 +779,21 @@ public class Config {
         return commanderPreconDeckCatalog.filterDecks(prefix, commonPrefix, setIndex);
     }
 
-    public String getCommanderPreconDeckPath(int deckIndex) {
-        return commanderPreconDeckCatalog.getDeckPath(prefix, commonPrefix, deckIndex);
+    public Deck getCommanderPreconDeck(int deckIndex) {
+        return commanderPreconDeckCatalog.getDeck(prefix, commonPrefix, deckIndex);
     }
 
     public void loadResources() {
+        if (settingsData.excludeAlchemyVariants) {
+            FModel.excludeTag(CardEdition.REBALANCED_TAG);
+            settingsData.excludeAlchemyVariants = false;
+            saveSettings();
+        }
         AdventureOverrides.instance().load(prefix, FModel.getMagicDb().getEditions(), configData);
+        placeIgnoresExcludedSets = false;
+        applyUserExclusions();
         applyTokenEditionFilter();
+        resourcesLoaded = true;
         RewardData.getAllCards();//initialize before loading custom cards
         final CardRules.Reader rulesReader = new CardRules.Reader();
         ImageKeys.ADVENTURE_CARD_PICS_DIR = Config.currentConfig.getCommonFilePath(forge.adventure.util.Paths.CUSTOM_CARDS_PICS);// not the cleanest solution

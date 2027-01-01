@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.11.2" orientation="orthogonal" renderorder="right-down" width="40" height="40" tilewidth="16" tileheight="16" infinite="0" nextlayerid="7" nextobjectid="79">
+<map version="1.10" tiledversion="1.11.2" orientation="orthogonal" renderorder="right-down" width="40" height="40" tilewidth="16" tileheight="16" infinite="0" nextlayerid="7" nextobjectid="80">
  <editorsettings>
   <export format="tmx"/>
  </editorsettings>
@@ -8,17 +8,17 @@
  <tileset firstgid="11905" source="../../../../common/maps/tileset/buildings-nocollide.tsx"/>
  <layer id="1" name="Background" width="40" height="40">
   <data encoding="base64" compression="zlib">
-   eJztmGkOgyAQhUn/aXuEXqO16UG8h90u2sUep0x0IjGyC4OVHy8kBjIfjyXy2oKxNutvdOCqEuCQcX25PonNA2o9SsZuZdfK+KDfkeve93tH4gPPXoKm+HAO2OfEdS3j88nqNvzbmYBt7ItqzXAem625xPE248Yy5fOp4SvZ3hPXmJIPpLtbqPl0dwY1n+5cUvOZnPkYHPtdp5h8sppL9C/zZb4QfL5nZO3+qXxVtdR8Kfun8070cOn+hao71/6j9A4Eb8cqYT7dPz41H7whU/6HNs03bDSuURvUgLfYpX9zY64htqo9aKPakU/kxFxAl3H4COtA9gC+2OQPmAvAWGSdmw/ruGRKz2LIVHDdQ+Qrrnu7CcQz5UOIdVkLX6x1Skk/IDcHRA==
+   eJztmGkOgjAQhRv/gR7BayjGg3AP3C7qgsexE5jQELrbzij8eGlC2szX1yX0tYUQ7aK/0U6qYsCh43pLvZjNA2rdSiEuZdfq+KDfXura93tm4gPPHoqm+HAO2OcgdS7z8+nqNvLbkYBt7ItpzXAeq7W71PE+48Zy5YupESvd3lPXmJIPZLtbqPlsdwY1n+1cUvO5nPkcHNtNp5x8upq/6N/Ct/Cl4Is9I3P3z+SrqaXm4+6fi6fc+EL8y+WV7oxz9g4Eb8eKMZ/tH5+aD96QnP+hXfMNH41r1A414C126t/cmGuorWkP+qgO5FM5MRewZRwxwjqQPYAvPvkD5gIwFlm/zYd1QjKlezFkKrjuKfKV0L3dJOKZ8iHFusyFL9c6cdIHOWsG2A==
   </data>
  </layer>
  <layer id="2" name="Ground" width="40" height="40">
   <data encoding="base64" compression="zlib">
-   eJzVmcty0zAUhpVkpgyh8SZxdoWwyoWW+2XNwBMU3gT2pGXDpQQytIVOdww8Aax4i8IEtpCBFaFJgAlbdLA0Oj6WZMU2rTkz/8iRFfnLfyxXPm16jD2sRLXBJWPNZ+yuH7TrRHe4TtbV2Bafr+OxSKwWGXtUYmzK25nQPtfjktIYnZO6r2G7Vwlf40Q9YIC2wdUVXI16mM0WEw3Tk1J0zBQJxje9MFfb8PtxgI9LnOtrzY0Noif8+VGMnuuTMZINWpNnNDbRsfTR5t25gp6RekbH9UrhnLt65hpPHcfp+GnAPQvrYItrO2d6Vgm8BL4L3LuLOdMlkU/Ia575IP43vitc7w5Yl+fgw+cOKmwMh81XXUnGN6gyVvez1YdqlO9qORmfz+f7vZytVzAnxMcV1dr4NmP4sg45Z/FYIIg0/skYtHhuWsHxN+7piPg6LISv+b3N9yptMZ63I3H8YiloXx5l7IjQMCXfAprLplcOY4AP2uucyTuv/g6n9c8lIE9xIf3DY4EzCd+tmvu6hOtK2cbdrik+71RwDPeEjmG0GO9t1v7Bsw70qaxybvIP3hX2F7Plw2sEYtzk+/am+vyTr5Nf7eh3TQy6/VUaPljHw0K03/Y5Cd+ZDmNnO9HfbOqnfKDX/Bn0Zln5CgEt/Wzj0+3/4JzrMwXrWlnf/5n0D8uKLY4v7tw8IfP2diHcLzmwsHem9Wvjc8kp7sd89P6ia0bXPy9fmvzKfGIfdR4eVn6TxL/ik3vETkPJtM/Lim9njvdU+Bst31fBvy3S76rnFXe+JIL5dPu4NPPlnc+0P8gL3wNRg9zzkr+3DkT7XvDtkf6kgvlg//Klpup4upoS1JBuamp2uqDPF913d92m+huQ3/WYWuPEUFN04YPvbpQYu1EMhFlPG+prfXQM+e36esZVMSfUjE3XcOGboXqtnMc1H5DfNVFL7hJGXC8eo2vYvNTx4Xr4DHFixj6Lhrw3ZC35eD3s4wTNJevucR6Y+KaE0/Y7ad6AS9biG6iurKtV4/o7rSPr+HqW/x1QDyUb9gL0B2Z/rUs=
+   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
   </data>
  </layer>
  <layer id="6" name="Ground2" width="40" height="40">
   <data encoding="base64" compression="zlib">
-   eJxjYBgFo2AUjIJRMAqoC2bxUFcdNvBUk4HhmSb5+mkJbuswMDBqMTAwaQ20SzABJWFODDjCCaEPQenjUPoYJ3H604FxmgHE13Wp7zZcIBZoXxyRaakZqK5FExLH9ACPGBkYKoH2VRGwU0yCPu4hF4gMIveZ82KKbRkg922VgITNtkESPtjCBgRmqzMwzFGnr1tAAJd70MF2oNt2qBPOl8SaN1KBHlo5XWMMoePR6ARj+rlpqIJ4Y+x8GF1DxzCkdb1PK5CAI/2NNDATR/xRUn/MoGGamIajnMUlPlBARgBCywkMrDtGAW3AaPyOglEwCtABAI8fJhU=
+   eJxjYBgFo2AUjIJRMAqoC2bxUFcdNvBUk4HhmSb5+mkJbuswMDBqMTAwaQ20SzABJWFODDjCCaEPQenjUPoYJ3H604FxmgHE13Wp7zZcIBZoXxyRaakZqK5FExLH9ACPGBkYKoH2VRGwU0yCPu4hF4gMIveZ82KKbRkg922VgITNtkESPtjCBgRmqzMwzFGnr1tAAJd70MF2oNt2qBPOl8SaN1KBHlo5XWMMoePR6ARj+rlpqAJ+Pux8WBjW0DEMaV3v0wok4Eh/Iw3MxBF/lNQfM2iYJqbhKGdxiQ8UkBGA0HICA+uOUUAbMBq/o2AUjAJ0AADNmiUr
   </data>
  </layer>
  <layer id="3" name="Walls" width="40" height="40">
@@ -26,7 +26,7 @@
    <property name="spriteLayer" type="bool" value="true"/>
   </properties>
   <data encoding="base64" compression="zlib">
-   eJztzgENAAAIA6Dbv6VJjKFukIAEAICLurYHAAAA8NcAtMoA5A==
+   eJztzrENwCAMAEEzESVkjiT7S0yCB6BIE0FxJ33/EQAAnGiU3QfAX1qN6NlVd5+s3fn1ZO+hfwAA8MUEJ+kDog==
   </data>
  </layer>
  <layer id="5" name="Overlay" width="40" height="40">
@@ -161,7 +161,7 @@
     <property name="signYOffset" type="float" value="0"/>
    </properties>
   </object>
-  <object id="71" template="../../../../common/maps/obj/RotatingShop.tx" x="415.924" y="373.288">
+  <object id="71" template="../../../../common/maps/obj/RotatingShop.tx" x="496.424" y="282.288">
    <properties>
     <property name="rotation" value="Red1,Red2,Red3,Red4,Red5,Red6"/>
     <property name="signYOffset" type="float" value="0"/>
@@ -198,7 +198,7 @@
 				{
 					&quot;name&quot;: &quot;Your chickens are saved. The cows and pigs had already been made meals of, I'm afraid.&quot;,
                     &quot;text&quot;: &quot;'Well, we'll take what we can get! Better than starving, that's for sure! Thank you, hero. Not everyone would take the time to help the littlefolk like you have.'&quot;,
-					&quot;action&quot;: [ { &quot;deleteMapObject&quot;: -1 },
+					&quot;action&quot;: [{&quot;setQuestFlag&quot;: {&quot;key&quot;: &quot;RoL_Quest114_TurnedIn&quot;, &quot;val&quot;: 1}},  { &quot;deleteMapObject&quot;: -1 },
                     {&quot;grantRewards&quot;: [
 						{&quot;type&quot;: &quot;life&quot;, &quot;count&quot;: 1},
 						{ &quot;type&quot;: &quot;card&quot;, &quot;cardName&quot;: &quot;Chicken Egg&quot;, &quot;count&quot;: 1 },
@@ -220,7 +220,7 @@
 					&quot;text&quot;: &quot;'The other day when we brought the animals out of the walls to graze a big ol' nasty dragon by the name of Prossh the skyraider dived in and slaughtered our guards. Then a whole mess'a little kobolds swarmed in an kidnapped all our livestock!'&quot;,
 					&quot;options&quot;: [ { &quot;name&quot;: &quot;So, what, I'm to rescue chickens?&quot;,
 					&quot;text&quot;: &quot;'Look, in case you haven't noticed, this region doesn't have much in the way of arable land. Without the livestock returned, a lot of us will starve. Rescue what animals you can and slay the dragon-thief and you'll have the city's favor and some coin for your trouble. Rumor has it the dragon's lair looks like a dark building pouring out lava.'&quot;,
-					&quot;options&quot;: [ { &quot;name&quot;: &quot;I can manage that.&quot; } ]
+					&quot;options&quot;: [ { &quot;name&quot;: &quot;I can manage that.&quot;, &quot;action&quot;: [{&quot;issueQuest&quot;: &quot;114&quot;}] } ]
 					 }]
 				},
                 {
@@ -244,7 +244,7 @@
 				{
 					&quot;name&quot;: &quot;Urabrask has been ended.&quot;,
                     &quot;text&quot;: &quot;Some of the mages seem elated, while other ones are oddly upset. 'We had a bit of a betting pool on whether you'd succeed, but you should be certain that your victory means that we've all won the prize of safety, at least for now. Fine work.'&quot;,
-					&quot;action&quot;: [ { &quot;deleteMapObject&quot;: -1 },
+					&quot;action&quot;: [{&quot;setQuestFlag&quot;: {&quot;key&quot;: &quot;RoL_Quest115_TurnedIn&quot;, &quot;val&quot;: 1}},  { &quot;deleteMapObject&quot;: -1 },
                     {&quot;grantRewards&quot;: [
 						{&quot;type&quot;: &quot;life&quot;, &quot;count&quot;: 1},
 						{ &quot;type&quot;: &quot;card&quot;, &quot;cardName&quot;: &quot;Frontline Heroism&quot;, &quot;count&quot;: 1 },
@@ -261,7 +261,7 @@
 					&quot;text&quot;: &quot;'The one threatening our city is the phyrexian praetor Urabrask himself. Some say he's the weakest of the five praetors, but his unmatchable speed and the devastating heat of the unnatural flames he wields makes us think otherwise.'&quot;,
 					&quot;options&quot;: [ { &quot;name&quot;: &quot;I think I can take him.&quot;,
 					&quot;text&quot;: &quot;'Well, someone needs to, so for our sakes you better be right. We'll fight him if it comes to it, but we've already lost some of our best mages holding him off as it is. Find him in a place that looks like a furnace straight from your nightmares. Kill him and you'll have the city's favor and a pile of gold to boot.'&quot;,
-					&quot;options&quot;: [ { &quot;name&quot;: &quot;I'll face him with all my might.&quot; } ]
+					&quot;options&quot;: [ { &quot;name&quot;: &quot;I'll face him with all my might.&quot;, &quot;action&quot;: [{&quot;issueQuest&quot;: &quot;115&quot;}] } ]
 					 }]
 				},
                 {
@@ -285,7 +285,7 @@
 				{
 					&quot;name&quot;: &quot;Here's your flag, and I suppose your honor along with it.&quot;,
                     &quot;text&quot;: &quot;'You've done us all a fine favor this day! We may not have won it back ourselves, but knowing that our fallen comrades have been avenged is a great solace. We will sing of your heroism for a long time to come!'&quot;,
-					&quot;action&quot;: [ { &quot;deleteMapObject&quot;: -1 },
+					&quot;action&quot;: [{&quot;setQuestFlag&quot;: {&quot;key&quot;: &quot;RoL_Quest116_TurnedIn&quot;, &quot;val&quot;: 1}},  { &quot;deleteMapObject&quot;: -1 },
                     {&quot;grantRewards&quot;: [
 						{&quot;type&quot;: &quot;life&quot;, &quot;count&quot;: 1},
 						{ &quot;type&quot;: &quot;card&quot;, &quot;cardName&quot;: &quot;Chronicle of Victory&quot;, &quot;count&quot;: 1 },
@@ -304,7 +304,7 @@
 					&quot;text&quot;: &quot;'Excellent! The full tale is shameful but to cut things short, we suffered a great loss in battle against the Zendikari alliance not long ago. They felled many of our brave warriors, but worse still, they took our precious flag!'&quot;,
 					&quot;options&quot;: [ { &quot;name&quot;: &quot;Kind of feel like the flag isn't the important part here.&quot;,
 					&quot;text&quot;: &quot;'You sound like the city council. We've been forbidden from retrieving it, but its a matter of honor! Our morale is in shambles without it. If you could claim revenge on that damned General Tazri and retrieve it, we'd grant you our favor and a fine reward as well! The camp you seek looks like a hill of grey stone topped by the very flag they stole.'&quot;,
-					&quot;options&quot;: [ { &quot;name&quot;: &quot;Time to capture the flag.&quot; } ]
+					&quot;options&quot;: [ { &quot;name&quot;: &quot;Time to capture the flag.&quot;, &quot;action&quot;: [{&quot;issueQuest&quot;: &quot;116&quot;}] } ]
 					 }]
 				},
                 {
@@ -328,7 +328,7 @@
 				{
 					&quot;name&quot;: &quot;The three great threats are ended.&quot;,
                     &quot;text&quot;: &quot;'I have to say, little one, you've impressed me! You've more than earned these rewards, and the gratitude of all the mountainfolk.'&quot;,
-					&quot;action&quot;: [ { &quot;deleteMapObject&quot;: -1 },
+					&quot;action&quot;: [{&quot;setQuestFlag&quot;: {&quot;key&quot;: &quot;RoL_Quest117_TurnedIn&quot;, &quot;val&quot;: 1}},  { &quot;deleteMapObject&quot;: -1 },
                     {&quot;grantRewards&quot;: [
 		      {&quot;type&quot;: &quot;item&quot;, &quot;count&quot;: 1, &quot;itemName&quot;: &quot;War Helm&quot;},
                         {&quot;type&quot;: &quot;card&quot;, &quot;count&quot;: 1, &quot;cardName&quot;: &quot;Gamble&quot;},
@@ -344,7 +344,7 @@
 					&quot;text&quot;: &quot;'These mountains are being ravaged by legends of terrifying strength. If you can defeat the three strongest, I will reward you three truly legendary treasures.'&quot;,
 					&quot;options&quot;: [ { &quot;name&quot;: &quot;Which three are we speaking of?&quot;,
 					&quot;text&quot;: &quot;'The threefold priestess Kaalia. The mob boss Krenko. The hellspur gang leader, Akul. Show me the relics they once carried and you will get my finest spells and relics.'&quot;,
-					&quot;options&quot;: [ { &quot;name&quot;: &quot;I will see what I can do.&quot; } ]
+					&quot;options&quot;: [ { &quot;name&quot;: &quot;I will see what I can do.&quot;, &quot;action&quot;: [{&quot;issueQuest&quot;: &quot;117&quot;}] } ]
 					 }]
 				},
                 {
@@ -355,6 +355,12 @@
 			]
 	}
 ]</property>
+   </properties>
+  </object>
+  <object id="79" template="../../../../common/maps/obj/door_down.tx" x="417.227" y="374.5" width="44.5455" height="16">
+   <properties>
+    <property name="teleport" value="../Realm of Legends/maps/map/main_story/Commanders_Library.tmx"/>
+    <property name="teleportObjectId" value="82"/>
    </properties>
   </object>
  </objectgroup>

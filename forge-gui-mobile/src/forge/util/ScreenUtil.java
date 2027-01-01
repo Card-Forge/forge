@@ -43,6 +43,21 @@ public class ScreenUtil implements Disposable {
         isInitialized = true;
     }
 
+    // keeps the same region object, because transition screens hold on to it
+    public void resize(int newWidth, int newHeight) {
+        if (newWidth == width && newHeight == height) return;
+        width = newWidth;
+        height = newHeight;
+        bufferSize = width * height * 4;
+        pixels = BufferUtils.newByteBuffer(bufferSize);
+        if (!isInitialized) return;
+        Texture old = screenshotTexture;
+        screenshotTexture = new Texture(width, height, Pixmap.Format.RGB565);
+        screenTextureRegion.setRegion(screenshotTexture);
+        screenTextureRegion.flip(false, true);
+        old.dispose();
+    }
+
     public TextureRegion takeScreenshot() {
         if (!isInitialized) {
             initScreenshotBuffer();

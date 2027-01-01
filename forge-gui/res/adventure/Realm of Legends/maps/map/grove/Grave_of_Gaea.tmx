@@ -40,7 +40,7 @@
 				{
 					&quot;name&quot;: &quot;I have gathered the prayerbooks for your ritual.&quot;,
                     &quot;text&quot;: &quot;'Thanks to you, Gaea is saved! The whole world thanks you.'&quot;,
-					&quot;action&quot;: [ { &quot;deleteMapObject&quot;: -1 },
+					&quot;action&quot;: [{&quot;setQuestFlag&quot;: {&quot;key&quot;: &quot;RoL_Quest105_TurnedIn&quot;, &quot;val&quot;: 1}},  { &quot;deleteMapObject&quot;: -1 },
                     {&quot;grantRewards&quot;: [
 		      {&quot;type&quot;: &quot;item&quot;, &quot;count&quot;: 1, &quot;itemName&quot;: &quot;Necklace of Flourishing&quot;},
                         {&quot;type&quot;: &quot;card&quot;, &quot;count&quot;: 1, &quot;cardName&quot;: &quot;Gwenna, Eyes of Gaea&quot;},
@@ -58,7 +58,7 @@
 					&quot;text&quot;: &quot;'Gaea, the worldsoul, is dying. This place that was once a spring of life has run dry. She can be revived, but it will take power only the gods possess to do it.'&quot;,
 					&quot;options&quot;: [ { &quot;name&quot;: &quot;So you want me to kill gods then?&quot;,
 					&quot;text&quot;: &quot;'Exactly. In each biome of this world is a tower of worship. Kill the head god of each tower, and show me their prayerbooks. With all five, I can restore life to Gaea, and give some of her flourishing power to you.'&quot;,
-					&quot;options&quot;: [ { &quot;name&quot;: &quot;A tall order, but I'll do my best.&quot; } ]
+					&quot;options&quot;: [ { &quot;name&quot;: &quot;A tall order, but I'll do my best.&quot;, &quot;action&quot;: [{&quot;issueQuest&quot;: &quot;105&quot;}] } ]
 					 }]
 				},
                 {

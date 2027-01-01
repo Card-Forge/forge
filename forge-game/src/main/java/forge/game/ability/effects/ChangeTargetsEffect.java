@@ -1,5 +1,7 @@
 package forge.game.ability.effects;
 
+import forge.game.player.PlayerController;
+import java.util.Collections;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -14,6 +16,7 @@ import forge.game.trigger.TriggerType;
 import org.apache.commons.lang3.tuple.ImmutablePair;
 import org.apache.commons.lang3.tuple.Pair;
 
+import forge.game.GameEntity;
 import forge.game.GameObject;
 import forge.game.GameObjectPredicates;
 import forge.game.ability.SpellAbilityEffect;
@@ -22,6 +25,7 @@ import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
 import forge.game.spellability.SpellAbilityStackInstance;
 import forge.game.spellability.TargetChoices;
+import forge.game.spellability.TargetRestrictions;
 import forge.game.zone.MagicStack;
 import forge.game.zone.ZoneType;
 import forge.util.Aggregates;
@@ -49,7 +53,11 @@ public class ChangeTargetsEffect extends SpellAbilityEffect {
         final List<SpellAbility> sas = getTargetSpells(sa);
         final boolean random = sa.hasParam("RandomTarget");
         final Player activator = sa.getActivatingPlayer();
-        final Player chooser = sa.hasParam("Chooser") ? getDefinedPlayersOrTargeted(sa, "Chooser").get(0) : activator;
+        final List<Player> choosers = sa.hasParam("Chooser") ? getDefinedPlayersOrTargeted(sa, "Chooser") : null;
+        if (choosers != null && choosers.isEmpty()) {
+            return;
+        }
+        final Player chooser = choosers != null ? choosers.get(0) : activator;
 
         final MagicStack stack = activator.getGame().getStack();
 
@@ -65,7 +73,8 @@ public class ChangeTargetsEffect extends SpellAbilityEffect {
 
             // Redirect rules read 'you MAY choose new targets' ... okay!
             // TODO: Don't even ask to change targets, if the SA and subs don't actually have targets
-            if (sa.hasParam("Optional") && !chooser.getController().confirmAction(sa, null, Localizer.getInstance().getMessage("lblDoYouWantChangeAbilityTargets", tgtSA.getHostCard().toString()), null)) {
+            if (sa.hasParam("Optional") && !chooser.getController().confirmAction(sa, null, Localizer.getInstance().getMessage("lblDoYouWantChangeAbilityTargets", tgtSA.getHostCard().toString()), tgtSA.getHostCard(),
+                    PlayerController.affectedCardsParams(Collections.singletonList(tgtSA.getHostCard())))) {
                 continue;
             }
             if (sa.hasParam("ChangeSingleTarget")) {
@@ -171,7 +180,19 @@ public class ChangeTargetsEffect extends SpellAbilityEffect {
                             }
                             Predicate<GameObject> filter = sa.hasParam("TargetRestriction") ? GameObjectPredicates.restriction(sa.getParam("TargetRestriction").split(","), activator, source, sa) : null;
                             TargetChoices oldTarget = changingTgtSA.getTargets();
+                            final TargetRestrictions tgt = changingTgtSA.getTargetRestrictions();
+                            final boolean mandatory = tgt.isMandatory();
+                            if (sa.hasParam("Different")) {
+                                // CR 115.7a: "change the target" takes another legal target, if there is one
+                                final Card host = changingTgtSA.getHostCard();
+                                final boolean aura = changingTgtSA.isSpell() && host.isAura();
+                                final Predicate<GameObject> other = o -> !oldTarget.contains(o)
+                                        && !(aura && o instanceof GameEntity e && !e.canBeAttached(host, changingTgtSA));
+                                filter = filter == null ? other : filter.and(other);
+                                tgt.setMandatory(true);
+                            }
                             chooser.getController().chooseNewTargetsFor(changingTgtSA, filter, false);
+                            tgt.setMandatory(mandatory);
                             changingTgtSI.updateTarget(oldTarget, distinctObjects);
                         }
                     }

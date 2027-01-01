@@ -21,6 +21,10 @@ package forge.ai.ability;
 import java.util.Map;
 
 import forge.ai.*;
+import forge.ai.simulation.AiCardLists;
+import forge.ai.simulation.AlurenPlan;
+import forge.ai.simulation.DoomsdayPile;
+import forge.ai.simulation.LifeDrawGuard;
 import forge.game.Game;
 import forge.game.ability.AbilityUtils;
 import forge.game.ability.ApiType;
@@ -37,14 +41,72 @@ import forge.util.collect.FCollectionView;
 
 public class DrawAi extends SpellAbilityAi {
 
+    /**
+     * Asmodeus the Archfiend: the draws exile the top cards face down instead, and returning them costs as much life.
+     * Drawing is refused when the library would run low or the cards already exiled with it, plus these, would cost more
+     * than the life the AI can spare. The AI keeps {@link LifeDrawGuard#LIFE_FLOOR} (eight) life in reserve on top of that:
+     * the same floor Griselbrand's life payment uses, so that the AI is not left in burn or attack range once the cards come
+     * back, and the library keeps three cards beyond the draw so that it is not decked by the draw.
+     */
+    public static boolean drawsIntoExile(final Player ai, final SpellAbility sa) {
+        if (sa.usesTargeting() || !"You".equals(sa.getParamOrDefault("Defined", "You"))) {
+            return false;
+        }
+        for (final Card c : ai.getCardsIn(ZoneType.Battlefield)) {
+            for (final forge.game.replacement.ReplacementEffect re : c.getReplacementEffects()) {
+                if (re.getMode() != forge.game.replacement.ReplacementType.Draw || !re.hasParam("ReplaceWith")) {
+                    continue;
+                }
+                final String svar = c.getSVar(re.getParam("ReplaceWith"));
+                if (!svar.contains("Destination$ Exile")) {
+                    continue;
+                }
+                final int cards = AbilityUtils.calculateAmount(sa.getHostCard(), sa.getParamOrDefault("NumCards", "1"), sa);
+                final int exiled = forge.game.card.CardLists.filter(ai.getCardsIn(ZoneType.Exile),
+                        forge.game.card.CardPredicates.isExiledWith(c)).size();
+                if (ai.getCardsIn(ZoneType.Library).size() < cards + 3 || ai.getLife() < exiled + cards + LifeDrawGuard.LIFE_FLOOR) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static final String PEACE_IN_OUR_TIME = "PeaceInOurTime";
+    // peace counters that win the game at the upkeep
+    private static final int PEACE_WINNING_COUNTERS = 12;
+
+    // draw unless the attack is lethal, worth more than a card, or the counter would let an opponent win
+    private static boolean refusesPeaceInOurTime(final Player ai, final SpellAbility sa) {
+        return PEACE_IN_OUR_TIME.equals(sa.getParam("AILogic")) && !peaceInOurTimeDraw(ai, sa);
+    }
+
+    private static boolean peaceInOurTimeDraw(final Player ai, final SpellAbility sa) {
+        final Card host = sa.getHostCard();
+        // judge the attack on the opponent combat would pick
+        final Player defender = AiAttackController.choosePreferredDefenderPlayer(ai, true);
+        final boolean thisTurn = ai.getGame().getPhaseHandler().isPlayerTurn(ai);
+        if (AttackRestrictionDeal.attackIsLethal(ai, defender, thisTurn)) {
+            return false;
+        }
+        final Player controller = host.getController();
+        if (host.getCounters(CounterEnumType.PEACE) + 1 >= PEACE_WINNING_COUNTERS) {
+            return controller.equals(ai) || !controller.isOpponentOf(ai);
+        }
+        return AttackRestrictionDeal.worthTakingForGlobalAttackRestriction(ai, defender, thisTurn);
+    }
+
     /* (non-Javadoc)
      * @see forge.ai.SpellAbilityAi#checkApiLogic(forge.game.player.Player, forge.game.spellability.SpellAbility)
      */
     @Override
     protected AiAbilityDecision checkApiLogic(Player ai, SpellAbility sa) {
+        if (refusesPeaceInOurTime(ai, sa)) {
+            return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+        }
         Card hostCard = sa.getHostCard();
         PhaseHandler ph = ai.getGame().getPhaseHandler();
-        boolean aboutToBeMyTurn = ph.getNextTurn().equals(ai) && ph.is(PhaseType.END_OF_TURN);
+        boolean aboutToBeMyTurn = ph.isPlayerNextTurn(ai) && ph.is(PhaseType.END_OF_TURN);
 
         if (!targetAI(ai, sa, false)) {
             return new AiAbilityDecision(0, AiPlayDecision.TargetingFailed);
@@ -52,9 +114,13 @@ public class DrawAi extends SpellAbilityAi {
 
         if (sa.usesTargeting()) {
             final Player player = sa.getTargets().getFirstTargetedPlayer();
-            if (player != null && player.isOpponentOf(ai)) {
+            if (player != null && player.isOpponentOf(ai) && !killsOpponent(ai, player, sa)) {
                 return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
             }
+        }
+
+        if (drawsIntoExile(ai, sa)) {
+            return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
         }
 
         if (ComputerUtil.playImmediately(ai, sa)) {
@@ -128,6 +194,11 @@ public class DrawAi extends SpellAbilityAi {
             return false;
         }
 
+        // Griselbrand: life for cards, only while the life, the library and the hand can take them
+        if (payer.isAI() && LifeDrawGuard.reckless(payer, sa, null)) {
+            return false;
+        }
+
         if (!ComputerUtilCost.checkDiscardCost(payer, cost, source, sa)) {
             AiCostDecision aiDecisions = new AiCostDecision(payer, sa, false);
             for (final CostPart part : cost.getCostParts()) {
@@ -160,6 +231,9 @@ public class DrawAi extends SpellAbilityAi {
      */
     @Override
     protected boolean checkPhaseRestrictions(Player ai, SpellAbility sa, PhaseHandler ph) {
+        if (drawsThroughDoomsdayPile(ai, sa)) {
+            return true; // the pile is drawn through in the main phase it was made in, with the cards in hand
+        }
         // Sacrificing a creature in response to something dangerous is generally good in any phase
         boolean isSacCost = false;
         if (sa.getPayCosts() != null && sa.getPayCosts().hasSpecificCostType(CostSacrifice.class)) {
@@ -185,6 +259,12 @@ public class DrawAi extends SpellAbilityAi {
      */
     @Override
     protected boolean checkPhaseRestrictions(Player ai, SpellAbility sa, PhaseHandler ph, String logic) {
+        if (drawsThroughDoomsdayPile(ai, sa)) {
+            return true;
+        }
+        if (logic.equals(PEACE_IN_OUR_TIME)) {
+            return true; // timed by the card: the choice comes at the beginning of combat and is decided in checkApiLogic
+        }
         if (logic.equals("VeilOfSummer")) {
             return SpecialCardAi.VeilOfSummer.consider(ai, sa); // this is more of a counterspell than a true draw card, so it's timed by the card-specific logic
         } else if (logic.startsWith("LifeLessThan.")) {
@@ -193,7 +273,7 @@ public class DrawAi extends SpellAbilityAi {
             return true;
         } else if (logic.equals("RespondToOwnActivation")) {
             return !ai.getGame().getStack().isEmpty() && ai.getGame().getStack().peekAbility().getHostCard().equals(sa.getHostCard());
-        } else if ((!ph.getNextTurn().equals(ai) || ph.getPhase().isBefore(PhaseType.END_OF_TURN))
+        } else if ((!ph.isPlayerNextTurn(ai) || ph.getPhase().isBefore(PhaseType.END_OF_TURN))
                 && !sa.hasParam("PlayerTurn") && !isSorcerySpeed(sa, ai)
                 && ai.getCardsIn(ZoneType.Hand).size() > 1 && !ComputerUtil.activateForCost(sa, ai)
                 && !"YawgmothsBargain".equals(logic)) {
@@ -202,9 +282,52 @@ public class DrawAi extends SpellAbilityAi {
         return super.checkPhaseRestrictions(ai, sa, ph, logic);
     }
 
+    /**
+     * Whether this draw, aimed at an opponent, ends the game for them: it takes their whole library (they lose at their
+     * next draw, targetAI aims it there) or comes with a life loss of the same size that kills them. Every other draw
+     * at an opponent is a gift and is not made.
+     */
+    private static boolean killsOpponent(final Player ai, final Player opp, final SpellAbility sa) {
+        try {
+            final SpellAbility root = sa.getRootAbility();
+            int n;
+            if (sa.costHasManaX() && root.getXManaCostPaid() != null) {
+                n = root.getXManaCostPaid();
+            } else {
+                n = AbilityUtils.calculateAmount(sa.getHostCard(), sa.getParamOrDefault("NumCards", "1"), sa);
+            }
+            if (n <= 0) {
+                return false;
+            }
+            if (n >= opp.getCardsIn(ZoneType.Library).size() && opp.canDraw() && !opp.cantLoseCheck(GameLossReason.Milled)
+                    && !opp.isCardInPlay("Laboratory Maniac")) {
+                return true;
+            }
+            final SpellAbility loseLife = sa.findSubAbilityByType(ApiType.LoseLife);
+            return loseLife != null && "Targeted".equals(loseLife.getParam("Defined")) && opp.canLoseLife()
+                    && n >= opp.getLife();
+        } catch (final RuntimeException e) {
+            return false;
+        }
+    }
+
+    /** The draw of an ability that takes cards out of a library that is already a Doomsday pile (see DoomsdayPile). */
+    private static boolean drawsThroughDoomsdayPile(final Player ai, final SpellAbility sa) {
+        try {
+            if (sa.usesTargeting() && !sa.canTarget(ai)) {
+                return false;
+            }
+            final int numCards = sa.hasParam("NumCards")
+                    ? AbilityUtils.calculateAmount(sa.getHostCard(), sa.getParam("NumCards"), sa) : 1;
+            return DoomsdayPile.drawsThroughPile(ai, numCards);
+        } catch (final RuntimeException e) {
+            return false;
+        }
+    }
+
     @Override
     public AiAbilityDecision chkDrawback(Player ai, SpellAbility sa) {
-        if (targetAI(ai, sa, sa.isTrigger() && sa.getHostCard().isInPlay())) {
+        if (targetAI(ai, sa, sa.isTrigger() && !sa.isOptionalTrigger())) {
             return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
         }
         return new AiAbilityDecision(0, AiPlayDecision.TargetingFailed);
@@ -256,6 +379,8 @@ public class DrawAi extends SpellAbilityAi {
         final String logic = sa.getParamOrDefault("AILogic", "");
         final boolean considerPrimary = logic.equals("ConsiderPrimary");
         final boolean drawback = sa.getParent() != null && !considerPrimary;
+        // the mode of a modal spell has a parent too, but it is not a rider: drawing nothing is all it would do
+        final boolean mode = sa.getParent() != null && sa.getParent().getApi() == ApiType.Charm;
         boolean assumeSafeX = false; // if true, the AI will assume that the X value has been set to a value that is safe to draw
 
         int computerHandSize = ai.getCardsIn(ZoneType.Hand).size();
@@ -276,6 +401,12 @@ public class DrawAi extends SpellAbilityAi {
         int numCards = 1;
         if (sa.hasParam("NumCards")) {
             numCards = AbilityUtils.calculateAmount(source, sa.getParam("NumCards"), sa);
+        }
+
+        if (sa.costHasManaX() && sa.getRootAbility().getXManaCostPaid() == null && source != null
+                && AiCardLists.has(AiCardLists.Role.DREDGE_REFILL, source)) {
+            // Breakthrough for the dredge line: X=0 draws four and throws the hand away, which is the point.
+            sa.getRootAbility().setXManaCostPaid(0);
         }
 
         boolean xPaid = false;
@@ -324,7 +455,7 @@ public class DrawAi extends SpellAbilityAi {
             sa.resetTargets();
 
             // if it wouldn't draw anything and its not mandatory, skip it
-            if (numCards == 0 && !mandatory && !drawback) {
+            if (numCards == 0 && !mandatory && (!drawback || mode)) {
                 return false;
             }
 
@@ -416,7 +547,7 @@ public class DrawAi extends SpellAbilityAi {
             // checks what the ai prevent from casting it on itself
             // if spell is not mandatory
             if (aiTarget && !ai.cantLose()) {
-                if (numCards >= computerLibrarySize - 3) {
+                if (numCards >= computerLibrarySize - 3 && !DoomsdayPile.drawsThroughPile(ai, numCards)) {
                     if (xPaid) {
                         numCards = computerLibrarySize - 1;
                         if (numCards <= 0 && !mandatory) {
@@ -530,11 +661,11 @@ public class DrawAi extends SpellAbilityAi {
 
             // TODO: consider if human is the defined player
 
-            if ((numCards == 0 || !ai.canDraw()) && !drawback) {
+            if ((numCards == 0 || !ai.canDraw()) && (!drawback || mode)) {
                 return false;
             }
 
-            if (numCards >= computerLibrarySize - 3) {
+            if (numCards >= computerLibrarySize - 3 && !DoomsdayPile.drawsThroughPile(ai, numCards)) {
                 if (ai.isCardInPlay("Laboratory Maniac") && !ai.cantWin()) {
                     return true;
                 }
@@ -542,7 +673,8 @@ public class DrawAi extends SpellAbilityAi {
                 return false;
             }
 
-            if ((computerHandSize + numCards > computerMaxHandSize)) {
+            if (computerHandSize + numCards > computerMaxHandSize
+                    && !AlurenPlan.digging(ai)) {
                 // Don't draw too many cards and then risk discarding cards at EOT
                  if (game.getPhaseHandler().isPlayerTurn(ai)
                         && !sa.isTrigger()
@@ -562,6 +694,10 @@ public class DrawAi extends SpellAbilityAi {
 
     @Override
     protected AiAbilityDecision doTriggerNoCost(Player ai, SpellAbility sa, boolean mandatory) {
+        // triggers skip checkApiLogic, so decide the draw here too
+        if (refusesPeaceInOurTime(ai, sa)) {
+            return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+        }
         if (targetAI(ai, sa, mandatory)) {
             return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
         }
@@ -573,6 +709,10 @@ public class DrawAi extends SpellAbilityAi {
      */
     @Override
     public boolean confirmAction(Player player, SpellAbility sa, PlayerActionConfirmMode mode, String message, Map<String, Object> params) {
+        if ("AttackTaxDraw".equals(sa.getParam("AILogic"))
+                && !forge.ai.AttackRestrictionDeal.worthTaking(player, sa.getHostCard().getController())) {
+            return false; // The Second Doctor: the card is not worth an attack it wants to make
+        }
         int numCards = sa.hasParam("NumCards") ? AbilityUtils.calculateAmount(sa.getHostCard(), sa.getParam("NumCards"), sa) : 1;
         // AI shouldn't mill itself
         if (numCards < player.getZone(ZoneType.Library).size())

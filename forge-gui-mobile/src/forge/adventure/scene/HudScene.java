@@ -43,15 +43,24 @@ public abstract class HudScene extends Scene implements InputProcessor, IAfterMa
     @Override
     public boolean leave() {
         stage.leave();
+        stage.saveWorldZoom();
         return super.leave();
     }
 
     @Override
     public void enter() {
         Gdx.input.setInputProcessor(this);
+        //this scene missed any size change that happened while it was not showing
+        stage.resizeScreen(Forge.getScreenWidth(), Forge.getScreenHeight());
         stage.enter();
         hud.enter();
         super.enter();
+    }
+
+    @Override
+    public void resize(int width, int height) {
+        stage.resizeScreen(width, height);
+        hud.ui.fitToUICanvas();
     }
 
     @Override
@@ -72,11 +81,22 @@ public abstract class HudScene extends Scene implements InputProcessor, IAfterMa
         hud.draw();
     }
 
+    /** Show the warning through the active Adventure stage, respecting its modal input state. */
+    public boolean showImageLoadFailureDialog(String title, String message) {
+        return dialogOwner().showImageLoadFailureDialog(title, message);
+    }
+
+    /** MapStage can show a dialog over the world map too, such as an achievement */
+    private GameStage dialogOwner() {
+        return MapStage.getInstance().isDialogOnlyInput() ? MapStage.getInstance() : stage;
+    }
+
     @Override
     public boolean keyDown(int keycode) {
-        if (MapStage.getInstance().isDialogOnlyInput()) {
-            MapStage.getInstance().stop();
-            return MapStage.getInstance().dialogInput(keycode);
+        GameStage owner = dialogOwner();
+        if (owner.isDialogOnlyInput()) {
+            owner.stop();
+            return owner.dialogInput(keycode);
         }
         if (hud.keyDown(keycode))
             return true;
@@ -89,8 +109,9 @@ public abstract class HudScene extends Scene implements InputProcessor, IAfterMa
 
     @Override
     public boolean keyUp(int keycode) {
-        if (MapStage.getInstance().isDialogOnlyInput()) {
-            MapStage.getInstance().stop();
+        GameStage owner = dialogOwner();
+        if (owner.isDialogOnlyInput()) {
+            owner.stop();
             return true;
         }
         if (hud.keyUp(keycode))

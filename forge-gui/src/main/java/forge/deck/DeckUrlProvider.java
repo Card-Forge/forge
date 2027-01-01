@@ -2,11 +2,11 @@ package forge.deck;
 
 import java.io.IOException;
 
-interface DeckUrlProvider {
+public interface DeckUrlProvider {
     RemoteDeck load(String normalizedUrl, Iterable<Deck> savedDecks) throws IOException;
 
     static void appendSection(final StringBuilder out, final DeckSection section, final StringBuilder cards) {
-        if (!cards.isEmpty()) {
+        if (cards.length() > 0) {
             out.append(section.name()).append('\n').append(cards);
         }
     }

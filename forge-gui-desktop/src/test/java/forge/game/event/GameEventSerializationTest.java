@@ -13,7 +13,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.List;
-import java.util.Set;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 
@@ -26,13 +25,6 @@ import static org.testng.Assert.assertTrue;
  */
 public class GameEventSerializationTest {
 
-    // Known exceptions: events that intentionally hold non-serializable engine
-    // objects (e.g. Game) because they are never sent over the network.
-    private static final Set<Class<?>> EXCLUDED_EVENTS = Set.of(
-            GameEventSubgameStart.class,
-            GameEventSubgameEnd.class
-    );
-
     @Test
     public void testAllGameEventFieldsAreSerializable() throws Exception {
         List<Class<?>> eventClasses = findGameEventClasses();
@@ -41,9 +33,6 @@ public class GameEventSerializationTest {
 
         List<String> violations = new ArrayList<>();
         for (Class<?> cls : eventClasses) {
-            if (EXCLUDED_EVENTS.contains(cls)) {
-                continue;
-            }
             if (!cls.isRecord()) {
                 violations.add(cls.getSimpleName() + " is not a record");
                 continue;

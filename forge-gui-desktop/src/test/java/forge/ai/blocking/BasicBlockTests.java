@@ -110,4 +110,26 @@ public class BasicBlockTests extends SimulationTest {
                 2, blockersAgainst("Craw Wurm", "Menace", 20, "Wall of Stone", 2));
     }
 
+    @Test
+    public void chumpsALethalCommanderWhenNotTheFirstDefender() {
+        Game game = initAndCreateThreePlayerGame();
+        Player attacker = game.getPlayers().get(0);
+        Player defender = game.getPlayers().get(2);
+        defender.setLife(40, null);
+
+        Card commander = addCard("Craw Wurm", attacker);
+        commander.setCommander(true);
+        defender.addCommanderDamage(commander, 15);
+        Card bear = addCard("Grizzly Bears", defender);
+
+        game.getPhaseHandler().devModeSet(PhaseType.COMBAT_DECLARE_ATTACKERS, attacker);
+        game.getAction().checkStateEffects(true);
+        Combat combat = new Combat(attacker);
+        combat.addAttacker(commander, defender);
+        game.getPhaseHandler().setCombat(combat);
+
+        ((PlayerControllerAi) defender.getController()).getAi().declareBlockersFor(defender, combat);
+        AssertJUnit.assertTrue("AI should chump block to survive commander damage",
+                combat.getBlockers(commander).contains(bear));
+    }
 }

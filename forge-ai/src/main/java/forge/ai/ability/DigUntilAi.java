@@ -1,6 +1,8 @@
 package forge.ai.ability;
 
 import forge.ai.*;
+import forge.ai.simulation.AiCardLists;
+import forge.ai.simulation.ComboPlan;
 import forge.game.card.Card;
 import forge.game.card.CardLists;
 import forge.game.card.CardPredicates;
@@ -14,6 +16,21 @@ import java.util.List;
 import java.util.Map;
 
 public class DigUntilAi extends SpellAbilityAi {
+
+    /**
+     * Balustrade Spy and Undercity Informer (the self_mill_outlet role of ai-card-roles.txt) aim at their own controller,
+     * but only for a deck that was read as a library-out deck (Oops! All Spells). Everywhere else they stay as the card
+     * script has them: aimed at the opponent. The card scripts are not touched.
+     */
+    private static boolean millsSelf(final Player ai, final SpellAbility sa) {
+        return sa.getHostCard() != null
+                && AiCardLists.has(AiCardLists.Role.SELF_MILL_OUTLET, sa.getHostCard())
+                && ai.getController() instanceof PlayerControllerAi
+                && ((PlayerControllerAi) ai.getController()).getAi().deckPlan(ai).combos
+                        .has(ComboPlan.Kind.LIBRARY_OUT)
+                // and only while the winner can follow the mill: without Thassa's Oracle the deck just loses its library
+                && ((PlayerControllerAi) ai.getController()).getAi().deckPlan(ai).combos.libraryOutSelfMillSafe(ai);
+    }
 
     @Override
     protected AiAbilityDecision checkApiLogic(Player ai, SpellAbility sa) {
@@ -31,7 +48,6 @@ public class DigUntilAi extends SpellAbilityAi {
         }
 
         Player libraryOwner = ai;
-        Player opp = AiAttackController.choosePreferredDefenderPlayer(ai);
 
         if ("DontMillSelf".equals(logic)) {
             // A card that digs for specific things and puts everything revealed before it into graveyard
@@ -54,7 +70,18 @@ public class DigUntilAi extends SpellAbilityAi {
             }
         }
 
+        if (sa.usesTargeting() && millsSelf(ai, sa)) {
+            // Balustrade Spy and Undercity Informer in a deck without lands: the library is the AI's own to empty
+            sa.resetTargets();
+            if (!sa.canTarget(ai) || ai.getCardsIn(ZoneType.Library).isEmpty()) {
+                return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+            }
+            sa.getTargets().add(ai);
+            return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+        }
+
         if (sa.usesTargeting()) {
+            final Player opp = AiAttackController.choosePreferredDefenderPlayer(ai);
             sa.resetTargets();
             if (!sa.canTarget(opp)) {
                 return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
@@ -92,6 +119,13 @@ public class DigUntilAi extends SpellAbilityAi {
 
     @Override
     protected AiAbilityDecision doTriggerNoCost(Player ai, SpellAbility sa, boolean mandatory) {
+        if (sa.usesTargeting() && millsSelf(ai, sa)) {
+            sa.resetTargets();
+            if (sa.canTarget(ai)) {
+                sa.getTargets().add(ai);
+                return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+            }
+        }
         if (sa.usesTargeting()) {
             sa.resetTargets();
             if (sa.isCurse()) {

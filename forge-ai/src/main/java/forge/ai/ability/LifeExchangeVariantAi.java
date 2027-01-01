@@ -51,6 +51,8 @@ public class LifeExchangeVariantAi extends SpellAbilityAi {
             if (ComputerUtil.waitForBlocking(sa))
                 return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
 
+            // drop the target chosen the last time this ability was looked at
+            sa.resetTargets();
             for (Player op : ai.getOpponents()) {
                 // if oppoent can't be targeted, or it can't lose life, try another one
                 if (!op.canBeTargetedBy(sa) || !op.canLoseLife())
@@ -144,8 +146,8 @@ public class LifeExchangeVariantAi extends SpellAbilityAi {
      */
     @Override
     protected AiAbilityDecision doTriggerNoCost(final Player ai, final SpellAbility sa, final boolean mandatory) {
-        Player opp = AiAttackController.choosePreferredDefenderPlayer(ai);
         if (sa.usesTargeting()) {
+            final Player opp = AiAttackController.choosePreferredDefenderPlayer(ai);
             sa.resetTargets();
             if (sa.canTarget(opp) && (mandatory || ai.getLife() < opp.getLife())) {
                 sa.getTargets().add(opp);

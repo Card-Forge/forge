@@ -3,24 +3,38 @@ package forge.adventure.world;
 import com.badlogic.gdx.utils.TimeUtils;
 import forge.Forge;
 import com.badlogic.gdx.Gdx;
-import forge.OverlayText;
+import com.badlogic.gdx.files.FileHandle;
 import forge.adventure.data.DifficultyData;
 import forge.adventure.player.AdventurePlayer;
 import forge.adventure.pointofintrest.PointOfInterest;
 import forge.adventure.pointofintrest.PointOfInterestChanges;
 import forge.adventure.scene.MapViewScene;
 import forge.adventure.scene.SaveLoadScene;
+import forge.adventure.scene.StartScene;
 import forge.adventure.stage.PointOfInterestMapSprite;
 import forge.adventure.stage.WorldStage;
 import forge.adventure.util.*;
 import forge.card.CardEdition;
 import forge.card.ColorSet;
 import forge.deck.Deck;
+import forge.gui.GuiBase;
 import forge.localinstance.properties.ForgeConstants;
 import forge.player.GamePlayerUtil;
+import forge.util.FileUtil;
+import forge.util.ZipUtil;
 
 import java.io.*;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.Date;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.stream.Stream;
 import java.util.zip.DeflaterOutputStream;
 import java.util.zip.InflaterInputStream;
 
@@ -32,6 +46,7 @@ public class WorldSave {
     static final public int AUTO_SAVE_SLOT = -1;
     static final public int QUICK_SAVE_SLOT = -2;
     static final public int INVALID_SAVE_SLOT = -3;
+    private static final int VERSION_BACKUPS_KEPT = 2;
     static final WorldSave currentSave = new WorldSave();
     public WorldSaveHeader header = new WorldSaveHeader();
     private final AdventurePlayer player = new AdventurePlayer();
@@ -42,7 +57,12 @@ public class WorldSave {
     private final SignalList onLoadList = new SignalList();
     private static long lastPreviewTimestamp = 0L;
     private static final long COOLDOWN_WINDOW_MS = 800L;
-    private static boolean firstCapture = true;
+    private static final ExecutorService SAVE_EXECUTOR =
+        Executors.newSingleThreadExecutor(r -> {
+            Thread thread = new Thread(r, "Forge-Adventure-Save");
+            thread.setDaemon(true);
+            return thread;
+        });
 
     public final World getWorld() {
         return world;
@@ -68,6 +88,17 @@ public class WorldSave {
         }
 
         return changes;
+    }
+
+    // Read-only lookup: a POI with no saved changes gets an empty object that is not stored
+    public PointOfInterestChanges peekPointOfInterestChanges(String id) {
+        PointOfInterestChanges changes = pointOfInterestChanges.get(id);
+        return changes != null ? changes : new PointOfInterestChanges();
+    }
+
+    public boolean isPointOfInterestCleared(String id) {
+        PointOfInterestChanges changes = pointOfInterestChanges.get(id);
+        return changes != null && changes.isCleared();
     }
 
     static public boolean load(int currentSlot) {
@@ -139,6 +170,57 @@ public class WorldSave {
         return ForgeConstants.USER_ADVENTURE_DIR + Config.instance().getPlane() + File.separator + filename(slot);
     }
 
+    /**
+     * Zips the adventure folder the first time a new build opens adventure mode. A build that cannot read part of
+     * a save loads what it can, and the next save writes that loss over the original.
+     */
+    public static void backupOnVersionChange() {
+        FileHandle buildTxt = GuiBase.isAndroid() ? Gdx.files.internal("build.txt") : Gdx.files.classpath("build.txt");
+        String build = Forge.getDeviceAdapter().getVersionString() + (buildTxt.exists() ? " " + buildTxt.readString().trim() : "");
+        File backupDir = new File(ForgeConstants.USER_ADVENTURE_BACKUP_DIR);
+        File marker = new File(backupDir, "build.txt");
+        if (build.equals(FileUtil.readFileToString(marker)))
+            return;
+        // Queued ahead of any async autosave, which runs on the same single thread
+        SAVE_EXECUTOR.execute(() -> {
+            File backup = new File(backupDir, ZipUtil.newAdvBackupName());
+            boolean backedUp = false;
+            try {
+                if (!backupDir.isDirectory() && !backupDir.mkdirs())
+                    throw new IOException("Could not create backup directory: " + backupDir);
+                if (!hasSaveFiles()) {
+                    FileUtil.writeFile(marker, build);
+                    return;
+                }
+                ZipUtil.zip(new File(ForgeConstants.USER_ADVENTURE_DIR), backupDir, backup.getName());
+                if (!ZipUtil.isValidZip(backup))
+                    throw new IOException("Backup verification failed: " + backup);
+                String prefix = ZipUtil.backupAdvFile.replace(".adv", "_");
+                File[] backups = backupDir.listFiles((dir, name) -> name.startsWith(prefix) && name.endsWith(".adv"));
+                // Names carry the timestamp, so reverse name order is newest first
+                Arrays.sort(backups, Comparator.reverseOrder());
+                for (int i = VERSION_BACKUPS_KEPT; i < backups.length; i++)
+                    backups[i].delete();
+                FileUtil.writeFile(marker, build);
+                backedUp = true;
+            } catch (Exception e) {
+                backup.delete();
+                e.printStackTrace();
+            }
+            boolean result = backedUp;
+            Gdx.app.postRunnable(() -> StartScene.instance().showVersionBackupResult(result));
+        });
+    }
+
+    private static boolean hasSaveFiles() throws IOException {
+        Path dir = Paths.get(ForgeConstants.USER_ADVENTURE_DIR);
+        if (!Files.isDirectory(dir))
+            return false;
+        try (Stream<Path> paths = Files.walk(dir)) {
+            return paths.anyMatch(p -> p.toString().endsWith(".sav"));
+        }
+    }
+
     public static WorldSave getCurrentSave() {
         return currentSave;
     }
@@ -159,7 +241,18 @@ public class WorldSave {
         return currentSave;
     }
 
+    private void createAutoSavePreview() {
+        try {
+            header.createMapPreview(world,
+                    WorldStage.getInstance().getPlayerSprite().getX() / world.getWidthInPixels(),
+                    WorldStage.getInstance().getPlayerSprite().getY() / world.getHeightInPixels());
+        } catch (Exception e) {
+            e.printStackTrace(); // a preview problem must not stop the save
+        }
+    }
+
     public boolean autoSave() {
+        createAutoSavePreview();
         return save("auto save" + SaveLoadScene.instance().getSaveFileSuffix(), AUTO_SAVE_SLOT);
     }
 
@@ -169,6 +262,165 @@ public class WorldSave {
 
     public boolean quickLoad() {
         return load(QUICK_SAVE_SLOT);
+    }
+
+    private void writeSaveSnapshot(
+            String text,
+            int currentSlot,
+            WorldSaveHeader saveHeader,
+            SaveFileData mainData) throws IOException {
+
+        File saveDir = new File(getSaveDir());
+        if (!saveDir.exists() && !saveDir.mkdirs() && !saveDir.isDirectory()) {
+            throw new IOException("Could not create save directory: " + saveDir);
+        }
+
+        File currentFile = new File(WorldSave.getSaveFile(currentSlot));
+        File backupFile = new File(currentFile.getPath().replace(".sav", ".old"));
+        File tempFile = File.createTempFile("forge-save-", ".tmp", saveDir);
+        boolean replaced = false;
+
+        try {
+            // Write to a separate file. Never expose a partially written .sav to the UI.
+            try (FileOutputStream fos = new FileOutputStream(tempFile);
+                 DeflaterOutputStream def = new DeflaterOutputStream(fos);
+                 ObjectOutputStream oos = new ObjectOutputStream(def)) {
+                oos.writeObject(saveHeader);
+                oos.writeObject(mainData);
+            }
+
+            // Verify the completed compressed stream before replacing the current save.
+            validateSaveFile(tempFile);
+
+            // Keep the last known-good save as a recovery copy. Copying does not make
+            // the live .sav disappear while the new save is being prepared.
+            if (currentFile.isFile()) {
+                Files.copy(currentFile.toPath(), backupFile.toPath(),
+                        StandardCopyOption.REPLACE_EXISTING);
+            }
+
+            try {
+                Files.move(tempFile.toPath(), currentFile.toPath(),
+                        StandardCopyOption.REPLACE_EXISTING,
+                        StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException e) {
+                // Some filesystems do not support atomic rename. The source is still
+                // a fully written and validated file, so use the best available move.
+                Files.move(tempFile.toPath(), currentFile.toPath(),
+                        StandardCopyOption.REPLACE_EXISTING);
+            }
+            replaced = true;
+        } finally {
+            if (tempFile.exists() && !tempFile.delete()) {
+                System.err.println("Could not delete temporary save: " + tempFile);
+            }
+            // If replacement failed, currentFile was never intentionally deleted or
+            // renamed. Leave the .old recovery copy in place for manual recovery.
+            if (!replaced && backupFile.exists()) {
+                System.err.println("Save replacement failed; recovery copy retained: " + backupFile);
+            }
+        }
+    }
+
+    private void validateSaveFile(File file) throws IOException {
+        try (FileInputStream fis = new FileInputStream(file);
+             InflaterInputStream inflater = new InflaterInputStream(fis);
+             ObjectInputStream in = new ObjectInputStream(inflater)) {
+            Object headerObject;
+            Object dataObject;
+            try {
+                headerObject = in.readObject();
+                dataObject = in.readObject();
+            } catch (ClassNotFoundException e) {
+                throw new IOException("Could not validate save file: " + file, e);
+            }
+
+            if (!(headerObject instanceof WorldSaveHeader)
+                    || !(dataObject instanceof SaveFileData)) {
+                throw new IOException("Invalid save file contents: " + file);
+            }
+
+            // Reading the header decodes a native Pixmap; release it on this worker.
+            ((WorldSaveHeader) headerObject).dispose();
+        }
+    }
+
+    public boolean autoSaveAsync() {
+        final int slot = AUTO_SAVE_SLOT;
+        final String text =
+                "auto save" + SaveLoadScene.instance().getSaveFileSuffix();
+
+        final WorldSaveHeader saveHeader;
+        final SaveFileData playerData;
+        final SaveFileData worldStageData;
+        final SaveFileData poiData;
+        final SaveFileData worldData;
+
+        try {
+            // Capture all live game state on the calling thread.
+            header.name = text;
+            createAutoSavePreview();
+            playerData = currentSave.player.save();
+            worldData = currentSave.world.save();
+            worldStageData = WorldStage.getInstance().save();
+            poiData = currentSave.pointOfInterestChanges.save();
+
+            String message = getExceptionMessage(playerData, worldData, worldStageData, poiData);
+            if (!message.isEmpty()) {
+                finish(message);
+                return false;
+            }
+
+            // Snapshot the header on the calling thread; the worker must not read
+            // the live header or its native Pixmap.
+            header.saveDate = new Date();
+            saveHeader = header.snapshotForAsyncSave();
+        } catch (Exception e) {
+            e.printStackTrace();
+            finish("Please check forge.log for errors.");
+            return false;
+        }
+
+        // Only detached snapshots and serialized data cross onto the worker thread.
+        try {
+            SAVE_EXECUTOR.execute(() -> {
+                String error = null;
+                try {
+                    SaveFileData mainData = new SaveFileData();
+                    mainData.store("player", playerData);
+                    mainData.store("world", worldData);
+                    mainData.store("worldStage", worldStageData);
+                    mainData.store("pointOfInterestChanges", poiData);
+
+                    if (mainData.readString("IOException") != null) {
+                        throw new IOException("Could not assemble save data.");
+                    }
+
+                    writeSaveSnapshot(text, slot, saveHeader, mainData);
+                } catch (Exception e) {
+                    e.printStackTrace();
+                    error = "Please check forge.log for errors.";
+                }
+
+                final String result = error;
+                Gdx.app.postRunnable(() -> {
+                    if (result == null) {
+                        Config.instance().getSettingData().lastActiveSave =
+                                WorldSave.filename(slot);
+                        Config.instance().saveSettings();
+                    }
+                    finish(result);
+                });
+            });
+        } catch (RuntimeException e) {
+            // For example, the executor may reject the task during shutdown.
+            e.printStackTrace();
+            finish("Please check forge.log for errors.");
+            return false;
+        }
+
+        // Means the save was queued, not that disk writing has finished.
+        return true;
     }
 
     public boolean save(String text, int currentSlot) {
@@ -236,9 +488,6 @@ public class WorldSave {
     private void finish(String errors) {
         if (errors != null)
             announceError(errors);
-        Gdx.app.postRunnable(() -> {
-            OverlayText.getInstance().update("");
-        });
     }
 
     public void restoreBackup(String oldFilename, String currentFilename) {
@@ -288,28 +537,44 @@ public class WorldSave {
 
     // prevent spam of preview if user repeatedly/accidentally reopen scene that request previews
     public static void requestPreview() {
-        final long currentTimestamp = TimeUtils.millis();
+        requestPreview(false);
+    }
 
-        if (firstCapture) {
-            firstCapture = false;
-            // init once
+    /**
+     * @param force skip the cooldown, for a caller that uses the preview right away (quick save)
+     */
+    public static void requestPreview(final boolean force) {
+        final long currentTimestamp = TimeUtils.millis();
+        final PreviewAction action = previewAction(GuiBase.getInterface().isGuiThread(),
+                currentTimestamp, lastPreviewTimestamp, force);
+        if (action == PreviewAction.SKIP) {
+            return;
+        }
+        lastPreviewTimestamp = currentTimestamp;
+        if (action == PreviewAction.NOW) {
             currentSave.header.createPreview();
             return;
         }
-
-        // If 800ms has not passed since the last successful generation, skip
-        if (currentTimestamp - lastPreviewTimestamp < COOLDOWN_WINDOW_MS) {
-            return;
-        }
-
-        // Update the timestamp immediately to lock out parallel thread spam on the spot
-        lastPreviewTimestamp = currentTimestamp;
         Gdx.app.postRunnable(new Runnable() {
             @Override
             public void run() {
                 currentSave.header.createPreview();
             }
         });
+    }
+
+    enum PreviewAction { SKIP, NOW, LATER }
+
+    static PreviewAction previewAction(final boolean onGlThread, final long now, final long last, final boolean force) {
+        // If 800ms has not passed since the last generation, skip
+        if (!force && now - last < COOLDOWN_WINDOW_MS) {
+            return PreviewAction.SKIP;
+        }
+        // On the GL thread the capture has to happen now. Queued, it runs after the frame that already shows the next
+        // scene (the menu) was swapped, and what the back buffer holds then depends on the driver: the frame before
+        // (the world) or the frame just drawn (the menu). Input is handled before the frame is drawn, so now the back
+        // buffer still holds a world frame. Other threads cannot read the GL buffer at all and have to queue.
+        return onGlThread ? PreviewAction.NOW : PreviewAction.LATER;
     }
 
     public static void dispose() {

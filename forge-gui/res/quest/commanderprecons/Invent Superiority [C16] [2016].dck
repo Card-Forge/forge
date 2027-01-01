@@ -1,6 +1,13 @@
 [metadata]
 Name=Invent Superiority [C16] [2016]
 Set=C16
+Description=Breya, Etherium Shaper learned to command powerful works of artifice on the esper shard of Alara. Her mastery of lighting and expertise with etherium enable her to unlock the full potential of her creations and overwhelm her foes.
+Image=invent_superiority.png
+[shop]
+WinsToUnlock=0
+Credits=5000
+MinDifficulty=0
+MaxDifficulty=5
 [Commander]
 1 Breya, Etherium Shaper+|C16
 [Main]

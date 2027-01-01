@@ -21,6 +21,7 @@ import forge.StaticData;
 import forge.card.CardEdition;
 import forge.deck.*;
 import forge.item.PaperCard;
+import forge.screens.deckeditor.CDeckEditorUI;
 import forge.screens.deckeditor.menus.DeckFileMenu;
 import forge.screens.deckeditor.views.VCurrentDeck;
 import forge.screens.home.gauntlet.*;
@@ -125,6 +126,17 @@ public class DeckController<T extends DeckBase> {
         if (deck.hasName())
             currentDeck.setName(deck.getName());
         this.setModel((T) currentDeck, isStored);
+    }
+
+    /**
+     * Load a copy of the deck as a new unsaved deck, named so that saving it cannot overwrite a stored deck
+     */
+    public void loadCopy(Deck deck) {
+        String name = deck.getName();
+        for (int number = 2; rootFolder.contains(name); number++) {
+            name = deck.getName() + " (" + number + ")";
+        }
+        this.loadDeck((Deck) deck.copyTo(name));
     }
 
     public Deck getCurrentDeckInEditor(){
@@ -300,6 +312,7 @@ public class DeckController<T extends DeckBase> {
         }
         modelPath = path;
         load(name);
+        CDeckEditorUI.SINGLETON_INSTANCE.clearEditorFormat();
     }
 
     /**

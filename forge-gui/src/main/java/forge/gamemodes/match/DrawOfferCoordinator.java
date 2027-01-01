@@ -98,16 +98,15 @@ public final class DrawOfferCoordinator {
         if (!accepted) {
             return;
         }
-        // Atomic: only now do we touch outcomes. Apply to every alive player, then end directly.
-        for (final Player p : game.getPlayers()) {
-            p.intentionalDraw();
-        }
         game.setGameOver(GameEndReason.Draw);
         releaseInputQueues(game);
     }
 
-    /** Mirror concede: remote-client controllers have no event handler, so release their input queues. */
-    private static void releaseInputQueues(final Game game) {
+    // Remote-client controllers on the server have no FControlGameEventHandler,
+    // so their input queues won't be released by the normal event path.
+    // Iterate registered players (not getPlayers(), which excludes the
+    // conceding player after onPlayerLost removes them from ingamePlayers).
+    public static void releaseInputQueues(final Game game) {
         if (!game.isGameOver()) {
             return;
         }

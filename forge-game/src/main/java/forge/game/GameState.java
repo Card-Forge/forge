@@ -62,12 +62,12 @@ public class GameState {
         private String manaPool = "";
         private String persistentMana = "";
         private int landsPlayed = 0;
-        private int landsPlayedLastTurn = 0;
         private int numRingTemptedYou = 0;
         private int speed = 0;
         private String precast = null;
         private String putOnStack = null;
         private final Map<ZoneType, String> cardTexts = new EnumMap<>(ZoneType.class);
+        private String name = null;
     }
     private final List<PlayerState> playerStates = new ArrayList<>();
 
@@ -122,7 +122,7 @@ public class GameState {
             sb.append("Name:New Puzzle\n");
             sb.append("URL:https://www.cardforge.org\n");
             sb.append("Goal:Win\n");
-            sb.append("Turns:1\n");
+            sb.append(TextUtil.concatNoSpace("Turns:", String.valueOf(turn), "\n"));
             sb.append("Difficulty:Common\n");
             sb.append("Description:Win this turn.\n");
             sb.append("[state]\n");
@@ -137,7 +137,6 @@ public class GameState {
             String prefix = "p" + playerIndex++;
             sb.append(TextUtil.concatNoSpace(prefix + "life=", String.valueOf(p.life), "\n"));
             sb.append(TextUtil.concatNoSpace(prefix + "landsplayed=", String.valueOf(p.landsPlayed), "\n"));
-            sb.append(TextUtil.concatNoSpace(prefix + "landsplayedlastturn=", String.valueOf(p.landsPlayedLastTurn), "\n"));
             sb.append(TextUtil.concatNoSpace(prefix + "numringtemptedyou=", String.valueOf(p.numRingTemptedYou), "\n"));
             sb.append(TextUtil.concatNoSpace(prefix + "speed=", String.valueOf(p.speed), "\n"));
             if (!p.counters.isEmpty()) {
@@ -166,7 +165,6 @@ public class GameState {
             PlayerState p = new PlayerState();
             p.life = player.getLife();
             p.landsPlayed = player.getLandsPlayedThisTurn();
-            p.landsPlayedLastTurn = player.getLandsPlayedLastTurn();
             p.counters = countersToString(player.getCounters());
             p.manaPool = processManaPool(player.getManaPool());
             p.numRingTemptedYou = player.getNumRingTemptedYou();
@@ -546,6 +544,24 @@ public class GameState {
         }
     }
 
+    protected int getTurn() {
+        return turn;
+    }
+
+    /** The names of the cards a player starts with in a zone, without tokens. */
+    public List<String> getCardNames(final int player, final ZoneType zone) {
+        final List<String> names = new ArrayList<>();
+        if (player < playerStates.size()) {
+            for (final String card : playerStates.get(player).cardTexts.getOrDefault(zone, "").split(";")) {
+                final String name = card.split("\\|", 2)[0].trim();
+                if (!name.isEmpty() && !name.toLowerCase().startsWith("t:")) {
+                    names.add(name);
+                }
+            }
+        }
+        return names;
+    }
+
     protected void parseLine(String line) {
         String[] keyValue = splitLine(line);
         if (keyValue == null) return;
@@ -573,8 +589,6 @@ public class GameState {
             getPlayerState(categoryName).counters = categoryValue;
         } else if (categoryName.endsWith("landsplayed")) {
             getPlayerState(categoryName).landsPlayed = Integer.parseInt(categoryValue);
-        } else if (categoryName.endsWith("landsplayedlastturn")) {
-            getPlayerState(categoryName).landsPlayedLastTurn = Integer.parseInt(categoryValue);
         } else if (categoryName.endsWith("numringtemptedyou")) {
             getPlayerState(categoryName).numRingTemptedYou = Integer.parseInt(categoryValue);
         } else if (categoryName.endsWith("speed")) {
@@ -603,6 +617,8 @@ public class GameState {
             getPlayerState(categoryName).manaPool = categoryValue;
         } else if (categoryName.endsWith("persistentmana")) {
             getPlayerState(categoryName).persistentMana = categoryValue;
+        } else if (categoryName.endsWith("name")) {
+            getPlayerState(categoryName).name = categoryValue;
         } else {
             System.err.println("Unknown key: " + categoryName);
         }
@@ -638,12 +654,11 @@ public class GameState {
         PhaseType newPhase = tChangePhase.equalsIgnoreCase("none") ? null : PhaseType.smartValueOf(tChangePhase);
         PhaseType advPhase = tAdvancePhase.equalsIgnoreCase("none") ? null : PhaseType.smartValueOf(tAdvancePhase);
 
-        // Set stack to resolving so things won't trigger/effects be checked right away
-        game.getStack().setResolving(true);
+        // Set stack to frozen so things won't trigger/effects be checked right away
+        game.getStack().setFrozen(true);
+        game.getTriggerHandler().setSuppressAllTriggers(true);
 
         game.getPhaseHandler().devModeSet(newPhase, newPlayerTurn, turn);
-
-        game.getTriggerHandler().setSuppressAllTriggers(true);
 
         for (int i = 0; i < playerStates.size(); i++) {
             setupPlayerState(game.getPlayers().get(i), playerStates.get(i));
@@ -670,7 +685,6 @@ public class GameState {
             }
         }
 
-        game.getStack().setResolving(false);
         game.getStack().unfreezeStack();
 
         // Advance to a certain phase, activating all triggered abilities
@@ -829,16 +843,16 @@ public class GameState {
         Player ai = game.getPlayers().get(1);
 
         if (tgtID != TARGET_NONE) {
-            switch (tgtID) {
-                case TARGET_HUMAN:
-                    sa.getTargets().add(human);
-                    break;
-                case TARGET_AI:
-                    sa.getTargets().add(ai);
-                    break;
-                default:
-                    sa.getTargets().add(idToCard.get(tgtID));
-                    break;
+            final GameObject tgt = switch (tgtID) {
+                case TARGET_HUMAN -> human;
+                case TARGET_AI -> ai;
+                default -> idToCard.get(tgtID);
+            };
+            // also works out the amount a divided spell splits among its targets
+            sa.clearTargets();
+            sa.getTargets().add(tgt);
+            if (sa.isDividedAsYouChoose()) {
+                sa.addDividedAllocation(tgt, sa.getStillToDivide());
             }
         }
 
@@ -962,13 +976,19 @@ public class GameState {
     }
 
     private void handleAddSAsToStack(final Game game) {
+        Player lastActivator = null;
         for (int i = 0; i < playerStates.size(); i++) {
             if (playerStates.get(i).putOnStack != null) {
                 String[] spellList = TextUtil.split(playerStates.get(i).putOnStack, ';');
                 for (String spell : spellList) {
                     precastSpellFromCard(spell, game.getPlayers().get(i), game, true);
+                    lastActivator = game.getPlayers().get(i);
                 }
             }
+        }
+        // the player who put the last spell on the stack starts with priority, as if they had just cast it (CR 117.3c)
+        if (lastActivator != null) {
+            game.getPhaseHandler().setPriority(lastActivator);
         }
     }
 
@@ -1164,6 +1184,9 @@ public class GameState {
 
     private void setupPlayerState(final Player p, final PlayerState state) {
         // Lock check static as we setup player state
+        if (state.name != null && !state.name.isEmpty()) {
+            p.setName(state.name);
+        }
 
         // Clear all zones first, this ensures that any lingering cards and effects (e.g. in command zone) get cleared up
         // before setting up a new state
@@ -1182,7 +1205,6 @@ public class GameState {
 
         if (state.life >= 0) p.setLife(state.life, null);
         p.setLandsPlayedThisTurn(state.landsPlayed);
-        p.setLandsPlayedLastTurn(state.landsPlayedLastTurn);
         p.setNumRingTemptedYou(state.numRingTemptedYou);
         p.setSpeed(state.speed);
 
@@ -1236,9 +1258,12 @@ public class GameState {
         updateManaPool(p, state.manaPool, true, false);
         updateManaPool(p, state.persistentMana, false, true);
 
-        if (!state.counters.isEmpty()) {
+        if (state.counters.isEmpty()) {
+            p.clearCounters();
+        } else {
             applyCountersToGameEntity(p, state.counters);
         }
+
         if (state.numRingTemptedYou > 0) {
             //setup all levels
             for (int i = 1; i <= state.numRingTemptedYou; i++) {
@@ -1317,7 +1342,7 @@ public class GameState {
 
             for (final String info : cardinfo) {
                 if (info.startsWith("Tapped")) {
-                    c.tap(false, null, null);
+                    c.tap(null, null);
                 } else if (info.startsWith("Renowned")) {
                     c.setRenowned(true);
                 } else if (info.startsWith("Solved")) {
@@ -1457,5 +1482,9 @@ public class GameState {
             cl.add(c);
         }
         return cl;
+    }
+
+    public String getAIName() {
+        return playerStates.get(1).name;
     }
 }

@@ -18,14 +18,12 @@
 package forge.screens.deckeditor.controllers;
 
 import forge.Singletons;
-import forge.deck.Deck;
 import forge.deck.DeckGroup;
 import forge.deck.DeckSection;
 import forge.game.GameType;
 import forge.gamemodes.limited.BoosterDraft;
 import forge.gamemodes.limited.IBoosterDraft;
 import forge.gamemodes.limited.IDraftLog;
-import forge.gamemodes.limited.LimitedPlayer;
 import forge.gui.framework.DragCell;
 import forge.gui.framework.FScreen;
 import forge.item.PaperCard;
@@ -39,6 +37,7 @@ import forge.screens.match.controllers.CDetailPicture;
 import forge.toolbox.FOptionPane;
 import forge.util.ItemPool;
 import forge.util.Localizer;
+import forge.util.storage.IStorage;
 
 import java.util.HashSet;
 import java.util.Map.Entry;
@@ -239,30 +238,14 @@ public class CEditorDraftingProcess extends ACEditorBase<PaperCard, DeckGroup> i
         } while(s == null || s.isEmpty());
 
         // Construct computer's decks and save draft
-        final Deck[] computer = this.boosterDraft.getComputerDecks();
-        final LimitedPlayer[] players = this.boosterDraft.getOpposingPlayers();
+        final DeckGroup finishedDraft = ((BoosterDraft) boosterDraft).toDeckGroup(s);
 
-        for(int i = 0; i < computer.length; i++) {
-            Deck deck = computer[i];
-            LimitedPlayer player = players[i];
-
-            deck.setDraftNotes(player.getSerializedDraftNotes());
+        final IStorage<DeckGroup> drafts = FModel.getDecks().getDraft();
+        // A replaced draft's folder can hold more than the new one writes over
+        if (drafts.contains(s)) {
+            drafts.delete(s);
         }
-
-        // Assigned noted stuff to deck from LimitedPlayer
-        final DeckGroup finishedDraft = new DeckGroup(s);
-        final LimitedPlayer player = this.boosterDraft.getHumanPlayer();
-
-        Deck humanDeck = (Deck) player.getDeck().copyTo(s);
-
-        humanDeck.setDraftNotes(player.getSerializedDraftNotes());
-        if (((BoosterDraft) boosterDraft).isCommanderDraft()) {
-            humanDeck.getTags().add("CommanderDraft");
-        }
-        finishedDraft.setHumanDeck(humanDeck);
-        finishedDraft.addAiDecks(computer);
-
-        FModel.getDecks().getDraft().add(finishedDraft);
+        drafts.add(finishedDraft);
 
         saved = true;
 
@@ -274,8 +257,7 @@ public class CEditorDraftingProcess extends ACEditorBase<PaperCard, DeckGroup> i
             Singletons.getControl().setCurrentScreen(FScreen.DECK_EDITOR_DRAFT);
             CDeckEditorUI.SINGLETON_INSTANCE.setEditorController(
                     new CEditorCommanderDraftLimited(FModel.getDecks().getDraft(),
-                            FScreen.DECK_EDITOR_DRAFT, getCDetailPicture(),
-                            ((BoosterDraft) boosterDraft).getFreeCommanderName()));
+                            FScreen.DECK_EDITOR_DRAFT, getCDetailPicture()));
         } else {
             Singletons.getControl().setCurrentScreen(FScreen.DECK_EDITOR_DRAFT);
             CDeckEditorUI.SINGLETON_INSTANCE.setEditorController(new CEditorLimited<>(FModel.getDecks().getDraft(), DeckGroup::new, FScreen.DECK_EDITOR_DRAFT, getCDetailPicture()));

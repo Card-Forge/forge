@@ -61,6 +61,7 @@ import forge.trackable.Tracker;
 import forge.util.*;
 import forge.util.collect.FCollection;
 import forge.util.collect.FCollectionView;
+import forge.util.collect.FSnapshotTable;
 
 import io.sentry.Breadcrumb;
 import io.sentry.Sentry;
@@ -73,6 +74,7 @@ import org.tinylog.Logger;
 
 import java.util.*;
 import java.util.Map.Entry;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
@@ -105,7 +107,7 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
 
     // Hidden keywords won't be displayed on the card
     // x=timestamp y=StaticAbility id
-    private final Table<Long, Long, List<String>> hiddenExtrinsicKeywords = TreeBasedTable.create();
+    private final Table<Long, Long, List<String>> hiddenExtrinsicKeywords = FSnapshotTable.createTree();
 
     // cards attached or otherwise linked to this card
     private CardCollection hauntedBy, devouredCards, exploitedCards, delvedCards, imprintedCards,
@@ -130,47 +132,47 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     // changes by AF animate and continuous static effects
 
     // x=timestamp y=StaticAbility id
-    private final Table<Long, Long, ICardChangedType> changedCardTypesByText = TreeBasedTable.create(); // Layer 3
-    private final Table<Long, Long, ICardChangedType> changedCardTypesCharacterDefining = TreeBasedTable.create(); // Layer 4 CDA
-    private final Table<Long, Long, ICardChangedType> changedCardTypes = TreeBasedTable.create(); // Layer 4
+    private final Table<Long, Long, ICardChangedType> changedCardTypesByText = FSnapshotTable.createTree(); // Layer 3
+    private final Table<Long, Long, ICardChangedType> changedCardTypesCharacterDefining = FSnapshotTable.createTree(); // Layer 4 CDA
+    private final Table<Long, Long, ICardChangedType> changedCardTypes = FSnapshotTable.createTree(); // Layer 4
 
-    private final Table<Long, Long, CardChangedName> changedCardNames = TreeBasedTable.create(); // Layer 3
-    private final Table<Long, Long, IKeywordsChange> changedCardKeywordsByText = TreeBasedTable.create(); // Layer 3 by Text Change
+    private final Table<Long, Long, CardChangedName> changedCardNames = FSnapshotTable.createTree(); // Layer 3
+    private final Table<Long, Long, IKeywordsChange> changedCardKeywordsByText = FSnapshotTable.createTree(); // Layer 3 by Text Change
     protected KeywordsChange changedCardKeywordsByWord = new KeywordsChange(ImmutableList.<KeywordInterface>of(), ImmutableList.<KeywordInterface>of(), false); // Layer 3 by Word Change
-    private final Table<Long, Long, KeywordsChange> changedCardKeywords = TreeBasedTable.create(); // Layer 6
+    private final Table<Long, Long, KeywordsChange> changedCardKeywords = FSnapshotTable.createTree(); // Layer 6
 
     // stores the keywords created by static abilities
     private final Map<Triple<String, Long, Long>, KeywordInterface> storedKeywords = Maps.newHashMap();
 
     // x=timestamp y=StaticAbility id
-    private final Table<Long, Long, CardTraitChanges> changedCardTraitsByText = TreeBasedTable.create(); // Layer 3 by Text Change
-    private final Table<Long, Long, ICardTraitChanges> changedCardTraits = TreeBasedTable.create(); // Layer 6
+    private final Table<Long, Long, CardTraitChanges> changedCardTraitsByText = FSnapshotTable.createTree(); // Layer 3 by Text Change
+    private final Table<Long, Long, ICardTraitChanges> changedCardTraits = FSnapshotTable.createTree(); // Layer 6
 
     // stores the card traits created by static abilities
-    private final Table<StaticAbility, String, SpellAbility> storedSpellAbility = TreeBasedTable.create();
-    private final Table<StaticAbility, String, Trigger> storedTrigger = TreeBasedTable.create();
-    private final Table<StaticAbility, SpellAbility, SpellAbility> storedAbilityForTrigger = HashBasedTable.create();
-    private final Table<StaticAbility, String, ReplacementEffect> storedReplacementEffect = TreeBasedTable.create();
-    private final Table<StaticAbility, String, StaticAbility> storedStaticAbility = TreeBasedTable.create();
+    private final Table<StaticAbility, String, SpellAbility> storedSpellAbility = FSnapshotTable.createTree();
+    private final Table<StaticAbility, String, Trigger> storedTrigger = FSnapshotTable.createTree();
+    private final Table<StaticAbility, SpellAbility, SpellAbility> storedAbilityForTrigger = FSnapshotTable.createHash();
+    private final Table<StaticAbility, String, ReplacementEffect> storedReplacementEffect = FSnapshotTable.createTree();
+    private final Table<StaticAbility, String, StaticAbility> storedStaticAbility = FSnapshotTable.createTree();
 
-    private final Table<StaticAbility, SpellAbility, SpellAbility> storedSpellAbililityByText = HashBasedTable.create();
-    private final Table<StaticAbility, String, SpellAbility> storedSpellAbililityGainedByText = TreeBasedTable.create();
-    private final Table<StaticAbility, Trigger, Trigger> storedTriggerByText = HashBasedTable.create();
-    private final Table<StaticAbility, ReplacementEffect, ReplacementEffect> storedReplacementEffectByText = HashBasedTable.create();
-    private final Table<StaticAbility, StaticAbility, StaticAbility> storedStaticAbilityByText = HashBasedTable.create();
+    private final Table<StaticAbility, SpellAbility, SpellAbility> storedSpellAbililityByText = FSnapshotTable.createHash();
+    private final Table<StaticAbility, String, SpellAbility> storedSpellAbililityGainedByText = FSnapshotTable.createTree();
+    private final Table<StaticAbility, Trigger, Trigger> storedTriggerByText = FSnapshotTable.createHash();
+    private final Table<StaticAbility, ReplacementEffect, ReplacementEffect> storedReplacementEffectByText = FSnapshotTable.createHash();
+    private final Table<StaticAbility, StaticAbility, StaticAbility> storedStaticAbilityByText = FSnapshotTable.createHash();
 
     private final Map<Triple<String, Long, Long>, KeywordInterface> storedKeywordByText = Maps.newHashMap();
 
     // x=timestamp y=StaticAbility id
-    private final Table<Long, Long, CardColor> changedCardColorsByText = TreeBasedTable.create(); // Layer 3 by Text Change
-    private final Table<Long, Long, CardColor> changedCardColorsCharacterDefining = TreeBasedTable.create(); // Layer 5 CDA
-    private final Table<Long, Long, CardColor> changedCardColors = TreeBasedTable.create(); // Layer 5
+    private final Table<Long, Long, CardColor> changedCardColorsByText = FSnapshotTable.createTree(); // Layer 3 by Text Change
+    private final Table<Long, Long, CardColor> changedCardColorsCharacterDefining = FSnapshotTable.createTree(); // Layer 5 CDA
+    private final Table<Long, Long, CardColor> changedCardColors = FSnapshotTable.createTree(); // Layer 5
 
-    protected final Table<Long, Long, CardManaCost> changedCardManaCost = TreeBasedTable.create(); // Layer 3
+    protected final Table<Long, Long, CardManaCost> changedCardManaCost = FSnapshotTable.createTree(); // Layer 3
 
     private final NavigableMap<Long, CardCloneStates> clonedStates = Maps.newTreeMap(); // Layer 1
 
-    private final Table<Long, Long, Map<String, String>> changedSVars = TreeBasedTable.create();
+    private final Table<Long, Long, Map<String, String>> changedSVars = FSnapshotTable.createTree();
 
     private Map<StaticAbility, CardPlayOption> mayPlay = Maps.newHashMap();
 
@@ -242,6 +244,8 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     private int timesSaddledThisTurn = 0;
     private CardCollection saddledByThisTurn;
 
+    private boolean diving = false;
+
     private boolean visitedThisTurn = false;
 
     private int classLevel = 1;
@@ -281,10 +285,10 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
 
     // stack of set power/toughness
     // x=timestamp y=StaticAbility id
-    private Table<Long, Long, Pair<Integer,Integer>> newPTText = TreeBasedTable.create(); // Text Change Layer 3
-    private Table<Long, Long, Pair<Integer,Integer>> newPTCharacterDefining = TreeBasedTable.create(); // Layer 7a
-    private Table<Long, Long, Pair<Integer,Integer>> newPT = TreeBasedTable.create(); // Layer 7b
-    private Table<Long, Long, Pair<Integer,Integer>> boostPT = TreeBasedTable.create(); // Layer 7c
+    private Table<Long, Long, Pair<Integer,Integer>> newPTText = FSnapshotTable.createTree(); // Text Change Layer 3
+    private Table<Long, Long, Pair<Integer,Integer>> newPTCharacterDefining = FSnapshotTable.createTree(); // Layer 7a
+    private Table<Long, Long, Pair<Integer,Integer>> newPT = FSnapshotTable.createTree(); // Layer 7b
+    private Table<Long, Long, Pair<Integer,Integer>> boostPT = FSnapshotTable.createTree(); // Layer 7c
 
     private CardDamageHistory damageHistory = new CardDamageHistory();
     private final Map<Card, Integer> assignedDamageMap = Maps.newTreeMap();
@@ -374,10 +378,10 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     private final Map<SpellAbility, List<String>> chosenModesYourCombat = Maps.newHashMap();
     private final Map<SpellAbility, List<String>> chosenModesYourLastCombat = Maps.newHashMap();
 
-    private final Table<SpellAbility, StaticAbility, List<String>> chosenModesTurnStatic = HashBasedTable.create();
-    private final Table<SpellAbility, StaticAbility, List<String>> chosenModesGameStatic = HashBasedTable.create();
-    private final Table<SpellAbility, StaticAbility, List<String>> chosenModesYourCombatStatic = HashBasedTable.create();
-    private final Table<SpellAbility, StaticAbility, List<String>> chosenModesYourLastCombatStatic = HashBasedTable.create();
+    private final Table<SpellAbility, StaticAbility, List<String>> chosenModesTurnStatic = FSnapshotTable.createHash();
+    private final Table<SpellAbility, StaticAbility, List<String>> chosenModesGameStatic = FSnapshotTable.createHash();
+    private final Table<SpellAbility, StaticAbility, List<String>> chosenModesYourCombatStatic = FSnapshotTable.createHash();
+    private final Table<SpellAbility, StaticAbility, List<String>> chosenModesYourLastCombatStatic = FSnapshotTable.createHash();
 
     private ReplacementEffect shieldCounterReplaceDamage = null;
     private ReplacementEffect shieldCounterReplaceDestroy = null;
@@ -574,10 +578,6 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         return setState(state, updateView, false);
     }
     public boolean setState(final CardStateName state, boolean updateView, boolean forceUpdate) {
-        boolean rollback = state == CardStateName.Original
-                && (currentStateName == CardStateName.Flipped || currentStateName == CardStateName.Backside);
-        boolean transform = state == CardStateName.Flipped || state == CardStateName.Backside || state == CardStateName.Meld;
-        boolean needsTransformAnimation = transform || rollback;
         // faceDown has higher priority over clone states
         // while text change states doesn't apply while the card is faceDown
         if (state != CardStateName.FaceDown && state != CardStateName.EmptyRoom) {
@@ -613,7 +613,6 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         updateTypeCache();
         if (updateView) {
             updateStateForView();
-            view.updateNeedsTransformAnimation(needsTransformAnimation);
 
             if (game != null) {
                 // update Type, color and keywords again if they have changed
@@ -936,6 +935,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
 
     public boolean wasTurnedFaceUpThisTurn() {
         return turnedFaceUpThisTurn;
+    }
+    public void setTurnedFaceUpThisTurn(final boolean value) {
+        turnedFaceUpThisTurn = value;
     }
 
     public boolean canTransform(SpellAbility cause) {
@@ -1601,11 +1603,12 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         storedRolls.sort(null);
         view.updateStoredRolls(this);
     }
-    public final void replaceStoredRoll(final Map<Integer, Integer> replaceMap) {
-        for (Integer oldValue : replaceMap.keySet()) {
-            storedRolls.remove(oldValue);
-            storedRolls.add(replaceMap.get(oldValue));
+    public final void replaceStoredRoll(final List<Integer> replacement) {
+        if (storedRolls == null) {
+            storedRolls = Lists.newArrayList();
         }
+        storedRolls.clear();
+        storedRolls.addAll(replacement);
         storedRolls.sort(null);
         view.updateStoredRolls(this);
     }
@@ -1707,6 +1710,10 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
     public final boolean hasDoubleStrike() {
         return hasKeyword(Keyword.DOUBLE_STRIKE);
+    }
+    public final boolean hasDivideCombatDamage() {
+        return hasKeyword("You may assign CARDNAME's combat damage divided as you choose among " +
+                "defending player and/or any number of creatures they control.");
     }
     public final boolean hasSecondStrike() {
         return hasDoubleStrike() || !hasFirstStrike();
@@ -2593,7 +2600,7 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
                         || keyword.equals("Split second") || keyword.equals("Sunburst") || keyword.equals("Riot")
                         || keyword.equals("Soulbond") || keyword.equals("Retrace")
                         || keyword.equals("Double team") || keyword.equals("Living metal")
-                        || keyword.equals("Foretell") // for the ones without cost
+                        || keyword.equals("Foretell") || keyword.equals("Prismatic") // for the ones without cost
                         || keyword.equals("Ascend") || keyword.equals("Umbra armor")
                         || keyword.equals("Battle cry") || keyword.equals("Devoid")
                         || keyword.equals("Daybound") || keyword.equals("Nightbound")
@@ -2699,7 +2706,7 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
                         || keyword.startsWith("Bestow") || keyword.startsWith("Surge")
                         || keyword.startsWith("Transmute") || keyword.startsWith("Suspend")
                         || keyword.startsWith("Dash") || keyword.startsWith("Disturb")
-                        || keyword.equals("Undaunted")
+                        || keyword.equals("Undaunted") || keyword.equals("Schooling")
                         || keyword.startsWith("Cycling") || keyword.startsWith("TypeCycling")
                         || keyword.startsWith("Embalm") || keyword.equals("Prowess")
                         || keyword.startsWith("Strive") || keyword.startsWith("Escalate")
@@ -2713,7 +2720,7 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
                         || keyword.startsWith("Specialize") || keyword.equals("Ravenous") || keyword.startsWith("Firebending")
                         || keyword.equals("For Mirrodin") || keyword.equals("Job select") || keyword.startsWith("Craft")
                         || keyword.startsWith("Landwalk") || keyword.startsWith("Visit") || keyword.startsWith("Mobilize")
-                        || keyword.startsWith("Station") || keyword.startsWith("Warp") || keyword.startsWith("Devour")
+                        || keyword.equals("Station") || keyword.startsWith("Warp") || keyword.startsWith("Devour")
                         || keyword.startsWith("Affinity")) {
                     // keyword parsing takes care of adding a proper description
                 } else if (keyword.equals("Read ahead")) {
@@ -2913,8 +2920,11 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         if (solved) {
             sb.append("Solved\r\n");
         }
-        if (saddled) {
+        if (isSaddled()) {
             sb.append("Saddled\r\n");
+        }
+        if (isDiving()) {
+            sb.append("Diving\r\n");
         }
         if (isSuspected()) {
             sb.append("Suspected\r\n");
@@ -2965,7 +2975,7 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
             boolean hasMeldEffect = hasSVar("Meld")
                     || state.getNonManaAbilities().anyMatch(SpellAbilityPredicates.isApi(ApiType.Meld));
             String meld = this.getRules().getMeldWith();
-            if (meld != "" && !hasMeldEffect) {
+            if (!"".equals(meld) && !hasMeldEffect) {
                 sb.append("\r\n");
                 sb.append("(Melds with ").append(meld).append(".)");
                 sb.append("\r\n");
@@ -2987,6 +2997,8 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
                     disabled = getGame() != null && !trig.requirementsCheck(getGame());
                 }
                 String trigStr = trig.replaceAbilityText(trig.toString(), state);
+                // hidden triggers have no text, and empty gray tags would leave blank lines
+                if (trigStr.isEmpty()) continue;
                 if (disabled) sb.append(grayTag);
                 sb.append(trigStr.replaceAll("\\\\r\\\\n", "\r\n"));
                 if (disabled) sb.append(endTag);
@@ -3195,7 +3207,8 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
                         || keyword.equals("Undaunted") || keyword.equals("Cascade")
                         || keyword.equals("Devoid") ||  keyword.equals("Lifelink")
                         || keyword.equals("Bargain") || keyword.equals("Spree")
-                        || keyword.equals("Tiered") || keyword.equals("Split second")) {
+                        || keyword.equals("Tiered") || keyword.equals("Split second")
+                        || keyword.equals("Prismatic")) {
                     sbBefore.append(keyword).append(" (").append(inst.getReminderText()).append(")");
                     sbBefore.append("\r\n\r\n");
                 } else if (keyword.equals("Conspire") || keyword.equals("Epic")
@@ -3342,17 +3355,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public final boolean canProduceColorMana(final Set<String> colors) {
-        for (final SpellAbility mana : getManaAbilities()) {
-            if (mana.getApi() == ApiType.ManaReflected) {
-                if (!Collections.disjoint(CardUtil.getReflectableManaColors(mana), colors)) {
-                    return true;
-                }
-                continue;
-            }
-            for (String s : colors) {
-                if (mana.canProduce(MagicColor.toShortString(s))) {
-                    return true;
-                }
+        for (final SpellAbility ab : getManaAbilities()) {
+            if (!Collections.disjoint(CardUtil.canProduce(6, ab, new HashSet<>()), colors)) {
+                return true;
             }
         }
         return false;
@@ -3362,11 +3367,7 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     public final Set<String> getProducibleColors() {
         Set<String> colors = new HashSet<>();
         for (final SpellAbility ab : getManaAbilities()) {
-            if (ab.getApi() == ApiType.ManaReflected) {
-                colors.addAll(CardUtil.getReflectableManaColors(ab));
-            } else {
-                colors = CardUtil.canProduce(6, ab, colors);
-            }
+            CardUtil.canProduce(6, ab, colors);
             if (colors.size() == MagicColor.Constant.COLORS_AND_COLORLESS.size()) {
                 break; // nothing left for a further ability to add
             }
@@ -3437,7 +3438,12 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
             return false;
         }
         // CR 305.7 only Layer 4 are affected, and it's never intrinsic
-        return changedCardTypes.values().stream().anyMatch(ICardChangedType::isRemoveLandTypes);
+        for (ICardChangedType t : changedCardTypes.values()) {
+            if (t.isRemoveLandTypes()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public boolean hasNoAbilities() {
@@ -3457,7 +3463,7 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
             if (sa.isLandAbility()) {
                 continue;
             }
-            if (sa.isBasicSpell() && sa.getPayCosts().isOnlyManaCost()) {
+            if (sa.isSpell() && sa.isBasicSpell() && sa.getPayCosts().isOnlyManaCost()) {
                 continue;
             }
             return false;
@@ -3557,10 +3563,6 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
      */
     public final boolean isCollectible() {
         return this.collectible;
-    }
-
-    public void updateWasDestroyed(boolean value) {
-        view.updateWasDestroyed(value);
     }
 
     public final Card getCopiedPermanent() {
@@ -4774,10 +4776,10 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         return !getGame().getReplacementHandler().cantHappenCheck(ReplacementType.Tap, repParams);
     }
 
-    public final boolean tap(boolean tapAnimation, SpellAbility cause, Player tapper) {
-        return tap(false, tapAnimation, cause, tapper);
+    public final boolean tap(SpellAbility cause, Player tapper) {
+        return tap(false, cause, tapper);
     }
-    public final boolean tap(boolean attacker, boolean tapAnimation, SpellAbility cause, Player tapper) {
+    public final boolean tap(boolean attacker, SpellAbility cause, Player tapper) {
         if (tapped) { return false; }
 
         // Run replacement effects
@@ -4805,7 +4807,6 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         tappedThisTurn++;
 
         setTapped(true);
-        view.updateNeedsTapAnimation(tapAnimation);
         getGame().fireEvent(new GameEventCardTapped(this, true));
         return true;
     }
@@ -4842,7 +4843,6 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
 
         runUntapCommands();
         setTapped(false);
-        view.updateNeedsUntapAnimation(true);
         getGame().fireEvent(new GameEventCardTapped(this, false));
         return true;
     }
@@ -5831,48 +5831,82 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         return false;
     }
 
+    private static final class ParsedRestriction {
+        private static final int MAX_CACHE_SIZE = 8192;
+        private static final ConcurrentHashMap<String, ParsedRestriction> CACHE = new ConcurrentHashMap<>();
+
+        /** The card type part, without a leading '!'. */
+        final String type;
+        /** True if the restriction started with '!'. */
+        final boolean negated;
+        /** The exclusive restrictions split on '+', or null if the restriction has no '.' part. */
+        final String[] props;
+
+        private ParsedRestriction(final String restriction) {
+            final int dot = restriction.indexOf('.');
+            String t = dot < 0 ? restriction : restriction.substring(0, dot);
+            if (t.startsWith("!")) {
+                negated = true;
+                t = t.substring(1); // consume negation sign
+            } else {
+                negated = false;
+            }
+            type = t;
+            props = dot < 0 ? null : restriction.substring(dot + 1).split("\\+");
+        }
+
+        static ParsedRestriction get(final String restriction) {
+            ParsedRestriction p = CACHE.get(restriction);
+            if (p == null) {
+                if (CACHE.size() >= MAX_CACHE_SIZE) {
+                    CACHE.clear(); // restrictions are script strings, so this should practically never happen
+                }
+                p = new ParsedRestriction(restriction);
+                CACHE.put(restriction, p);
+            }
+            return p;
+        }
+    }
+
     // Takes one argument like Permanent.Blue+withFlying
     @Override
     public final boolean isValid(final String restriction, final Player sourceController, final Card source, CardTraitBase spellAbility) {
-        // Inclusive restrictions are Card types
-        final String[] incR = restriction.split("\\.", 2);
-
-        boolean testFailed = false;
-        if (incR[0].startsWith("!")) {
-            testFailed = true; // a bit counter logical))
-            incR[0] = incR[0].substring(1); // consume negation sign
-        }
+        // Inclusive restrictions are Card types.
+        // The parsed form is cached: this runs extremely often and splitting allocated several objects per call.
+        final ParsedRestriction parsed = ParsedRestriction.get(restriction);
+        final String type = parsed.type;
+        final boolean testFailed = parsed.negated; // a bit counter logical))
 
         // need to filter out prepared spells for other cards
         if (getCurrentStateName() == CardStateName.PreparedSpell && isInZone(ZoneType.Exile)) {
             return testFailed;
         }
 
-        if (incR[0].equals("Spell")) {
+        if (type.equals("Spell")) {
             if (!isSpell()) {
                 return testFailed;
             }
-        } else if (incR[0].equals("Permanent")) {
+        } else if (type.equals("Permanent")) {
             if (!isPermanent()) {
                 return testFailed;
             }
-        } else if (incR[0].equals("Effect")) {
+        } else if (type.equals("Effect")) {
             if (!isImmutable()) {
                 return testFailed;
             }
-        } else if (incR[0].equals("Emblem")) {
+        } else if (type.equals("Emblem")) {
             if (!isEmblem()) {
                 return testFailed;
             }
-        } else if (incR[0].equals("Boon")) {
+        } else if (type.equals("Boon")) {
             if (!isBoon()) {
                 return testFailed;
             }
-        } else if (incR[0].equals("card") || incR[0].equals("Card")) {
+        } else if (type.equals("card") || type.equals("Card")) {
             if (isImmutable()) {
                 return testFailed;
             }
-        } else if (incR[0].equals("Any")) {
+        } else if (type.equals("Any")) {
             if (!(isCreature() || isPlaneswalker() || isBattle())) {
                 return false;
             }
@@ -5882,13 +5916,12 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
             ApiType apiType = ((SpellAbility) spellAbility).getApi();
             if (!(ApiType.DealDamage.equals(apiType) || ApiType.PreventDamage.equals(apiType)))
                 return false;*/
-        } else if (!getType().hasStringType(incR[0])) {
+        } else if (!getType().hasStringType(type)) {
             return testFailed; // Check for wrong type
         }
 
-        if (incR.length > 1) {
-            final String excR = incR[1];
-            final String[] exRs = excR.split("\\+"); // Exclusive Restrictions are ...
+        if (parsed.props != null) {
+            final String[] exRs = parsed.props; // Exclusive Restrictions are ...
             for (String exR : exRs) {
                 if (!hasProperty(exR, sourceController, source, spellAbility)) {
                     return testFailed;
@@ -6232,8 +6265,8 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         return total;
     }
 
-    public final boolean canDamagePrevented(final boolean isCombat) {
-        return !StaticAbilityCantPreventDamage.cantPreventDamage(this, isCombat);
+    public final boolean canDamagePrevented(final GameEntity target, final boolean isCombat) {
+        return !StaticAbilityCantPreventDamage.cantPreventDamage(this, target, isCombat);
     }
 
     // This is used by the AI to forecast an effect (so it must not change the game state)
@@ -6300,6 +6333,8 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
                 if (c.getController().equals(source.getController())) {
                     restDamage *= 2;
                 }
+            } else if (c.getName().equals("Stronghold Furnace")) {
+                restDamage *= 2;
             } else if (c.getName().equals("Mishra")) {
                 if (c.isCreature() && c.getController().equals(source.getController())) {
                     restDamage *= 2;
@@ -6625,13 +6660,6 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     public final void setSaddledByThisTurn(final CardCollection saddlers) {
         saddledByThisTurn = saddlers;
     }
-    public void resetSaddled() {
-        final boolean changed = isSaddled();
-        setSaddled(false);
-        if (saddledByThisTurn != null) saddledByThisTurn = null;
-        timesSaddledThisTurn = 0;
-        if (changed) updateAbilityTextForView();
-    }
     public final boolean isSaddled() {
         return saddled;
     }
@@ -6639,6 +6667,29 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         this.saddled = saddled;
         if (saddled) timesSaddledThisTurn++;
         return true;
+    }
+
+    public void resetSaddled() {
+        final boolean changed = isSaddled();
+        setSaddled(false);
+        if (saddledByThisTurn != null) saddledByThisTurn = null;
+        timesSaddledThisTurn = 0;
+        if (changed) updateAbilityTextForView();
+    }
+
+    public final boolean isDiving() {
+        return diving;
+    }
+
+    public final boolean setDiving(final boolean diving) {
+        this.diving = diving;
+        return true;
+    }
+
+    public void resetDiving() {
+        final boolean changed = isDiving();
+        setDiving(false);
+        if (changed) updateAbilityTextForView();
     }
 
     public StaticAbility getSuspectedStatic() {
@@ -7289,6 +7340,7 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         resetExertedThisTurn();
         resetCrewed();
         resetSaddled();
+
         visitedThisTurn = false;
         resetMayPlayTurn();
         resetChosenModeTurn();
@@ -7453,7 +7505,8 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public void setSplitStateToPlayAbility(final SpellAbility sa) {
-        if (isInPlay()) {
+        // abilities of a face-down card must not reveal its face
+        if (isInPlay() || (isFaceDown() && !sa.isSpell() && !sa.isLandAbility())) {
             return;
         }
         if (sa.isBestow()) {
@@ -7573,16 +7626,12 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
             }
         }
 
-        final Collection<SpellAbility> toRemove = Lists.newArrayListWithCapacity(abilities.size());
-        for (final SpellAbility sa : abilities) {
+        abilities.removeIf(sa -> {
             sa.setActivatingPlayer(player);
             // fix things like retrace
             // check only if SA can't be cast normally
-            if (!sa.canPlay(true) && (removeUnplayable || !sa.isPossible())) {
-                toRemove.add(sa);
-            }
-        }
-        abilities.removeAll(toRemove);
+            return !sa.canPlay(true) && (removeUnplayable || !sa.isPossible());
+        });
 
         return abilities;
     }

@@ -25,6 +25,7 @@ import java.util.*;
 import java.util.List;
 import java.util.Map.Entry;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 import javax.swing.JCheckBoxMenuItem;
 import javax.swing.JMenu;
 import javax.swing.JOptionPane;
@@ -67,11 +68,14 @@ import forge.game.zone.ZoneType;
 import forge.util.IHasForgeLog;
 import forge.gamemodes.match.DrawOfferMessage;
 import forge.gamemodes.match.Selection;
+import forge.gamemodes.match.YieldController;
 import forge.gamemodes.match.YieldMarker;
+import forge.gamemodes.match.YieldUpdate;
 import forge.gamemodes.net.NetworkGuiGame;
 import forge.gamemodes.net.client.FGameClient;
 import forge.interfaces.IGameController;
 import forge.interfaces.IMacroSystem;
+import forge.gui.DualCardBox;
 import forge.gui.FNetOverlay;
 import forge.gui.FThreads;
 import forge.gui.GuiBase;
@@ -166,6 +170,9 @@ public final class CMatchUI
 
     private FCollectionView<PlayerView> sortedPlayers;
     private final Map<String, String> avatarImages = new HashMap<>();
+    // Hand views are rebuilt whenever the match screen is shown again, so the dragged order lives here
+    private final Map<PlayerView, List<CardView>> handOrders = new HashMap<>();
+    private int handOrdersGameId = -1;
     private boolean allHands;
     private boolean showOverlay = true;
     private JPopupMenu openAbilityMenu;
@@ -228,6 +235,11 @@ public final class CMatchUI
         super.setGameView(gameView0);
         gameView0 = getGameView(); //ensure updated game view used for below logic
         if (gameView0 == null) { return; }
+        // Card ids restart with each game
+        if (gameView0.getId() != handOrdersGameId) {
+            handOrders.clear();
+            handOrdersGameId = gameView0.getId();
+        }
 
         cDetailPicture.setGameView(gameView0);
         screen.setTabCaption(gameView0.getTitle());
@@ -332,7 +344,7 @@ public final class CMatchUI
     @Override
     protected void updateCurrentPlayer(final PlayerView player) {
         // Update toggle buttons in dev mode panel
-        getCDev().update();
+        FThreads.invokeInEdtNowOrLater(() -> getCDev().update());
     }
 
     public CDev getCDev() {
@@ -353,6 +365,40 @@ public final class CMatchUI
     }
     public TargetingOverlay getTargetingOverlay() {
         return targetingOverlay;
+    }
+
+    // ---- "How to Play" tutorial: note and outline, drawn over the match screen ----
+    private TutorialOverlayPanel tutorialOverlay;
+
+    private TutorialOverlayPanel getTutorialOverlay() {
+        if (tutorialOverlay == null) {
+            tutorialOverlay = new TutorialOverlayPanel(this);
+        }
+        return tutorialOverlay;
+    }
+
+    /** One of the match screen's docked panels, or null when this match has none with that id. */
+    IVDoc<? extends ICDoc> getTutorialDoc(final EDocID id) {
+        return myDocs.get(id);
+    }
+
+    /** Shows a tutorial note over the board. Call on the UI thread. */
+    public void showTutorialCoach(final String title, final String text, final String nextLabel, final Runnable onNext) {
+        getTutorialOverlay().showCoach(title, text, nextLabel, onNext);
+    }
+
+    /** Removes the tutorial note. Call on the UI thread. */
+    public void hideTutorialCoach() {
+        if (tutorialOverlay != null) {
+            tutorialOverlay.hideCoach();
+        }
+    }
+
+    /** Outlines parts of the match screen for the tutorial; an empty set clears it. Call on the UI thread. */
+    public void highlightTutorial(final java.util.EnumSet<forge.gamemodes.tutorial.TutorialTarget> targets) {
+        if (tutorialOverlay != null || !targets.isEmpty()) {
+            getTutorialOverlay().highlight(targets);
+        }
     }
 
     /**
@@ -416,6 +462,10 @@ public final class CMatchUI
         registerDocs();
 
         screen.setCloseButtonTooltip(getConcedeCaption() + " Game");
+    }
+
+    public List<CardView> getHandOrder(final PlayerView player) {
+        return handOrders.computeIfAbsent(player, p -> new ArrayList<>());
     }
 
     private void initHandViews() {
@@ -511,14 +561,17 @@ public final class CMatchUI
         cCombat.update();
 
         // Combat pairings changed — rebuild layout so grouping reflects them
-        if (!"default".equals(FModel.getPreferences().getPref(FPref.UI_GROUP_PERMANENTS))
-                || FModel.getPreferences().getPrefBoolean(FPref.UI_SEPARATE_COMBAT_STACKS)) {
-            FThreads.invokeInEdtNowOrLater(() -> {
-                for (final VField f : getFieldViews()) {
+        final boolean regroup = !"default".equals(FModel.getPreferences().getPref(FPref.UI_GROUP_PERMANENTS))
+                || FModel.getPreferences().getPrefBoolean(FPref.UI_SEPARATE_COMBAT_STACKS);
+        FThreads.invokeInEdtNowOrLater(() -> {
+            for (final VField f : getFieldViews()) {
+                if (regroup) {
                     f.getTabletop().doLayout();
+                } else {
+                    f.getTabletop().repaint(); // attack and block icons are painted from the card's combat state
                 }
-            });
-        }
+            }
+        });
     }
 
     @Override
@@ -681,16 +734,19 @@ public final class CMatchUI
         final Selection prev = getSelection();
         super.setSelection(selection);
         final boolean cardsChanged = !prev.cards().equals(selection.cards());
+        final boolean actionableChanged = !prev.actionable().equals(selection.actionable());
         final boolean stackOffered = selection.offersStackItems() && !prev.offersStackItems();
         // a maximum of 0 marks display-only highlighting, whose caller shows its own window
         final PlayerZoneUpdates zones = cardsChanged && selection.max() > 0 ? getZonesHolding(selection.cards()) : new PlayerZoneUpdates();
         FThreads.invokeInEdtNowOrLater(() -> {
-            if (cardsChanged) {
+            if (cardsChanged || actionableChanged) {
                 // update zones on tabletop and floating zones - non-selectable cards may be rendered differently
                 for (final PlayerView p : getGameView().getPlayers()) {
                     updateCardsNetSafe(p.getCards(ZoneType.Battlefield));
                     updateCardsNetSafe(p.getCards(ZoneType.Hand));
                 }
+            }
+            if (cardsChanged) {
                 if (selection.cards().isEmpty()) {
                     hideZones(selectionZonesShown);
                     selectionZonesShown.clear();
@@ -699,6 +755,8 @@ public final class CMatchUI
                     updateZones(zones);
                     selectionZonesShown.addAll(tempShowZones(zones));
                 }
+            }
+            if (cardsChanged || actionableChanged) {
                 FloatingZone.refreshAll();
             }
             if (stackOffered) { // stack entries are picked in the stack panel, so bring it up
@@ -713,7 +771,7 @@ public final class CMatchUI
 
     @Override
     public void showRevealedCards(final Iterable<CardView> cards) {
-        // the host sends these only for a hand reveal, so other zones of mixed cards stay closed
+        // only hands open: cards revealed from any other zone show in the reveal dialog
         final PlayerZoneUpdates zones = new PlayerZoneUpdates();
         for (final PlayerZoneUpdate update : getZonesHolding(cards)) {
             if (update.getZones().contains(ZoneType.Hand)) {
@@ -747,30 +805,6 @@ public final class CMatchUI
             }
         }
         getCStack().getView().repaintSelection();
-    }
-
-    @Override
-    public void setWeaklySelectable(final Iterable<CardView> cards) {
-        super.setWeaklySelectable(cards);
-        FThreads.invokeInEdtNowOrLater(() -> {
-            for (final PlayerView p : getGameView().getPlayers()) {
-                updateCardsNetSafe(p.getCards(ZoneType.Battlefield));
-                updateCardsNetSafe(p.getCards(ZoneType.Hand));
-            }
-            FloatingZone.refreshAll();
-        });
-    }
-
-    @Override
-    public void clearWeaklySelectable() {
-        super.clearWeaklySelectable();
-        FThreads.invokeInEdtNowOrLater(() -> {
-            for (final PlayerView p : getGameView().getPlayers()) {
-                updateCardsNetSafe(p.getCards(ZoneType.Battlefield));
-                updateCardsNetSafe(p.getCards(ZoneType.Hand));
-            }
-            FloatingZone.refreshAll();
-        });
     }
 
     @Override
@@ -829,6 +863,26 @@ public final class CMatchUI
 
     public void refreshLog() {
         cLog.getView().refreshDisplay();
+    }
+
+    @Override
+    public void applyYieldUpdate(final YieldUpdate update) {
+        super.applyYieldUpdate(update);
+        if (update instanceof YieldUpdate.IgnoreForAutoPass) {
+            FThreads.invokeInEdtNowOrLater(this::repaintCardOverlays);
+        }
+    }
+
+    /** Toggles the card the detail panel shows, which is the last card under the mouse. */
+    public void toggleIgnoreForAutoPass() {
+        final CardView card = cDetailPicture.getCurrentCard();
+        final IGameController controller = getGameController();
+        if (card == null || controller == null || !YieldController.coversForAutoPass(getCurrentPlayer(), card)) {
+            return;
+        }
+        final boolean ignored = controller.getYieldController().isIgnoredForAutoPass(card.getId());
+        controller.sendYieldUpdate(new YieldUpdate.IgnoreForAutoPass(card.getId(), !ignored));
+        repaintCardOverlays();
     }
 
     public void repaintCardOverlays() {
@@ -891,10 +945,10 @@ public final class CMatchUI
     public void updateButtons(final PlayerView owner, final String label1, final String label2, final boolean enable1, final boolean enable2, final boolean focus1) {
         final FButton btn1 = view.getBtnOK(), btn2 = view.getBtnCancel();
         final boolean macroReplaying = getGameController() != null && getGameController().macros().isReplaying();
-        final boolean actualEnable1 = macroReplaying ? false : enable1;
+        final boolean actualEnable1 = macroReplaying ? true : enable1;
         final boolean actualEnable2 = macroReplaying ? true : enable2;
         final boolean actualFocus1 = macroReplaying ? false : focus1;
-        btn1.setText(macroReplaying ? "" : label1);
+        btn1.setText(macroReplaying ? Localizer.getInstance().getMessage(getGameController().macros().isPaused() ? "lblMacroNextStepButton" : "lblMacroPause") : label1);
         btn2.setText(macroReplaying ? Localizer.getInstance().getMessage("lblCancel") : label2);
 
         final FButton toFocus = actualEnable1 && actualFocus1 ? btn1 : (actualEnable2 ? btn2 : null);
@@ -940,20 +994,22 @@ public final class CMatchUI
 
     @Override
     public void updatePhase(boolean saveState) {
-        final PlayerView p = getGameView().getPlayerTurn();
         final PhaseType ph = getGameView().getPhase();
-        // this should never happen, but I've seen it periodically... so, need to get to the bottom of it
-        PhaseLabel lbl = null;
-        if (ph != null) {
-            lbl = p == null ? null : getFieldViewFor(p).getPhaseIndicator().getLabelFor(ph);
-        } else {
-            // not sure what debugging information would help here, log for now
+        if (ph == null) {
+            // this should never happen, but I've seen it periodically... so, need to get to the bottom of it
             System.err.println("getGameView().getPhase() returned 'null'");
         }
 
         resetAllPhaseButtons();
-        if (lbl != null) {
-            lbl.setActive(true);
+        if (ph != null) {
+            // a team that shares its turns shows the phase on each of its players
+            final PlayerView turnPlayer = getGameView().getPlayerTurn();
+            for (final PlayerView p : getGameView().getPlayers()) {
+                final PhaseLabel lbl = p.sharesTeamWith(turnPlayer) ? getFieldViewFor(p).getPhaseIndicator().getLabelFor(ph) : null;
+                if (lbl != null) {
+                    lbl.setActive(true);
+                }
+            }
         }
 
         if (openAbilityMenu != null) { //ensure ability menu can't remain open between phases
@@ -983,18 +1039,13 @@ public final class CMatchUI
         updateZones(zones);
     }
 
-    @Override
     public void disableOverlay() {
         showOverlay = false;
     }
 
     @Override
-    public void enableOverlay() {
-        showOverlay = true;
-    }
-
-    @Override
     public void finishGame() {
+        hideAffectedCards();
         FloatingZone.closeAll(); //ensure floating card areas cleared and closed after the game
         selectionZonesShown.clear();
         revealZonesShown.clear();
@@ -1316,7 +1367,11 @@ public final class CMatchUI
     @Override
     public void afterGameEnd() {
         super.afterGameEnd();
+        hideAffectedCards();
         Singletons.getView().getLpnDocument().remove(targetingOverlay.getPanel());
+        if (tutorialOverlay != null) {
+            tutorialOverlay.detach();
+        }
         FThreads.invokeInEdtNowOrLater(() -> {
             if (isReplay()) {
                 SOverlayUtils.hideOverlay(); // the end-of-game screen would otherwise stay over the whole window
@@ -1348,7 +1403,36 @@ public final class CMatchUI
     @Override
     public <T> OrderResult<T> order(final String title, final String top, final int remainingObjectsMin, final int remainingObjectsMax,
             final List<T> sourceChoices, final List<T> destChoices, final CardView referenceCard, final boolean sideboardingMode, final boolean showRememberCheckbox) {
+        if (canUseDualCardBox(sourceChoices, destChoices, sideboardingMode)) {
+            @SuppressWarnings("unchecked")
+            List<CardView> source = (List<CardView>) sourceChoices;
+            @SuppressWarnings("unchecked")
+            List<CardView> dest = (List<CardView>) destChoices;
+            @SuppressWarnings("unchecked")
+            List<T> result = (List<T>) DualCardBox.show(this, title, top,
+                    remainingObjectsMin, remainingObjectsMax, source, dest, referenceCard);
+            return new OrderResult<>(result, false);
+        }
         return GuiChoose.order(title, top, remainingObjectsMin, remainingObjectsMax, sourceChoices, destChoices, referenceCard, sideboardingMode, showRememberCheckbox, this);
+    }
+
+    private static final int DUAL_CARD_BOX_MAX_TOTAL = 9;
+
+    private boolean canUseDualCardBox(final List<?> sourceChoices, final List<?> destChoices, final boolean sideboardingMode) {
+        if (sideboardingMode) return false;
+        if (!FModel.getPreferences().getPrefBoolean(FPref.UI_SELECT_FROM_CARD_DISPLAYS)) return false;
+        final int total = (sourceChoices != null ? sourceChoices.size() : 0)
+                + (destChoices != null ? destChoices.size() : 0);
+        if (total > DUAL_CARD_BOX_MAX_TOTAL) return false;
+        return allCardViews(sourceChoices) && allCardViews(destChoices);
+    }
+
+    private static boolean allCardViews(final List<?> list) {
+        if (list == null) return true;
+        for (Object o : list) {
+            if (!(o instanceof CardView)) return false;
+        }
+        return true;
     }
 
     @Override
@@ -1376,8 +1460,8 @@ public final class CMatchUI
     }
 
     @Override
-    public List<CardView> manipulateCardList(final String title, final Iterable<CardView> cards, final Iterable<CardView> manipulable, final boolean toTop, final boolean toBottom, final boolean toAnywhere) {
-        return GuiChoose.manipulateCardList(this, title, cards, manipulable, toTop, toBottom, toAnywhere);
+    public List<CardView> manipulateCardList(final String title, final Iterable<CardView> cards, final Iterable<CardView> manipulable, final ZoneType secondPile) {
+        return DualCardBox.arrange(this, title, cards, manipulable, secondPile);
     }
 
     @Override
@@ -1467,6 +1551,13 @@ public final class CMatchUI
     }
 
     @Override
+    public boolean showPlanarDiceResult(final CardView source, final String message, final String title) {
+        final int timeout = FModel.getPreferences().getPrefBoolean(FPref.UI_AUTO_CLOSE_PLANAR_DICE_RESULT)
+                ? PLANAR_DICE_RESULT_TIMEOUT_MS : 0;
+        return FOptionPane.showTimedMessageDialog(message, title, timeout);
+    }
+
+    @Override
     public void showErrorDialog(final String message, final String title) {
         SOptionPane.showErrorDialog(message, title);
     }
@@ -1474,6 +1565,52 @@ public final class CMatchUI
     @Override
     public boolean confirm(final CardView c, final String question, final boolean defaultIsYes, final List<String> options) {
         return GuiDialog.confirm(c, question, defaultIsYes, options, this);
+    }
+
+    // Set while a confirmation has affected cards. The view is only built once the player asks for it.
+    private Supplier<AffectedCardsDialog> affectedCardsView;
+    private AffectedCardsDialog affectedCardsDialog;
+
+    @Override
+    public void showAffectedCards(final PlayerView owner, final CardView host, final List<CardView> affected, final String question) {
+        FThreads.invokeInEdtNowOrLater(() -> {
+            // the input re-shows its message at times; leave an open or hidden view as the player left it
+            if (affectedCardsView != null) {
+                return;
+            }
+            final String yesText = cPrompt.getView().getBtnOK().getText();
+            final String noText = cPrompt.getView().getBtnCancel().getText();
+            affectedCardsView = () -> new AffectedCardsDialog(this, host, affected, question, yesText, noText,
+                    () -> getGameController(owner).selectButtonOk(),
+                    () -> getGameController(owner).selectButtonCancel());
+            // nothing pops up by itself: the prompt panel gets a button which opens the view
+            cPrompt.getView().setAffectedCardsAction(this::openAffectedCards);
+        });
+    }
+
+    private void openAffectedCards() {
+        if (affectedCardsView == null) {
+            return;
+        }
+        if (affectedCardsDialog == null) {
+            affectedCardsDialog = affectedCardsView.get();
+        }
+        affectedCardsDialog.setVisible(true);
+        affectedCardsDialog.toFront();
+    }
+
+    @Override
+    public void hideAffectedCards() {
+        FThreads.invokeInEdtNowOrLater(() -> {
+            if (affectedCardsDialog != null) {
+                affectedCardsDialog.dispose();
+                affectedCardsDialog = null;
+            }
+            if (affectedCardsView != null) {
+                affectedCardsView = null;
+                cPrompt.getView().setAffectedCardsAction(null);
+            }
+        });
     }
 
     @Override

@@ -33,7 +33,7 @@ public class Match {
     private List<PaperCard> removedCards = Lists.newArrayList();
     private final List<RegisteredPlayer> players;
     private final GameRules rules;
-    private final String title;
+    private String title;
 
     private final EventBus events = new EventBus("match events");
     private final Map<Integer, GameOutcome> gameOutcomes = Maps.newHashMap();
@@ -48,6 +48,9 @@ public class Match {
 
     public GameRules getRules() {
         return rules;
+    }
+    public void setTitle(final String title) {
+        this.title = title;
     }
     String getTitle() {
         final Multiset<RegisteredPlayer> wins = getGamesWon();
@@ -103,6 +106,18 @@ public class Match {
         System.gc();
     }
 
+    /**
+     * The main decks as they were played in the game before this one, taken before anyone sideboards for the next
+     * game: what a player knows about the deck of its opponent. Empty before the second game.
+     */
+    private final Map<RegisteredPlayer, List<PaperCard>> playedMains = new IdentityHashMap<>();
+
+    /** The main deck {@code player} played last game (null if unknown), as everyone at the table has seen it. */
+    public List<PaperCard> getPlayedMain(final RegisteredPlayer player) {
+        final List<PaperCard> main = playedMains.get(player);
+        return main == null ? null : Collections.unmodifiableList(main);
+    }
+
     public GameOutcome getOutcomeById(int id) {
         return gameOutcomes.get(id);
     }
@@ -123,42 +138,29 @@ public class Match {
     }
 
     public boolean isMatchOver() {
-        int[] victories = new int[players.size()];
-        for (GameOutcome go : getOutcomes()) {
-            LobbyPlayer winner = go.getWinningLobbyPlayer();
-            int i = 0;
-            for (RegisteredPlayer p : players) {
-                if (p.getPlayer().equals(winner)) {
-                    victories[i]++;
-                    if (victories[i] >= rules.getGamesToWinMatch()) {
-                        return true;
-                    }
-                }
-                i++;
-            }
-        }
-
         // Games are first to X wins, not first to X wins or Y total games played
-        return false;
+        return players.stream().anyMatch(p -> getGamesWonByTeam(p.getTeamNumber()) >= rules.getGamesToWinMatch());
     }
 
     public int getGamesWonBy(LobbyPlayer questPlayer) {
-        int sum = 0;
-        for (GameOutcome go : getOutcomes()) {
-            if (questPlayer.equals(go.getWinningLobbyPlayer())) {
-                sum++;
-            }
-        }
-        return sum;
+        return players.stream().filter(p -> p.getPlayer().equals(questPlayer)).findFirst()
+                .map(p -> getGamesWonByTeam(p.getTeamNumber())).orElse(0);
     }
+
+    /** The games won by any player of the team. A game gives each player without a team a number of their own. */
+    public int getGamesWonByTeam(final int team) {
+        return (int) getOutcomes().stream().map(GameOutcome::getWinningPlayer)
+                .filter(winner -> winner != null && winner.getTeamNumber() == team).count();
+    }
+
+    /** Each player's own game wins, which the title lists player by player. isMatchOver counts a side's. */
     public Multiset<RegisteredPlayer> getGamesWon() {
         final Multiset<RegisteredPlayer> won = HashMultiset.create(players.size());
         for (final GameOutcome go : getOutcomes()) {
-            if (go.getWinningPlayer() == null) {
-                // Game hasn't finished yet. Exit early.
-                return won;
+            // A drawn game has no winner
+            if (go.getWinningPlayer() != null) {
+                won.add(go.getWinningPlayer());
             }
-            won.add(go.getWinningPlayer());
         }
         return won;
     }
@@ -200,7 +202,14 @@ public class Match {
     private static void preparePlayerZone(Player player, final ZoneType zoneType, CardPool section, boolean canRandomFoil) {
         PlayerZone library = player.getZone(zoneType);
         List<Card> newLibrary = new ArrayList<>();
-        for (final Entry<PaperCard, Integer> stackOfCards : section) {
+        // Iterate the deck section in sorted order: CardPool's backing map
+        // does not guarantee iteration order, so for a fixed seed the
+        // pre-shuffle library order, the random-foil roll sequence, and the
+        // card id assignment order could all vary across JVMs. Sorted
+        // iteration makes zone preparation a pure function of (deck, seed).
+        List<Entry<PaperCard, Integer>> ordered = Lists.newArrayList(section);
+        ordered.sort(Entry.comparingByKey());
+        for (final Entry<PaperCard, Integer> stackOfCards : ordered) {
             final PaperCard cp = stackOfCards.getKey();
             for (int i = 0; i < stackOfCards.getValue(); i++) {
                 final Card card = Card.fromPaperCard(cp, player);
@@ -235,6 +244,14 @@ public class Match {
         // Only allow this if feature flag is on AND for certain match types
         boolean sideboardForAIs = rules.getSideboardForAI() &&
             rules.getGameType().getDeckFormat().equals(DeckFormat.Constructed);
+        playedMains.clear();
+        if (canSideBoard) {
+            for (final RegisteredPlayer rp : playersConditions) {
+                if (rp.getDeck() != null) {
+                    playedMains.put(rp, new ArrayList<>(rp.getDeck().getMain().toFlatList()));
+                }
+            }
+        }
         PlayerController sideboardProxy = null;
         if (canSideBoard && sideboardForAIs) {
             for (int i = 0; i < players.size(); i++) {
@@ -253,7 +270,9 @@ public class Match {
             PlayerController person = player.getController();
 
             if (canSideBoard) {
-                if (sideboardProxy != null && person.isAI()) {
+                // an AI that reads the deck of its opponent sideboards for itself; the human only does it for the others
+                final boolean byItself = person.isAI() && person.sideboardsByItself();
+                if (sideboardProxy != null && person.isAI() && !byItself) {
                     person = sideboardProxy;
                 }
 
@@ -276,6 +295,12 @@ public class Match {
                     toChange.get(DeckSection.Sideboard).addAll(sideboard);
                 }
                 List<PaperCard> newMain = person.sideboard(toChange, rules.getGameType(), player.getName());
+                if (byItself && toChange.has(DeckSection.Sideboard)) {
+                    // show what the AI did with its sideboard, so that nobody has to guess what changed between games
+                    for (final String line : person.getSideboardingReport()) {
+                        game.fireEvent(new GameEventAddLog(GameLogEntryType.SIDEBOARD, player.getName() + " " + line));
+                    }
+                }
                 if (null != newMain) {
                     CardPool allCards = new CardPool();
                     allCards.addAll(toChange.get(DeckSection.Main));
@@ -328,12 +353,6 @@ public class Match {
                 Map<DeckSection, List<? extends PaperCard>> cardsComplained = player.getController().complainCardsCantPlayWell(myDeck.getLeft());
                 if (cardsComplained != null && !cardsComplained.isEmpty()) {
                     rAICards.put(player, cardsComplained);
-                }
-            } else {
-                //reset cards to fix weird issues on netplay nextgame client
-                for (Card c : player.getCardsIn(ZoneType.Library)) {
-                    c.setTapped(false);
-                    c.resetActivationsPerTurn();
                 }
             }
 

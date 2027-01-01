@@ -25,6 +25,9 @@ import forge.util.Lang;
  * be moved, a permanent only changes hands.
  */
 public class AssimilateEffect extends SpellAbilityEffect {
+    public static final String[] OPTIONAL_PARAMS = {
+        "Defined",
+    };
 
     private static final String ANIMATE = "Mode$ Continuous | Affected$ Card.IsRemembered"
             + " | AddType$ Artifact & Creature & Borg | RemoveCreatureTypes$ True";
@@ -40,7 +43,7 @@ public class AssimilateEffect extends SpellAbilityEffect {
         final Player controller = sa.getActivatingPlayer();
         final CounterType p1p1 = CounterEnumType.P1P1;
 
-        final CardZoneTable triggerList = new CardZoneTable();
+        final CardZoneTable triggerList = new CardZoneTable(game.getLastStateBattlefield(), game.getLastStateGraveyard());
         final GameEntityCounterTable alreadyInPlay = new GameEntityCounterTable();
 
         for (final Card tgt : getCardsfromTargets(sa)) {

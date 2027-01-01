@@ -29,7 +29,7 @@ public class CDetailPicture {
         this.cPicture = new CPicture(this);
     }
 
-    CardView getCurrentCard() {
+    public CardView getCurrentCard() {
         return currentView;
     }
     public CDetail getCDetail() {

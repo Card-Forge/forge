@@ -1,6 +1,13 @@
 [metadata]
 Name=Plunder the Graves [C15] [2015]
 Set=C15
+Description=Meren of Clan Nel Toth draws on the purpose of mighty creatures to serve as her minions. The more creatures die, the faster the fallen return to fight on her behalf so she freely sacrifices the living to make room for the dead.
+Image=plunder_the_graves.png
+[shop]
+WinsToUnlock=0
+Credits=5000
+MinDifficulty=0
+MaxDifficulty=5
 [Commander]
 1 Meren of Clan Nel Toth+|C15
 [Main]

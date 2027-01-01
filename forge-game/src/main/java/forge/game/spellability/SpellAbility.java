@@ -35,6 +35,7 @@ import forge.card.CardStateName;
 import forge.card.ColorSet;
 import forge.card.MagicColor;
 import forge.card.mana.ManaAtom;
+import forge.card.mana.ManaCostShard;
 import forge.game.CardTraitBase;
 import forge.game.Game;
 import forge.game.GameActionUtil;
@@ -75,6 +76,19 @@ import forge.game.zone.ZoneType;
  * @version $Id$
  */
 public abstract class SpellAbility extends CardTraitBase implements ISpellAbility, IIdentifiable, Comparable<SpellAbility> {
+    public static final String[] OPTIONAL_PARAMS = {
+        "AlternateCost", "Announce", "Boast", "CantCopy", "CostDesc", "DividedAsYouChoose",
+        "Exhaust", "IsCurse", "ManaRestriction", "MaxTotalTargetCMC", "MaxTotalTargetPower",
+        "Monstrosity", "Planeswalker", "PowerUp", "PrecostDesc",
+        "TargetType", "TargetingPlayer", "TargetingPlayerControls",
+        "TargetsWithControllerProperty", "TargetsWithDefinedController",
+        "TargetsWithRelatedProperty", "TargetsWithSharedCardType", "TargetsWithSharedTypes",
+        "ValidAfterStack", "WithoutManaCost", "XColor",
+    };
+    public static final String[] INTERNAL_PARAMS = {
+        "CloakUp", "CumulativeUpkeep", "DisguiseUp", "ManifestUp", "MorphUp", "Unlock",
+    };
+
     private static int maxId = 0;
     private static int nextId() { return ++maxId; }
 
@@ -218,9 +232,10 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
     public final int getId() {
         return id;
     }
+    private static final int CLASS_HASH = SpellAbility.class.hashCode();
     @Override
     public int hashCode() {
-        return Objects.hash(SpellAbility.class, getId());
+        return 31 * (31 + CLASS_HASH) + getId();
     }
     @Override
     public boolean equals(final Object obj) {
@@ -308,22 +323,35 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
         return this.subAbility != null && this.subAbility.canProduce(s);
     }
 
-    public boolean isManaAbilityFor(SpellAbility saPaidFor, byte colorNeeded) {
-        // is root ability
-        if (this.getParent() == null) {
-            if (!canPlay()) {
-                return false;
-            }
-            if (isAbility() && getRestrictions().isInstantSpeed()) {
-                return false;
-            }
+    public boolean canProduceManaFor(SpellAbility saPaidFor, byte colorNeeded) {
+        return canProduceManaFor(saPaidFor, null, colorNeeded);
+    }
+
+    /**
+     * Checks whether this ability can produce the requested colour for a particular mana-cost shard.
+     * This also observes shard-level restrictions such as mana that cannot pay generic costs.
+     */
+    public boolean canProduceManaFor(SpellAbility saPaidFor, ManaCostShard shard, byte colorNeeded) {
+        if (this.getParent() == null && isAbility() && getRestrictions().isInstantSpeed()) {
+            return false;
         }
 
         AbilityManaPart mp = getManaPart();
-        if (mp != null && metConditions() && mp.meetsManaRestrictions(saPaidFor) && mp.abilityProducesManaColor(this, colorNeeded) && saPaidFor.allowsPayingWithShard(mp.getSourceCard(), colorNeeded)) {
+        if (mp != null && metConditions() && (saPaidFor == null || mp.meetsManaRestrictions(saPaidFor))
+                && (shard == null || mp.meetsManaShardRestrictions(shard, colorNeeded))
+                && mp.abilityProducesManaColor(this, colorNeeded)
+                && (saPaidFor == null || saPaidFor.allowsPayingWithShard(mp.getSourceCard(), colorNeeded))) {
             return true;
         }
-        return this.subAbility != null && this.subAbility.isManaAbilityFor(saPaidFor, colorNeeded);
+        return this.subAbility != null && this.subAbility.canProduceManaFor(saPaidFor, shard, colorNeeded);
+    }
+
+    public boolean isManaAbilityFor(SpellAbility saPaidFor, byte colorNeeded) {
+        // is root ability
+        if (this.getParent() == null && !canPlay()) {
+            return false;
+        }
+        return canProduceManaFor(saPaidFor, colorNeeded);
     }
 
     public boolean isManaCannotCounter(SpellAbility saPaidFor) {
@@ -338,7 +366,7 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
         int result = 0;
         AbilityManaPart mp = getManaPart();
         if (mp != null && metConditions()) {
-            int amount = hasParam("Amount") ? AbilityUtils.calculateAmount(getHostCard(), getParam("Amount"), this) : 1;
+            int amount = mp.amountIfChosen(this, mp.choosesColorOnResolution(this) ? MagicColor.fromName(mp.getExpressChoice()) : 0);
 
             if (!multiply || mp.isAnyMana() || mp.isComboMana() || mp.isSpecialMana()) {
                 result += amount;
@@ -977,14 +1005,6 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
     }
     public void setTriggeringObject(final AbilityKey type, final Object o) {
         triggeringObjects.put(type, o);
-    }
-
-    public void setTriggeringObjectsFrom(final Map<AbilityKey, Object> runParams, final AbilityKey... types) {
-        for (AbilityKey type : types) {
-            if (runParams.containsKey(type)) {
-                triggeringObjects.put(type, runParams.get(type));
-            }
-        }
     }
 
     public boolean hasTriggeringObject(final AbilityKey type) {
@@ -2158,6 +2178,10 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
                 } else {
                     targetingPlayer = getActivatingPlayer();
                 }
+                if (targetingPlayer == null) {
+                    // nobody to choose the targets, so they cannot be chosen
+                    return false;
+                }
                 // don't set targeting player when forceful target,
                 // "targeting player controls" should not be reset when the spell is copied
                 currentAbility.setTargetingPlayer(targetingPlayer);
@@ -2442,8 +2466,22 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
             // If the primary ability has a sub, it's probably "more expensive"
             score += 2;
         }
+        if (payCosts != null && payCosts.hasTapCost() && hostCard != null) {
+            for (final Trigger t : hostCard.getTriggers()) {
+                if ((t.getMode() == TriggerType.Taps || t.getMode() == TriggerType.TapsForMana)
+                        && hurtsController(t.getOverridingAbility())) {
+                    score += 10;
+                }
+            }
+        }
 
         return score;
+    }
+
+    private static boolean hurtsController(final SpellAbility sa) {
+        return sa != null
+                && (sa.getApi() == ApiType.DealDamage || sa.getApi() == ApiType.LoseLife)
+                && "You".equals(sa.getParamOrDefault("Defined", ""));
     }
 
     public CardDamageTable getDamageMap() {

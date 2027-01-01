@@ -14,7 +14,7 @@ import java.util.List;
 /**
  * Server-side proxy for one remote client's GUI. One instance per connected remote player,
  * constructed at lobby time and reused across the match (and across reconnects, via
- * {@link #resetForReconnect}).
+ * {@link #resetSync}).
  *
  * <p>Adds the network transport to {@link ProtocolGuiGame}: events are wrapped for Java
  * serialization, the channel codec follows the current game's tracker, and bandwidth can
@@ -36,6 +36,16 @@ public class RemoteClientGuiGame extends ProtocolGuiGame {
         client.setGui(this);
     }
 
+    @Override
+    public void invokeInInputThread(final Runnable proc) {
+        client.invokeInInputThread(proc);
+    }
+
+    @Override
+    public void invokeInInputThreadNowOrLater(final Runnable proc) {
+        client.invokeInInputThreadNowOrLater(proc);
+    }
+
     public RemoteClient getClient() {
         return client;
     }
@@ -46,8 +56,8 @@ public class RemoteClientGuiGame extends ProtocolGuiGame {
     }
 
     @Override
-    protected List<Object> encodeEvents(final List<GameEvent> events, final Tracker tracker) {
-        return TrackableSerializer.wrapEvents(events, tracker);
+    protected List<Object> encodeEvents(final List<GameEvent> events, final Tracker tracker, final int consumerId) {
+        return TrackableSerializer.wrapEvents(events, tracker, consumerId);
     }
 
     @Override

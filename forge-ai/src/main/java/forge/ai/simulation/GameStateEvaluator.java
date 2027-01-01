@@ -38,7 +38,8 @@ public class GameStateEvaluator {
     }
     private CombatSimResult simulateUpcomingCombatThisTurn(final Game evalGame, final Player aiPlayer) {
         PhaseType phase = evalGame.getPhaseHandler().getPhase();
-        if (phase.isAfter(PhaseType.COMBAT_DAMAGE) || evalGame.isGameOver()) {
+        // Test games and partially initialized simulation states may not have entered a phase yet.
+        if (phase == null || phase.isAfter(PhaseType.COMBAT_DAMAGE) || evalGame.isGameOver()) {
             return null;
         }
         // If the current player has no creatures in play, there won't be any combat. This avoids
@@ -117,28 +118,38 @@ public class GameStateEvaluator {
 
     private Score getScoreForGameStateImpl(Game game, Player aiPlayer) {
         // TODO: try and reuse evaluateBoardPosition
+        // then check for loss from poison and empty library too:
+        // - consider if it's part of the deck strategy or only a lucky opportunity
+        // - lower score when stopped by permanent cantLose/Win protection
+
         int score = 0;
         int aiCards = 0;
         int teammateCards = 0;
         int opponentCards = 0;
         int teamLife = 0;
-        int teamPlayers = 0;
+        int teamLifePlayers = 0;
         int teammates = 0;
         int opponentLife = 0;
+        int opponentLifePlayers = 0;
         int opponents = 0;
         for (Player player : game.getPlayers()) {
             int cards = player.getCardsIn(ZoneType.Hand).size();
             if (player.isOpponentOf(aiPlayer)) {
                 score -= 4 * cards;
                 opponentCards += cards;
-                opponentLife += player.getLife();
+                if (!player.cantLoseForZeroOrLessLife()) {
+                    opponentLife += player.getLife();
+                    opponentLifePlayers++;
+                }
                 debugPrint("  Opponent " + (++opponents) + " life: -" + player.getLife());
             } else {
                 int fullValueCards = player.isUnlimitedHandSize()
                         ? cards : min(cards, player.getMaxHandSize());
                 score += cards + 4 * fullValueCards;
-                teamLife += player.getLife();
-                teamPlayers++;
+                if (!player.cantLoseForZeroOrLessLife()) {
+                    teamLife += player.getLife();
+                    teamLifePlayers++;
+                }
                 if (player == aiPlayer) {
                     aiCards = cards;
                     debugPrint("  My life: " + player.getLife());
@@ -154,9 +165,23 @@ public class GameStateEvaluator {
         }
         debugPrint("Their cards in hand: " + opponentCards);
         // TODO weight cards in hand more if opponent has discard or if we have looting or can bluff a trick
-        score += 2 * teamLife / teamPlayers;
-        if (opponents > 0) {
-            score -= 2 * opponentLife / opponents;
+        if (teamLifePlayers > 0) {
+            score += 2 * teamLife / teamLifePlayers;
+        }
+        // while technically a "ping opponents" effect has a bigger result in multiplayer
+        // it shouldn't lead to scaling the score with their number (unless teams are involved).
+        // otherwise SA selection could get shifted away from improving your own score
+        // such concept still needs to be applied to those battlefields,
+        // so an undiscriminating boardwipe doesn't score higher from the removed total
+        // while everyone is at parity (breaking stalemate is a special case on top).
+        // averaging in that case though could still miss a huge threat while another player is far behind,
+        // so need to find a maximum (without completely ignoring weaker players).
+        // this may get a bit tricky when comparing the score after a play
+        // (e.g. after causing a loss the score below could actually increase
+        // if he was already at a lower life than the division would now miss)
+        if (opponentLifePlayers > 0) {
+            // TODO adjust modifier based on deck strategy
+            score -= 2 * opponentLife / opponentLifePlayers;
         }
 
         // evaluate mana base quality
@@ -167,7 +192,7 @@ public class GameStateEvaluator {
                 ? evalManaBase(aiPlayer, statistics, true) : availableManaScore;
         int availableScore = score + availableManaScore;
         score += strategicManaScore;
-        // TODO deal with opponents. Do we want to use perfect information to evaluate their manabase?
+        // TODO deal with opponents after hidden information is supported
         //int opponentManaScore = 0;
         //for (Player opponent : aiPlayer.getOpponents()) {
         //    opponentManaScore += evalManaBase(game, opponent);
@@ -176,6 +201,7 @@ public class GameStateEvaluator {
 
         // TODO evaluate holding mana open for counterspells
 
+        boolean millConversion = false;
         PhaseType gamePhase = game.getPhaseHandler().getPhase();
         for (Card c : game.getCardsIncludePhasingIn(ZoneType.Battlefield)) {
             boolean phasedOut = c.isPhasedOut();
@@ -189,8 +215,13 @@ public class GameStateEvaluator {
             if (phasedOut || (gamePhase.isBefore(PhaseType.MAIN2) && c.isSick() && c.getController() == aiPlayer)) {
                 availableValue = 0;
             }
+            if (c.getController() == aiPlayer && !phasedOut && convertsDamageToMill(c)) {
+                millConversion = true;
+            }
             String str = cardToString(c);
-            int multiplier = c.getController().isOpponentOf(aiPlayer) ? -1 : 1;
+            // A DonateMe permanent owned by the AI is intentionally harmful to the opponent who now controls it.
+            // Keep its value on the AI's side of the score instead of treating Donate as handing the opponent a gift.
+            int multiplier = c.getController().isOpponentOf(aiPlayer) && !DonateCombo.isGiftedTarget(aiPlayer, c) ? -1 : 1;
             debugPrint("  Battlefield: " + str + " = " + (multiplier < 0 ? "-" : "") + value);
             score += multiplier * value;
             availableScore += multiplier * availableValue;
@@ -200,8 +231,37 @@ public class GameStateEvaluator {
             }
         }
 
+        if (millConversion) {
+            // The Mindskinner and the like: our damage becomes a mill, so the opponent's library counts like a life total
+            // (a card per point of damage, worth what a life point is worth above) and the rollouts can see an attack paying off
+            int libraryCards = 0;
+            int libraryOpponents = 0;
+            for (Player opponent : aiPlayer.getOpponents()) {
+                libraryCards += opponent.getCardsIn(ZoneType.Library).size();
+                libraryOpponents++;
+            }
+            if (libraryOpponents > 0) {
+                score -= 2 * libraryCards / libraryOpponents;
+                availableScore -= 2 * libraryCards / libraryOpponents;
+                debugPrint("  Their library (damage is milled): -" + libraryCards / libraryOpponents);
+            }
+        }
+
         debugPrint("Score = " + score);
         return new Score(score, availableScore);
+    }
+
+    /** @return true if the permanent has a replacement that prevents our damage to opponents and mills them instead. */
+    private static boolean convertsDamageToMill(final Card c) {
+        for (final forge.game.replacement.ReplacementEffect re : c.getReplacementEffects()) {
+            if (re.getMode() == forge.game.replacement.ReplacementType.DamageDone && re.hasParam("ReplaceWith")) {
+                final forge.game.spellability.SpellAbility ex = re.getOverridingAbility();
+                if (ex != null && ex.getApi() == forge.game.ability.ApiType.Mill) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private int evalManaBase(Player player, AiDeckStatistics statistics, boolean includeNormalPhasing) {
@@ -212,6 +272,10 @@ public class GameStateEvaluator {
         // this logic taken from ManaCost.getColorShardCounts()
         int[] counts = new int[6]; // in WUBRGC order
 
+        // Signets and filter lands (Mystic Gate) only make mana, or only make their colors, when something else pays
+        // for them: a lone one is not a source, so it must not be counted as one
+        final ManaConversion.Profile conversion = ManaConversion.analyzeIfNeeded(player, true);
+
         // Strategic evaluation includes lands guaranteed to phase in normally; availability does not.
         for (Card c : player.getCardsIn(ZoneType.Battlefield, false)) {
             if (c.isPhasedOut() && (!includeNormalPhasing || !phasesInNormally(c))) {
@@ -220,6 +284,9 @@ public class GameStateEvaluator {
             int max_produced = 0;
             for (SpellAbility m: c.getManaAbilities()) {
                 m.setActivatingPlayer(c.getController());
+                if (conversion.isLocked(m)) {
+                    continue;
+                }
                 int mana_cost = m.getPayCosts().getTotalMana().getCMC();
                 max_produced = max(max_produced, m.amountOfManaGenerated(true) - mana_cost);
                 for (AbilityManaPart mp : m.getAllManaParts()) {
@@ -252,6 +319,10 @@ public class GameStateEvaluator {
 
     public int evalCard(Game game, Player aiPlayer, Card c) {
         // TODO: These should be based on other considerations - e.g. in relation to opponents state.
+        // a permanent that leaves at the end of the turn (dashed, blitzed or warped) is worth only what it does before then
+        if (c.hasSVar("EndOfTurnLeavePlay")) {
+            return 0;
+        }
         if (c.isCreature()) {
             return eval.evaluateCreature(c);
         }

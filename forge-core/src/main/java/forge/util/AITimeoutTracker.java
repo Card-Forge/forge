@@ -171,7 +171,15 @@ public final class AITimeoutTracker {
     /** Thrown by {@link #check()} when the thread's AI deadline has passed. Carries no stack trace (cheap). */
     public static final class Expired extends RuntimeException {
         private static final long serialVersionUID = 1L;
-        Expired() { super("AI deadline reached", null, false, false); }
+
+        Expired() {
+            super("AI deadline reached");
+        }
+
+        @Override
+        public synchronized Throwable fillInStackTrace() {
+            return this;
+        }
     }
 
     private static final class Limit {

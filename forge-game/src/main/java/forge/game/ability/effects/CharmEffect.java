@@ -205,6 +205,19 @@ public class CharmEffect extends SpellAbilityEffect {
         return "";
     }
 
+    private static void faceDilemma(final Player chooser, final boolean random) {
+        chooser.incDilemmasFacedThisTurn();
+        final Map<AbilityKey, Object> runParams = AbilityKey.mapFromPlayer(chooser);
+        if (random) {
+            runParams.put(AbilityKey.Random, true);
+        }
+        // Modes are chosen while casting/activating, before costs are paid and before the stack is frozen.
+        // Hold the trigger as waiting so it only goes on the stack once the spell/ability was actually put on
+        // the stack (unfreezeStack runs waiting triggers); if the player backs out, GameActionUtil.rollbackAbility
+        // clears the waiting triggers so "whenever you face a dilemma" doesn't fire for a cancelled cast.
+        chooser.getGame().getTriggerHandler().runTrigger(TriggerType.FacesDilemma, runParams, true);
+    }
+
     public static boolean makeChoices(SpellAbility sa) {
         // CR 700.2g
         if (sa.isCopied()) {
@@ -218,6 +231,10 @@ public class CharmEffect extends SpellAbilityEffect {
 
         // Entwine does use all Choices
         if (sa.isEntwine()) {
+            // CR 601.2c each of them needs its targets
+            if (choices.size() < sa.getAdditionalAbilityList("Choices").size()) {
+                return false;
+            }
             chainAbilities(sa, choices);
             return true;
         }
@@ -253,9 +270,7 @@ public class CharmEffect extends SpellAbilityEffect {
                 List<AbilitySub> randomChosen = Aggregates.random(choices, num);
                 chainAbilities(sa, randomChosen);
                 if (!randomChosen.isEmpty()) {
-                    final Map<AbilityKey, Object> runParams = AbilityKey.mapFromPlayer(activator);
-                    runParams.put(AbilityKey.Random, true);
-                    activator.getGame().getTriggerHandler().runTrigger(TriggerType.FacesDilemma, runParams, false);
+                    faceDilemma(activator, true);
                 }
                 return true;
             }
@@ -277,8 +292,7 @@ public class CharmEffect extends SpellAbilityEffect {
         chainAbilities(sa, chosen);
 
         if (chosen != null && !chosen.isEmpty()) {
-            final Map<AbilityKey, Object> runParams = AbilityKey.mapFromPlayer(chooser);
-            chooser.getGame().getTriggerHandler().runTrigger(TriggerType.FacesDilemma, runParams, false);
+            faceDilemma(chooser, false);
         }
 
         // trigger without chosen modes are removed from stack
@@ -288,6 +302,17 @@ public class CharmEffect extends SpellAbilityEffect {
 
         // for spells and activated abilities it is possible to chose zero if minCharmNum allows it
         return true;
+    }
+
+    /** How many modes were chosen for the spell or ability. The text of a card spliced onto it comes after them and is no mode (CR 702.47). */
+    public static int countChosenModes(final SpellAbility sa) {
+        int modes = 0;
+        for (SpellAbility sub = sa; sub != null; sub = sub.getSubAbility()) {
+            if (sub.hasSVar("CharmOrder")) {
+                modes = Math.max(modes, sub.getSVarInt("CharmOrder"));
+            }
+        }
+        return modes;
     }
 
     public static void chainAbilities(SpellAbility sa, List<AbilitySub> chosen) {

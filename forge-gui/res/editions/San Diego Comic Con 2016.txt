@@ -1,6 +1,6 @@
 [metadata]
 Code=PS16
-Date=2016-10-01
+Date=2016-07-20
 Name=San Diego Comic-Con 2016
 Type=Promo
 ScryfallCode=PS16

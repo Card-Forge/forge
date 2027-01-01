@@ -23,10 +23,12 @@ import forge.deck.DeckBase;
 import forge.deck.DeckGroup;
 import forge.deck.DeckFormat;
 import forge.deck.DeckProxy;
+import forge.deck.DeckType;
 import forge.deck.io.DeckPreferences;
 import forge.game.GameFormat;
 import forge.game.GameType;
 import forge.game.IHasGameType;
+import forge.gamemodes.limited.CommanderDraftUtil;
 import forge.gamemodes.quest.QuestWorld;
 import forge.gui.GuiUtils;
 import forge.gui.UiCommand;
@@ -40,7 +42,6 @@ import forge.localinstance.skin.FSkinProp;
 import forge.model.FModel;
 import forge.screens.deckeditor.CDeckEditorUI;
 import forge.screens.deckeditor.SEditorIO;
-import forge.deck.DeckSection;
 import forge.screens.deckeditor.controllers.ACEditorBase;
 import forge.screens.deckeditor.controllers.CEditorCommanderDraftLimited;
 import forge.screens.deckeditor.controllers.CEditorConstructed;
@@ -66,6 +67,7 @@ public final class DeckManager extends ItemManager<DeckProxy> implements IHasGam
 
     private final GameType gameType;
     private UiCommand cmdDelete, cmdSelect;
+    private GameFormat requiredFormat;
 
     /**
      * Creates deck list for selected decks for quick deleting, editing, and
@@ -108,7 +110,11 @@ public final class DeckManager extends ItemManager<DeckProxy> implements IHasGam
         Map<ColumnDef, ItemTableColumn> colOverrides = null;
         if (config0.getCols().containsKey(ColumnDef.DECK_ACTIONS)) {
             colOverrides = new HashMap<>();
-            final ItemTableColumn column = new ItemTableColumn(new ItemColumn(config0.getCols().get(ColumnDef.DECK_ACTIONS)));
+            final ItemColumnConfig actionsConfig = config0.getCols().get(ColumnDef.DECK_ACTIONS);
+            if (getReadOnlyDeckType(config0) != null) {
+                actionsConfig.setPreferredWidth(DeckActionsRenderer.imgSize);
+            }
+            final ItemTableColumn column = new ItemTableColumn(new ItemColumn(actionsConfig));
             column.setCellRenderer(new DeckActionsRenderer());
             colOverrides.put(ColumnDef.DECK_ACTIONS, column);
         }
@@ -155,6 +161,41 @@ public final class DeckManager extends ItemManager<DeckProxy> implements IHasGam
         if (this.getConfig() == ItemManagerConfig.STRING_ONLY) { return; }
 
         addFilter(new DeckColorFilter(this));
+        if (requiredFormat != null) {
+            addFilter(new DeckFormatFilter(this, requiredFormat));
+        }
+    }
+
+    @Override
+    public GameFormat getFormat() {
+        return requiredFormat;
+    }
+
+    /** Shows only decks legal in the format, or every deck when it is null. Restoring or resetting the filters keeps it. */
+    public void setRequiredFormat(final GameFormat format) {
+        if (format == requiredFormat) { return; }
+
+        requiredFormat = format;
+        applyRequiredFormat();
+    }
+
+    private void applyRequiredFormat() {
+        final DeckFormatFilter current = getFilter(DeckFormatFilter.class);
+        if (current != null) {
+            removeFilter(current);
+        }
+        if (requiredFormat != null && this.getConfig() != ItemManagerConfig.STRING_ONLY) {
+            addFilter(new DeckFormatFilter(this, requiredFormat));
+        }
+    }
+
+    @Override
+    public void resetFilters() {
+        super.resetFilters();
+        if (requiredFormat != null) {
+            applyRequiredFormat();
+            applyFilters();
+        }
     }
 
     @Override
@@ -328,13 +369,42 @@ public final class DeckManager extends ItemManager<DeckProxy> implements IHasGam
     }
 
     public void editDeck(final DeckProxy deck) {
+        final DeckType readOnlyType = deck == null ? null : getReadOnlyDeckType(getConfig());
+        if (readOnlyType == null) {
+            editDeck(deck, null);
+            return;
+        }
+
+        final Localizer localizer = Localizer.getInstance();
+        if (FOptionPane.showConfirmDialog(readOnlyType + " " + localizer.getMessage("lblCannotEditDuplicateCustomDeck").replace("%s", deck.getName()),
+                localizer.getMessage("lblDuplicateDeck"), localizer.getMessage("lblDuplicate"), localizer.getMessage("lblCancel"))) {
+            editDeck(null, deck.getDeck());
+        }
+    }
+
+    private static DeckType getReadOnlyDeckType(final ItemManagerConfig config) {
+        // Null when a deck editor list panel restores the preferred deck before setup()
+        if (config == null) {
+            return null;
+        }
+        switch (config) {
+            case PRECON_DECKS:
+                return DeckType.PRECONSTRUCTED_DECK;
+            case COMMANDER_PRECON_DECKS:
+                return DeckType.PRECON_COMMANDER_DECK;
+            default:
+                return null;
+        }
+    }
+
+    private void editDeck(final DeckProxy deck, final Deck copyOf) {
         ACEditorBase<? extends InventoryItem, ? extends DeckBase> editorCtrl = null;
         FScreen screen = null;
 
         if (deck != null && DeckProxy.getEventTag(deck.getDeck(), "eventFormat") != null) {
             screen = CEditorLimited.networkEventEditorScreen(deck.getDeck());
             editorCtrl = new CEditorLimited<>(FModel.getDecks().getNetworkEventDecks(), Deck::new, screen, getCDetailPicture());
-            openEditor(deck, screen, editorCtrl);
+            openEditor(deck, null, screen, editorCtrl);
             return;
         }
 
@@ -353,6 +423,12 @@ public final class DeckManager extends ItemManager<DeckProxy> implements IHasGam
                 DeckPreferences.setCommanderDeck((deck != null) ? deck.toString() : "");
                 editorCtrl = new CEditorConstructed(getCDetailPicture(), this.gameType);
                 break;
+            case CommanderGauntlet:
+                // Commander Gauntlet screens list ordinary Commander decks, so edit them in the Commander editor
+                screen = FScreen.DECK_EDITOR_CONSTRUCTED;
+                DeckPreferences.setCommanderDeck((deck != null) ? deck.toString() : "");
+                editorCtrl = new CEditorConstructed(getCDetailPicture(), GameType.Commander);
+                break;
             case Oathbreaker:
                 screen = FScreen.DECK_EDITOR_CONSTRUCTED;  // re-use "Deck Editor", rather than creating a new top level tab
                 DeckPreferences.setCommanderDeck((deck != null) ? deck.toString() : "");
@@ -368,16 +444,20 @@ public final class DeckManager extends ItemManager<DeckProxy> implements IHasGam
                 DeckPreferences.setTinyLeadersDeck((deck != null) ? deck.toString() : "");
                 editorCtrl = new CEditorConstructed(getCDetailPicture(), this.gameType);
                 break;
+            case DuelCommander:
+                screen = FScreen.DECK_EDITOR_CONSTRUCTED;  // re-use "Deck Editor", rather than creating a new top level tab
+                DeckPreferences.setCommanderDeck((deck != null) ? deck.toString() : "");
+                editorCtrl = new CEditorConstructed(getCDetailPicture(), this.gameType);
+                break;
             case Sealed:
                 screen = FScreen.DECK_EDITOR_SEALED;
                 editorCtrl = new CEditorLimited<>(FModel.getDecks().getSealed(), DeckGroup::new, screen, getCDetailPicture());
                 break;
             case Draft:
                 screen = FScreen.DECK_EDITOR_DRAFT;
-                if (deck != null && (deck.getDeck().getTags().contains("CommanderDraft")
-                        || deck.getDeck().has(DeckSection.Commander))) {
+                if (deck != null && CommanderDraftUtil.isCommanderDraftDeck(deck.getDeck())) {
                     editorCtrl = new CEditorCommanderDraftLimited(FModel.getDecks().getDraft(),
-                            screen, getCDetailPicture(), null);
+                            screen, getCDetailPicture());
                 } else {
                     editorCtrl = new CEditorLimited<>(FModel.getDecks().getDraft(), DeckGroup::new, screen, getCDetailPicture());
                 }
@@ -391,10 +471,10 @@ public final class DeckManager extends ItemManager<DeckProxy> implements IHasGam
                 return;
         }
 
-        openEditor(deck, screen, editorCtrl);
+        openEditor(deck, copyOf, screen, editorCtrl);
     }
 
-    private void openEditor(final DeckProxy deck, final FScreen screen, final ACEditorBase<? extends InventoryItem, ? extends DeckBase> editorCtrl) {
+    private void openEditor(final DeckProxy deck, final Deck copyOf, final FScreen screen, final ACEditorBase<? extends InventoryItem, ? extends DeckBase> editorCtrl) {
         if (!Singletons.getControl().ensureScreenActive(screen)) {
             return;
         }
@@ -409,6 +489,8 @@ public final class DeckManager extends ItemManager<DeckProxy> implements IHasGam
 
         if (deck != null) {
             CDeckEditorUI.SINGLETON_INSTANCE.getCurrentEditorController().getDeckController().load(deck.getPath(), deck.getName());
+        } else if (copyOf != null) {
+            CDeckEditorUI.SINGLETON_INSTANCE.getCurrentEditorController().getDeckController().loadCopy(copyOf);
         } else {
             CDeckEditorUI.SINGLETON_INSTANCE.getCurrentEditorController().getDeckController().loadDeck(new Deck());
         }
@@ -427,8 +509,10 @@ public final class DeckManager extends ItemManager<DeckProxy> implements IHasGam
         switch(this.gameType) {
             case Brawl:
             case Commander:
+            case CommanderGauntlet:
             case Oathbreaker:
             case TinyLeaders:
+            case DuelCommander:
             case Constructed:
             case Draft:
             case Sealed:
@@ -481,7 +565,10 @@ public final class DeckManager extends ItemManager<DeckProxy> implements IHasGam
             if (e.getID() == MouseEvent.MOUSE_PRESSED && e.getButton() == 1) {
                 final DeckProxy deck = (DeckProxy) value;
 
-                if (x >= 0 && x < imgSize) { //delete button
+                if (getReadOnlyDeckType(getConfig()) != null) { //edit button only
+                    DeckManager.this.editDeck(deck);
+                }
+                else if (x >= 0 && x < imgSize) { //delete button
                     if (DeckManager.this.deleteDeck(deck)) {
                         e.consume();
                         return;
@@ -530,6 +617,10 @@ public final class DeckManager extends ItemManager<DeckProxy> implements IHasGam
                 g2d.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
             }
 
+            if (getReadOnlyDeckType(getConfig()) != null) {
+                FSkin.drawImage(g, icoEdit, 0, -1, imgSize, imgSize);
+                return;
+            }
             FSkin.drawImage(g, /*overActionIndex == 0 ? icoDeleteOver : */icoDelete, 0, 0, imgSize, imgSize);
             FSkin.drawImage(g, /*overActionIndex == 0 ? icoDeleteOver : */icoEdit, imgSize - 1, -1, imgSize, imgSize);
         }

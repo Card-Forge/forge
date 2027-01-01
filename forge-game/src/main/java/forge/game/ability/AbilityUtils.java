@@ -13,6 +13,7 @@ import forge.card.mana.ManaCost;
 import forge.card.mana.ManaCostShard;
 import forge.game.*;
 import forge.game.ability.AbilityFactory.AbilityRecordType;
+import forge.game.ability.effects.CharmEffect;
 import forge.game.card.*;
 import forge.game.card.sticker.AppliedSticker;
 import forge.game.card.sticker.Sticker;
@@ -52,7 +53,14 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
-public class AbilityUtils {
+public class AbilityUtils implements IHasForgeParams {
+    public static final String[] OPTIONAL_PARAMS = {
+        "AbilityCount", "AnnounceMax", "ETB", "ForgetOtherTargets", "GiftAbility",
+        "IncludeAllComponentCards", "LockInText", "RememberCostMana", "RememberTargets",
+        "UnlessColor", "UnlessCost", "UnlessPayer", "UnlessResolveSubs", "UnlessSwitched",
+        "UnlessUpTo", "XMax", "XMin",
+    };
+
     private final static ImmutableList<String> cmpList = ImmutableList.of("LT", "LE", "EQ", "GE", "GT", "NE");
 
     // should the three getDefined functions be merged into one? Or better to
@@ -156,16 +164,14 @@ public class AbilityUtils {
                 }
             }
         } else if (defined.equals("ThisTargetedCard") && sa instanceof SpellAbility) { // do not add parent targeted
-            if (((SpellAbility)sa).getTargets() != null) {
-                ((SpellAbility)sa).getTargets().getTargetCards().forEach(cards::add);
-            }
+            cards.addAll(((SpellAbility)sa).getTargets().getTargetCards());
         } else if (defined.equals("ParentTarget") && sa instanceof SpellAbility) {
             final SpellAbility parent = ((SpellAbility)sa).getParentTargetingCard();
             if (parent != null) {
-                parent.getTargets().getTargetCards().forEach(cards::add);
+                cards.addAll(parent.getTargets().getTargetCards());
             }
-        }  else if (defined.startsWith("Triggered") && sa instanceof SpellAbility) {
-            final SpellAbility root = ((SpellAbility)sa).getRootAbility();
+        }  else if (defined.startsWith("Triggered") && sa != null) {
+            final CardTraitBase root = sa instanceof SpellAbility ? ((SpellAbility)sa).getRootAbility() : sa;
             if (defined.contains("LKICopy")) { //Triggered*LKICopy
                 int lkiPosition = defined.indexOf("LKICopy");
                 AbilityKey type = AbilityKey.fromString(defined.substring(9, lkiPosition));
@@ -474,10 +480,6 @@ public class AbilityUtils {
             } else if (hType.startsWith("Remembered")) {
                 addPlayer(card.getRemembered(), hType, players);
                 val = playerXCount(players, calcX[1], card, ability);
-            } else if (hType.equals("NonActive")) {
-                players.addAll(game.getPlayers());
-                players.remove(game.getPhaseHandler().getPlayerTurn());
-                val = playerXCount(players, calcX[1], card, ability);
             } else if (hType.equals("HasLost")) {
                 players.addAll(game.getLostPlayers());
                 val = playerXCount(players, calcX[1], card, ability);
@@ -568,6 +570,43 @@ public class AbilityUtils {
             val = handlePaid(list, calcX[1], card, ability);
         }
 
+        else if (ability != null && (calcX[0].startsWith("TriggeredPlayers") || calcX[0].equals("TriggeredCardController"))) {
+            String key = calcX[0];
+            if (calcX[0].startsWith("TriggeredPlayers")) {
+                key = "Triggered" + key.substring(16);
+            }
+            val = playerXCount(getDefinedPlayers(card, key, ability), calcX[1], card, ability);
+        }
+        else if (ability != null && (calcX[0].startsWith("TriggeredPlayer") || calcX[0].startsWith("TriggeredTarget")
+                || calcX[0].startsWith("TriggeredDefendingPlayer") || calcX[0].startsWith("TriggeredActivator"))) {
+            final CardTraitBase root = ability instanceof SpellAbility sa ? sa.getRootAbility() : ability;
+            Object o = root.getTriggeringObject(AbilityKey.fromString(calcX[0].substring(9)));
+            val = o instanceof Player ? playerXProperty((Player) o, calcX[1], card, ability) : 0;
+        }
+
+        else if (ability != null && calcX[0].startsWith("TriggerCount")) {
+            // TriggerCount is similar to a regular Count, but just
+            // pulls Integer Values from Trigger objects
+            final CardTraitBase root = ability instanceof SpellAbility sa ? sa.getRootAbility() : ability;
+            final String[] l = calcX[1].split("/");
+            final String m = CardFactoryUtil.extractOperators(calcX[1]);
+            final Object to = root.getTriggeringObject(AbilityKey.fromString(l[0]));
+            Integer count = null;
+            if (to instanceof Iterable<?>) {
+                @SuppressWarnings("unchecked")
+                Iterable<Integer> numbers = (Iterable<Integer>) to;
+                if (calcX[0].endsWith("Max")) {
+                    count = Aggregates.max(numbers);
+                } else {
+                    count = Aggregates.sum(numbers);
+                }
+            } else {
+                count = (Integer) to;
+            }
+
+            val = doXMath(Objects.requireNonNullElse(count, 0), m, card, ability);
+        }
+
         // All the following only work for SpellAbilities
         else if (ability instanceof SpellAbility sa) {
             // Player attribute counting
@@ -621,44 +660,9 @@ public class AbilityUtils {
                 }
                 val = handlePaid(tgtList, calcX[1], card, ability);
             }
-            else if (calcX[0].startsWith("TriggeredPlayers") || calcX[0].equals("TriggeredCardController")) {
-                String key = calcX[0];
-                if (calcX[0].startsWith("TriggeredPlayers")) {
-                    key = "Triggered" + key.substring(16);
-                }
-                val = playerXCount(getDefinedPlayers(card, key, sa), calcX[1], card, ability);
-            }
-            else if (calcX[0].startsWith("TriggeredPlayer") || calcX[0].startsWith("TriggeredTarget")
-                    || calcX[0].startsWith("TriggeredDefendingPlayer") || calcX[0].startsWith("TriggeredActivator")) {
-                final SpellAbility root = sa.getRootAbility();
-                Object o = root.getTriggeringObject(AbilityKey.fromString(calcX[0].substring(9)));
-                val = o instanceof Player ? playerXProperty((Player) o, calcX[1], card, ability) : 0;
-            }
             else if (calcX[0].equals("TriggeredSpellAbility") || calcX[0].equals("SpellTargeted")) {
-                final SpellAbility sat = Iterables.getFirst(getDefinedSpellAbilities(card, calcX[0], sa), null);
+                final SpellAbility sat = getDefinedSpellAbilities(card, calcX[0], sa).getFirst();
                 val = sat == null ? 0 : xCount(sat.getHostCard(), calcX[1], sat);
-            }
-            else if (calcX[0].startsWith("TriggerCount")) {
-                // TriggerCount is similar to a regular Count, but just
-                // pulls Integer Values from Trigger objects
-                final SpellAbility root = sa.getRootAbility();
-                final String[] l = calcX[1].split("/");
-                final String m = CardFactoryUtil.extractOperators(calcX[1]);
-                final Object to = root.getTriggeringObject(AbilityKey.fromString(l[0]));
-                Integer count = null;
-                if (to instanceof Iterable<?>) {
-                    @SuppressWarnings("unchecked")
-                    Iterable<Integer> numbers = (Iterable<Integer>) to;
-                    if (calcX[0].endsWith("Max")) {
-                        count = Aggregates.max(numbers);
-                    } else {
-                        count = Aggregates.sum(numbers);
-                    }
-                } else {
-                    count = (Integer) to;
-                }
-
-                val = doXMath(Objects.requireNonNullElse(count, 0), m, card, ability);
             }
             else if (calcX[0].startsWith("ReplaceCount")) {
                 // ReplaceCount is similar to a regular Count, but just
@@ -697,7 +701,7 @@ public class AbilityUtils {
                 else if (calcX[0].startsWith("TriggerObjects")) {
                     final SpellAbility root = sa.getRootAbility();
                     list = IterableUtil.filter((Iterable<?>) root.getTriggeringObjects().getOrDefault(
-                            (AbilityKey.fromString(calcX[0].substring(14))), new CardCollection()), Card.class);
+                            (AbilityKey.fromString(calcX[0].substring(14))), CardCollection.EMPTY), Card.class);
                 }
                 // CardTriggered<AbilityKey> used to bypass AbilityKeys that could also be Player above
                 else if (calcX[0].startsWith("Triggered") || (calcX[0].startsWith("CardTriggered"))) {
@@ -711,6 +715,9 @@ public class AbilityUtils {
                 }
                 else {
                     list = getPaidCards(sa, calcX[0]);
+                    if (list == null) {
+                        list = CardCollection.EMPTY;
+                    }
                 }
                 if (list != null) {
                     // there could be null inside!
@@ -926,9 +933,9 @@ public class AbilityUtils {
         String defined = incR[0];
 
         if (defined.equals("Self") || defined.equals("TargetedCard") || defined.equals("ThisTargetedCard")
-                || defined.equals("Convoked")
-                || defined.startsWith("Valid") || getPaidCards(sa, incR[0]) != null || defined.equals("TargetedSource")
-                || defined.startsWith("CardUID_")) {
+                || defined.equals("Convoked") || defined.equals("TargetedSource")
+                || defined.startsWith("Valid") || defined.startsWith("CardUID_") || defined.startsWith("AttachedBy")
+                || getPaidCards(sa, incR[0]) != null) {
             // defined syntax indicates cards only, so don't include any players
         } else if (defined.equals("TargetedOrController")) {
             players.addAll(getDefinedPlayers(card, "Targeted", sa));
@@ -950,9 +957,7 @@ public class AbilityUtils {
                 players.addAll(parent.getTargets().getTargetPlayers());
             }
         } else if (defined.equals("ThisTargetedPlayer") && sa instanceof SpellAbility) { // do not add parent targeted
-            if (((SpellAbility)sa).getTargets() != null) {
-                ((SpellAbility)sa).getTargets().getTargetPlayers().forEach(players::add);
-            }
+            players.addAll(((SpellAbility)sa).getTargets().getTargetPlayers());
         } else if (defined.equals("TargetedController")) {
             for (final Card c : getDefinedCards(card, "Targeted", sa)) {
                 players.add(c.getController());
@@ -995,6 +1000,9 @@ public class AbilityUtils {
             addPlayer(card.getRemembered(), defined, players);
         } else if (defined.startsWith("Imprinted")) {
             addPlayer(card.getImprintedCards(), defined, players);
+        } else if (defined.startsWith("ExiledWith")) {
+            // only the cards still in exile (CR 607.2a)
+            addPlayer(CardLists.getValidCards(game.getCardsIn(ZoneType.Exile), "Card.ExiledWithSource", player, card, sa), defined, players);
         } else if (defined.startsWith("EffectSource")) {
             Card root = findEffectRoot(card);
             if (root == null) {
@@ -1010,12 +1018,12 @@ public class AbilityUtils {
             }
         } else if (defined.startsWith("DelayTriggerRemembered") && sa instanceof SpellAbility) {
             addPlayer(sa.getTriggerRemembered(), defined, players);
-        } else if (defined.startsWith("Triggered") && sa instanceof SpellAbility) {
+        } else if (defined.startsWith("Triggered") && sa != null) {
             String defParsed = defined.endsWith("AndYou") ? defined.substring(0, defined.indexOf("AndYou")) : defined;
             if (defined.endsWith("AndYou")) {
-                players.add(((SpellAbility)sa).getActivatingPlayer());
+                players.add(player);
             }
-            final SpellAbility root = ((SpellAbility)sa).getRootAbility();
+            final CardTraitBase root = sa instanceof SpellAbility ? ((SpellAbility)sa).getRootAbility() : sa;
             Object o = null;
             if (defParsed.endsWith("Controller")) {
                 final boolean orCont = defParsed.endsWith("OrController") || defParsed.endsWith("OriginalController");
@@ -1124,7 +1132,15 @@ public class AbilityUtils {
             }
         } else if (defined.equals("AttackingPlayer")) {
             if (game.getPhaseHandler().inCombat()) {
-                players.add(game.getCombat().getAttackingPlayer());
+                // CR 805.10c: for a blocking creature, the player controlling what it blocks
+                final CardCollection blocked = game.getCombat().getAttackersBlockedBy(card);
+                if (blocked.isEmpty()) {
+                    players.add(game.getCombat().getAttackingPlayer());
+                } else {
+                    for (final Card attacker : blocked) {
+                        players.add(attacker.getController());
+                    }
+                }
             }
         } else if (defined.equals("DefendingPlayer")) {
             players.add(game.getCombat().getDefendingPlayerRelatedTo(card));
@@ -1253,8 +1269,8 @@ public class AbilityUtils {
             if (spell != null) {
                 sas.add(spell);
             }
-        } else if (defined.startsWith("Triggered") && sa instanceof SpellAbility) {
-            final SpellAbility root = ((SpellAbility)sa).getRootAbility();
+        } else if (defined.startsWith("Triggered") && sa != null) {
+            final CardTraitBase root = sa instanceof SpellAbility ? ((SpellAbility)sa).getRootAbility() : sa;
 
             final String triggeringType = defined.substring(9);
             final Object o = root.getTriggeringObject(AbilityKey.fromString(triggeringType));
@@ -1432,7 +1448,15 @@ public class AbilityUtils {
                 String halfup = Integer.toString(Math.max(0,(int) Math.ceil(payer.getLife() / 2.0)));
                 cost = new Cost("PayLife<" + halfup + ">", true);
             }
+            if (!game.getUndoManager().isOwner(payer)) {
+                game.getUndoManager().barrier("Opponent acted");
+            }
             alreadyPaid |= payer.getController().payCostToPreventEffect(cost, sa, alreadyPaid, allPayers);
+        }
+
+        if (alreadyPaid) {
+            // paying is an event of its own, so collect what it triggered before the effect changes the last state
+            game.getTriggerHandler().collectTriggerForWaiting(sa.isReplacementAbility());
         }
 
         if (alreadyPaid == isSwitched) {
@@ -1781,12 +1805,7 @@ public class AbilityUtils {
                 }
                 // Count$NumTimesChoseMode
                 if (sq[0].startsWith("NumTimesChoseMode")) {
-                    int amount = 0;
-                    SpellAbility tail = sa.getTailAbility();
-                    if (tail.hasSVar("CharmOrder")) {
-                        amount = tail.getSVarInt("CharmOrder");
-                    }
-                    return doXMath(amount, expr, c, ctb);
+                    return doXMath(CharmEffect.countChosenModes(sa), expr, c, ctb);
                 }
                 // Count$ManaColorsPaid
                 if (sq[0].equals("ManaColorsPaid")) {
@@ -1999,28 +2018,6 @@ public class AbilityUtils {
                 }
             }
             return doXMath(num, expr, c, ctb);
-        }
-
-        if (sq[0].startsWith("RememberedWithSharedCardType")) {
-            int maxNum = 1;
-            for (final Object o : c.getRemembered()) {
-                if (o instanceof Card) {
-                    int num = 1;
-                    Card firstCard = (Card) o;
-                    for (final Object p : c.getRemembered()) {
-                        if (p instanceof Card) {
-                            Card secondCard = (Card) p;
-                            if (!firstCard.equals(secondCard) && firstCard.sharesCardTypeWith(secondCard)) {
-                                num++;
-                            }
-                        }
-                    }
-                    if (num > maxNum) {
-                        maxNum = num;
-                    }
-                }
-            }
-            return doXMath(maxNum, expr, c, ctb);
         }
 
         // might get called from editor
@@ -2328,6 +2325,10 @@ public class AbilityUtils {
             return doXMath(Collections.frequency(player.getDiceRollsThisTurn(), n), expr, c, ctb);
         }
 
+        if (sq[0].equals("YouFaceDilemmaThisTurn")) {
+            return doXMath(player.getDilemmasFacedThisTurn(), expr, c, ctb);
+        }
+
         if (sq[0].equals("YouScryThisTurn")) {
             return doXMath(player.getScryThisTurn(), expr, c, ctb);
         }
@@ -2456,6 +2457,10 @@ public class AbilityUtils {
             return doXMath(player.getTurn(), expr, c, ctb);
         }
 
+        if (sq[0].equals("YourExtraTurns")) {
+            return doXMath(player.getExtraTurnsPlayed(), expr, c, ctb);
+        }
+
         if (sq[0].equals("NotedNumber")) {
             return doXMath(player.getNotedNumberForName(c.getName()), expr, c, ctb);
         }
@@ -2572,8 +2577,7 @@ public class AbilityUtils {
         // Count$Domain
         if (sq[0].startsWith("Domain")) {
             int n = 0;
-            Player neededPlayer = sq[0].equals("DomainActivePlayer") ? game.getPhaseHandler().getPlayerTurn() : player;
-            CardCollection lands = neededPlayer.getLandsInPlay();
+            CardCollection lands = player.getLandsInPlay();
             for (String basic : MagicColor.Constant.BASIC_LANDS) {
                 if (!CardLists.getType(lands, basic).isEmpty()) {
                     n++;
@@ -2779,6 +2783,14 @@ public class AbilityUtils {
                 }
             }
             return doXMath(max, expr, c, ctb);
+        }
+
+        if (sq[0].equals("StoredRollsSum")) {
+            List<Integer> storedRolls = c.getStoredRolls();
+            if (storedRolls == null)
+                return 0;
+            int sum = storedRolls.stream().reduce(Integer::sum).get();
+            return doXMath(sum, expr, c, ctb);
         }
 
         //Count$Random.<Min>.<Max>
@@ -3169,32 +3181,24 @@ public class AbilityUtils {
     }
 
     private static void addPlayer(Iterable<?> objects, final String def, FCollection<Player> players) {
-        addPlayer(objects, def, players, false);
-    }
-
-    private static void addPlayer(Iterable<?> objects, final String def, FCollection<Player> players, boolean skipRemembered) {
         for (Object o : objects) {
-            if (o instanceof Player) {
-                final Player p = (Player) o;
+            if (o instanceof Player p) {
                 if (def.endsWith("Opponents")) {
                     players.addAll(p.getOpponents());
                 } else {
                     players.add(p);
                 }
-            } else if (o instanceof Card) {
-                final Card c = (Card) o;
+            } else if (o instanceof Card c) {
                 if (def.endsWith("Controller")) {
                     players.add(c.getController());
                 } else if (def.endsWith("Owner")) {
                     players.add(c.getOwner());
-                } else if (def.endsWith("Remembered") && !skipRemembered) {
-                    //fixme recursive call to skip so it will not cause StackOverflow, ie Riveteers Overlook
-                    addPlayer(c.getRemembered(), def, players, true);
+                } else if (def.length() > 10 && def.endsWith("Remembered")) {
+                    players.addAll(IterableUtil.filter(c.getRemembered(), Player.class));
                 }
-            } else if (o instanceof SpellAbility) {
-                final SpellAbility c = (SpellAbility) o;
+            } else if (o instanceof SpellAbility s) {
                 if (def.endsWith("Controller")) {
-                    players.add(c.getHostCard().getController());
+                    players.add(s.getHostCard().getController());
                 }
             }
         }
@@ -3278,7 +3282,7 @@ public class AbilityUtils {
             return num;
         }
 
-        final String[] s = operators.split("\\.");
+        final String[] s = operators.split("\\.", 2);
         int secondaryNum = 0;
 
         try {
@@ -3324,6 +3328,9 @@ public class AbilityUtils {
             }
             return num / secondaryNum;
         } else if (s[0].contains("Mod")) {
+            if (secondaryNum == 0) {
+                return 0;
+            }
             return num % secondaryNum;
         } else if (s[0].contains("Abs")) {
             return Math.abs(num);
@@ -3377,7 +3384,7 @@ public class AbilityUtils {
         // methods for getting the highest/lowest playerXCount from a range of players
         if (l[0].startsWith("Highest")) {
             for (final Player player : players) {
-                final int current = playerXProperty(player, TextUtil.fastReplace(s, "Highest", ""), source, ctb);
+                final int current = playerXProperty(player, TextUtil.fastReplace(l[0], "Highest", ""), source, ctb);
                 if (current > n) {
                     n = current;
                 }
@@ -3389,7 +3396,7 @@ public class AbilityUtils {
         if (l[0].startsWith("Lowest")) {
             n = 99999; // if no players have fewer than 99999 valids, the game is frozen anyway
             for (final Player player : players) {
-                final int current = playerXProperty(player, TextUtil.fastReplace(s, "Lowest", ""), source, ctb);
+                final int current = playerXProperty(player, TextUtil.fastReplace(l[0], "Lowest", ""), source, ctb);
                 if (current < n) {
                     n = current;
                 }
@@ -3537,6 +3544,13 @@ public class AbilityUtils {
         //SacrificedPermanentTypesThisTurn
         if (l[0].startsWith("SacrificedPermanentTypesThisTurn")) {
             return doXMath(countCardTypesFromList(player.getSacrificedThisTurn(), true), m, source, ctb);
+        }
+
+        //LandsPlayed <type>
+        if (l[0].startsWith("LandsPlayed ")) {
+            String restrictions = l[0].substring("LandsPlayed ".length());
+            List<Card> list = CardLists.getValidCardsAsList(player.getPlayedLandsThisTurn(), restrictions, player, source, ctb);
+            return doXMath(list.size(), m, source, ctb);
         }
 
         final String[] sq = l[0].split("\\.");
@@ -3807,6 +3821,22 @@ public class AbilityUtils {
             return doXMath(countCardTypesFromList(paidList, def.startsWith("CardTypesPermanent")), CardFactoryUtil.extractOperators(def), source, ctb);
         }
 
+        if (def.startsWith("SharesCardTypes")) {
+            int maxNum = 1;
+            for (final Card c1 : paidList) {
+                int num = 1;
+                for (final Card c2 : paidList) {
+                    if (!c1.equals(c2) && c1.sharesCardTypeWith(c2)) {
+                        num++;
+                    }
+                }
+                if (num > maxNum) {
+                    maxNum = num;
+                }
+            }
+            return doXMath(maxNum, CardFactoryUtil.extractOperators(def), source, ctb);
+        }
+
         if (def.startsWith("CreatureType")) {
             final Set<String> creatTypes = Sets.newHashSet();
             for (Card card : paidList) {
@@ -3947,18 +3977,17 @@ public class AbilityUtils {
     }
 
     private static CardCollection getPaidCards(CardTraitBase sa, String defined) {
-        CardCollection list = null;
         if (sa instanceof SpellAbility) {
             SpellAbility root = ((SpellAbility)sa).getRootAbility();
-            list = root.getPaidList(defined, true);
+            return root.getPaidList(defined, true);
         }
-        return list;
+        return null;
     }
 
     public static int countCardTypesFromList(final Iterable<Card> list, boolean permanentTypes) {
         EnumSet<CardType.CoreType> types = EnumSet.noneOf(CardType.CoreType.class);
         for (Card c1 : list) {
-            c1.getType().getCoreTypes().forEach(types::add);
+            types.addAll(c1.getType().getCoreTypes());
         }
         if (permanentTypes)
             return (int) types.stream().filter(type -> type.isPermanent).count();

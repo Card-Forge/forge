@@ -20,6 +20,7 @@ import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
+import android.graphics.Insets;
 import android.graphics.Point;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -43,6 +44,7 @@ import android.view.Display;
 import android.view.Gravity;
 import android.view.InputDevice;
 import android.view.View;
+import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.webkit.MimeTypeMap;
 import android.widget.Button;
@@ -76,15 +78,19 @@ import org.tinylog.Logger;
 import org.tinylog.TaggedLogger;
 
 import java.io.*;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.Set;
+import java.util.function.BiFunction;
+import java.util.function.Consumer;
 
 public class Main extends AndroidApplication {
     private static final TaggedLogger netLog = Logger.tag("NETWORK");
     private static final long HEAP_HEARTBEAT_MS = 30_000L;
 
+    private final FilePicker filePicker = new FilePicker(this);
     private AndroidAdapter Gadapter;
     private ArrayList<String> gamepads;
     private AndroidClipboard androidClipboard;
@@ -130,6 +136,12 @@ public class Main extends AndroidApplication {
         return 0;
     }
 
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        filePicker.onActivityResult(requestCode, resultCode, data);
+    }
+
     private AndroidClipboard getAndroidClipboard() {
         if (androidClipboard == null)
             androidClipboard = new AndroidClipboard();
@@ -138,10 +150,6 @@ public class Main extends AndroidApplication {
 
     public static boolean isMiUi() {
         return !TextUtils.isEmpty(getSystemProperty("ro.miui.ui.version.name"));
-    }
-
-    public boolean needExternalFileAccess() {
-        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager();
     }
 
     public static String getSystemProperty(String propName) {
@@ -203,6 +211,7 @@ public class Main extends AndroidApplication {
             versionString = "0.0";
         }
         setContentView(resId("layout", "main"));
+        applyWindowInsets();
         mShortAnimationDuration = getResources().getInteger(android.R.integer.config_shortAnimTime);
         sharedPreferences = getPreferences(Context.MODE_PRIVATE);
         progressBar = findViewById(resId("id", "pBar"));
@@ -264,6 +273,20 @@ public class Main extends AndroidApplication {
         initForge(Gadapter, new HWInfo(device, os, getChipset), permissiongranted, isTabletDevice(getContext()));
     }
 
+    // Android 15+ draws edge-to-edge, so keep every screen clear of the system bars and display cutout
+    private void applyWindowInsets() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM)
+            return;
+        View content = findViewById(android.R.id.content);
+        content.setBackgroundColor(Color.rgb(0x13, 0x13, 0x13));
+        // listen on the decor view because the keyboard height provider replaces the content view's listener
+        getWindow().getDecorView().setOnApplyWindowInsetsListener((decor, insets) -> {
+            Insets safe = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            content.setPadding(safe.left, safe.top, safe.right, safe.bottom);
+            return decor.onApplyWindowInsets(insets);
+        });
+    }
+
     private void crossfade(View contentView, View previousView) {
          activeView = contentView;
         // Set the content view to 0% opacity but visible, so that it is visible
@@ -287,6 +310,27 @@ public class Main extends AndroidApplication {
         animatorSet.start();
     }
 
+    private AndroidAdapter orientationAdapter;
+
+    private static boolean isLargeScreen(Configuration configuration) {
+        return (configuration.screenLayout & Configuration.SCREENLAYOUT_SIZE_MASK) >= Configuration.SCREENLAYOUT_SIZE_LARGE;
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration configuration) {
+        super.onConfigurationChanged(configuration);
+        // Same size check as at startup, applied on the render thread that reads it
+        final boolean tablet = isTabletDevice(this);
+        postRunnable(() -> Forge.isTabletDevice = tablet);
+        // Fold or unfold can change the screen class, so pick the orientation again
+        if (orientationAdapter == null || orientationAdapter.isTablet == isLargeScreen(configuration))
+            return;
+        orientationAdapter.isTablet = isLargeScreen(configuration);
+        boolean landscape = orientationAdapter.isTablet == !FileUtil.doesFileExist(orientationAdapter.switchOrientationFile);
+        setRequestedOrientation(landscape ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                : ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT);
+    }
+
     private static boolean isTabletDevice(Context activityContext) {
         Display display = ((Activity) activityContext).getWindowManager().getDefaultDisplay();
         DisplayMetrics metrics = new DisplayMetrics();
@@ -307,11 +351,6 @@ public class Main extends AndroidApplication {
         text.setGravity(Gravity.LEFT);
         text.setTypeface(Typeface.SERIF);
         String SP = "Storage Permission";
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            SP = "Photos and Videos, Music and Audio Permissions";
-        } else if (Build.VERSION.SDK_INT > Build.VERSION_CODES.Q) {
-            SP = "Files & Media Permissions";
-        }
 
         String title = "Forge needs " + SP + " to run properly...\n" +
                 "Follow these simple steps:\n\n";
@@ -508,15 +547,11 @@ public class Main extends AndroidApplication {
     private boolean checkPermission() {
         int pid = android.os.Process.myPid();
         int uid = android.os.Process.myUid();
+        //Android 11+ only uses app-specific storage, which needs no permission
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+            return true;
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                if (getBaseContext().checkPermission(android.Manifest.permission.READ_MEDIA_IMAGES, pid, uid) == PackageManager.PERMISSION_GRANTED)
-                    if (getBaseContext().checkPermission(android.Manifest.permission.READ_MEDIA_AUDIO, pid, uid) == PackageManager.PERMISSION_GRANTED)
-                        return getBaseContext().checkPermission(android.Manifest.permission.READ_MEDIA_VIDEO, pid, uid) == PackageManager.PERMISSION_GRANTED;
-                return false;
-            } else {
-                return getBaseContext().checkPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE, pid, uid) == PackageManager.PERMISSION_GRANTED;
-            }
+            return getBaseContext().checkPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE, pid, uid) == PackageManager.PERMISSION_GRANTED;
         } catch (NullPointerException e) {
             return false;
         }
@@ -561,6 +596,7 @@ public class Main extends AndroidApplication {
         }
         //enforce orientation based on whether device is a tablet and user preference
         adapter.switchOrientationFile = ASSETS_DIR + "switch_orientation.ini";
+        orientationAdapter = adapter;
         boolean landscapeMode = adapter.isTablet == !FileUtil.doesFileExist(adapter.switchOrientationFile);
 
         String info = totalRAM < 3500 || Build.VERSION.SDK_INT < Build.VERSION_CODES.R ? "Device Specification Check\n" + getDeviceName()
@@ -672,7 +708,7 @@ public class Main extends AndroidApplication {
     }
 
     private class AndroidAdapter implements IDeviceAdapter {
-        private final boolean isTablet;
+        private volatile boolean isTablet;
         private final ConnectivityManager connManager = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
         private String switchOrientationFile;
         private final Context context;
@@ -680,9 +716,7 @@ public class Main extends AndroidApplication {
 
         private AndroidAdapter(Context context) {
             this.context = context;
-            isTablet = (context.getResources().getConfiguration().screenLayout
-                    & Configuration.SCREENLAYOUT_SIZE_MASK)
-                    >= Configuration.SCREENLAYOUT_SIZE_LARGE;
+            isTablet = isLargeScreen(context.getResources().getConfiguration());
             try {
                 if (connManager != null) {
                     connManager.registerDefaultNetworkCallback(
@@ -747,18 +781,29 @@ public class Main extends AndroidApplication {
         }
 
         @Override
-        public boolean needFileAccess() {
-            return needExternalFileAccess();
+        public boolean useSystemFilePicker() {
+            return Build.VERSION.SDK_INT >= Build.VERSION_CODES.R;
         }
 
         @Override
-        public void requestFileAcces() {
-            /* This is needed for Android 11 and upwards to have access on external storage (direct file path)
-            ie adventure mode -> data -> restore. Though it's not fast like the app-specific storage...*/
-            Intent intent = new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION);
-            Uri uri = Uri.fromParts("package", getPackageName(), null);
-            intent.setData(uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(intent);
+        public void pickFile(String copyName, Consumer<File> onPicked) {
+            filePicker.pick(copyName, onPicked);
+        }
+
+        @Override
+        public String getUpdateDownloadDir() {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R)
+                return getDownloadsDir();
+            //app-specific, so a same-named APK saved by a browser or an older install can't block the download
+            File dir = getContext().getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+            if (dir == null)
+                return getDownloadsDir();
+            File[] oldUpdates = dir.listFiles((d, name) -> name.endsWith(".apk"));
+            if (oldUpdates != null) {
+                for (File apk : oldUpdates)
+                    apk.delete();
+            }
+            return dir.getAbsolutePath() + "/";
         }
 
         @Override
@@ -869,6 +914,23 @@ public class Main extends AndroidApplication {
         public void convertToPNG(InputStream input, OutputStream output) {
             Bitmap bmp = BitmapFactory.decodeStream(input);
             bmp.compress(Bitmap.CompressFormat.PNG, 100, output);
+        }
+
+        @Override
+        public void decodeWebp(File file, BiFunction<Integer, Integer, ByteBuffer> rgba) throws IOException {
+            BitmapFactory.Options options = new BitmapFactory.Options();
+            // ARGB_8888 is stored as R, G, B, A bytes, so it copies straight into the buffer
+            options.inPreferredConfig = Bitmap.Config.ARGB_8888;
+            // Android premultiplies alpha by default, a Pixmap doesn't
+            options.inPremultiplied = false;
+            Bitmap bmp = BitmapFactory.decodeFile(file.getPath(), options);
+            if (bmp == null)
+                throw new IOException("Not a WebP image");
+            try {
+                bmp.copyPixelsToBuffer(rgba.apply(bmp.getWidth(), bmp.getHeight()));
+            } finally {
+                bmp.recycle();
+            }
         }
 
         @Override

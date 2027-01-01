@@ -3,7 +3,7 @@ Code=BBD
 Date=2018-06-08
 Name=Battlebond
 Type=Draft
-BoosterCovers=3
+BoosterCovers=1
 Booster=10 Common, 3 Uncommon, 1 fromSheet("BBD RareMythicDistribution"), 1 BasicLand
 ScryfallCode=BBD
 

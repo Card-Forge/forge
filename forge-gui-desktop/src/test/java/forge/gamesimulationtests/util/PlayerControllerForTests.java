@@ -286,7 +286,7 @@ public class PlayerControllerForTests extends PlayerController {
     }
 
     @Override
-    public CardCollection chooseCardsToDiscardFrom(Player playerDiscard, SpellAbility sa, CardCollection validCards, int min, int max, CardCollectionView visibleToChooser) {
+    public CardCollection chooseCardsToDiscardFrom(Player playerDiscard, SpellAbility sa, CardCollection validCards, int min, int max, DelayedReveal delayedReveal) {
         return chooseItems(validCards, min);
     }
 
@@ -537,12 +537,12 @@ public class PlayerControllerForTests extends PlayerController {
     }
 
     @Override
-    public List<Integer> chooseDiceToReroll(List<Integer> rolls) {
+    public List<RollDiceEffect.DieRollResult> chooseDiceToReroll(List<RollDiceEffect.DieRollResult> rolls, int min, int max) {
         return new ArrayList<>();
     }
 
     @Override
-    public Integer chooseRollToModify(List<Integer> rolls) {
+    public RollDiceEffect.DieRollResult chooseRollToModify(List<RollDiceEffect.DieRollResult> rolls) {
         return Aggregates.random(rolls);
     }
 
@@ -554,6 +554,11 @@ public class PlayerControllerForTests extends PlayerController {
     @Override
     public String chooseRollSwapValue(List<String> swapChoices, Integer currentResult, int power, int toughness) {
         return Aggregates.random(swapChoices);
+    }
+
+    @Override
+    public StaticAbility chooseAbilityToModifyWith(List<StaticAbility> abilities, String message) {
+        return null;
     }
 
     @Override
@@ -621,6 +626,9 @@ public class PlayerControllerForTests extends PlayerController {
     @Override
     public void orderAndPlaySimultaneousSa(List<SpellAbility> activePlayerSAs) {
         for (final SpellAbility sa : orderSimultaneousSa(activePlayerSAs)) {
+            if (playedByTeammate(sa)) {
+                continue;
+            }
             prepareSingleSa(sa.getHostCard(),sa,true);
             ComputerUtil.playStack(sa, player, getGame());
         }

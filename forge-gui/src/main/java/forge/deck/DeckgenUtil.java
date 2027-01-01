@@ -206,6 +206,8 @@ public class DeckgenUtil {
             System.out.println("Too many lands "+deck.getMain().countAll(PaperCardPredicates.IS_LAND));
             deck=buildLDACArchetypeDeck(format,isForAI);
         }
+        // spells of a colour the lands cannot make are dead cards (and a fetch land with nothing to find is a tapped land)
+        DeckManaBase.fix(deck);
         while(deck.get(DeckSection.Sideboard).countAll()>15){
             deck.get(DeckSection.Sideboard).remove(deck.get(DeckSection.Sideboard).get(0));
         }
@@ -274,7 +276,9 @@ public class DeckgenUtil {
         //Add keycard
         List<PaperCard> playsetList = new ArrayList<>();
         int keyCardCount=4;
-        if(card.getRules().getMainPart().getManaCost().getCMC()>7){
+        if(format.getRestrictedCards().contains(card.getName())){
+            keyCardCount=1;
+        }else if(card.getRules().getMainPart().getManaCost().getCMC()>7){
             keyCardCount=1+MyRandom.getRandom().nextInt(4);
         }else if(card.getRules().getMainPart().getManaCost().getCMC()>5){
             keyCardCount=2+MyRandom.getRandom().nextInt(3);
@@ -308,6 +312,8 @@ public class DeckgenUtil {
             System.out.println("Too many lands "+deck.getMain().countAll(PaperCardPredicates.IS_LAND));
             deck=buildLDACArchetypeDeck(format,isForAI);
         }
+        // spells of a colour the lands cannot make are dead cards (and a fetch land with nothing to find is a tapped land)
+        DeckManaBase.fix(deck);
         while(deck.get(DeckSection.Sideboard).countAll()>15){
             deck.get(DeckSection.Sideboard).remove(deck.get(DeckSection.Sideboard).get(0));
         }
@@ -316,18 +322,27 @@ public class DeckgenUtil {
         return deck;
     }
 
+    /** Follows the format's deck size and singleton rule, and leaves out cards the format restricts or gives points. */
+    public static Deck buildFormatColorDeck(List<String> selection, GameFormat format, boolean forAi) {
+        return buildColorDeck(selection, format.getFilterPrinted().and(card -> !format.isLimited(card)),
+                Math.max(60, format.getMinMainDeckSize()), format.isSingleton(), forAi);
+    }
+
     /**
      * @param selection {@link java.lang.String} array
      * @return {@link forge.deck.Deck}
      */
     public static Deck buildColorDeck(List<String> selection, Predicate<PaperCard> formatFilter, boolean forAi) {
+        return buildColorDeck(selection, formatFilter, 60, false, forAi);
+    }
+    private static Deck buildColorDeck(List<String> selection, Predicate<PaperCard> formatFilter, int size, boolean singleton, boolean forAi) {
         try {
             final Deck deck;
             String deckName = null;
 
             DeckGeneratorBase gen = null;
             CardDb cardDb = FModel.getMagicDb().getCommonCards();
-            if (formatFilter == null){
+            if (formatFilter == null) {
                 if (selection.size() == 1) {
                     gen = new DeckGeneratorMonoColor(cardDb, DeckFormat.Constructed, selection.get(0));
                 }
@@ -341,7 +356,7 @@ public class DeckgenUtil {
                     gen = new DeckGenerator5Color(cardDb, DeckFormat.Constructed);
                     deckName = "5 colors";
                 }
-            }else {
+            } else {
                 if (selection.size() == 1) {
                     gen = new DeckGeneratorMonoColor(cardDb, DeckFormat.Constructed, formatFilter, selection.get(0));
                 } else if (selection.size() == 2) {
@@ -353,9 +368,9 @@ public class DeckgenUtil {
                     deckName = "5 colors";
                 }
             }
-            gen.setSingleton(FModel.getPreferences().getPrefBoolean(FPref.DECKGEN_SINGLETONS));
+            gen.setSingleton(singleton || FModel.getPreferences().getPrefBoolean(FPref.DECKGEN_SINGLETONS));
             gen.setUseArtifacts(!FModel.getPreferences().getPrefBoolean(FPref.DECKGEN_ARTIFACTS));
-            final CardPool cards = gen.getDeck(60, forAi);
+            final CardPool cards = gen.getDeck(size, forAi);
 
             if (null == deckName) {
                 deckName = Lang.joinHomogenous(List.of(selection));
@@ -371,7 +386,7 @@ public class DeckgenUtil {
         catch (Exception e) {
             e.printStackTrace();
         }
-        return buildColorDeck(selection, formatFilter, forAi); //try again if previous color deck couldn't be generated
+        return buildColorDeck(selection, formatFilter, size, singleton, forAi); //try again if previous color deck couldn't be generated
     }
 
     public static QuestEvent getQuestEvent(final String name) {
@@ -654,7 +669,6 @@ public class DeckgenUtil {
     public static Deck generateRandomCommanderDeck(PaperCard commander, DeckFormat format, boolean forAi, boolean isCardGen) {
         return generateRandomCommanderDeck(commander, format, forAi, isCardGen, FModel.getPreferences().getPrefInt(ForgePreferences.FPref.DECKGEN_MAXIMUM_COMMANDER_BRACKET));
     }
-
     /** Generate a random Commander deck with an optional maximum bracket. */
     public static Deck generateRandomCommanderDeck(PaperCard commander, DeckFormat format, boolean forAi, boolean isCardGen, int maxBracket) {
         final Deck deck;
@@ -663,7 +677,7 @@ public class DeckgenUtil {
         if(isCardGen){
             if(format.equals(DeckFormat.Brawl)){//TODO: replace with actual Brawl based data
                 Set<String> uniqueCards = new HashSet<>();
-                List<List<Pair<String, Double>>> cardArchetypes = CardArchetypeLDAGenerator.ldaPools.get(FModel.getFormats().getStandard().getName()).get(commander.getName());
+                List<List<Pair<String, Double>>> cardArchetypes = CardArchetypeLDAGenerator.ldaPools.get(FModel.getFormats().getHistoric().getName()).get(commander.getName());
                 for(List<Pair<String, Double>> archetype:cardArchetypes){
                     for(Pair<String, Double> cardPair:archetype){
                         String cardName = cardPair.getLeft();
@@ -677,7 +691,7 @@ public class DeckgenUtil {
                     }
                 }
             } else {
-                String matrixKey = (format.equals(DeckFormat.TinyLeaders) ? DeckFormat.Commander : format).toString(); //use Commander for Tiny Leaders
+                String matrixKey = (format.equals(DeckFormat.TinyLeaders) || format.equals(DeckFormat.DuelCommander) ? DeckFormat.Commander : format).toString(); //use Commander for Tiny Leaders and Duel Commander
                 List<Map.Entry<PaperCard, Integer>> potentialCards = new ArrayList<>(CardRelationMatrixGenerator.cardPools.get(matrixKey).get(commander.getName()));
                 prepareWeightedRandomizedCardPool(potentialCards);
                 for(Map.Entry<PaperCard,Integer> pair:potentialCards){
@@ -693,10 +707,10 @@ public class DeckgenUtil {
                 selectedPartner = getRandomSignatureSpell(preSelectedCards);
             }
             else if (commander.getRules().canBePartnerCommander()) {
-                selectedPartner = getRandomPartnerCommander(preSelectedCards, commander);
+                selectedPartner = getRandomPartnerCommander(preSelectedCards, commander, format);
             }
             if (selectedPartner != null) {
-                preSelectedCards.removeAll(StaticData.instance().getCommonCards().getAllCards(selectedPartner));
+                preSelectedCards.removeIf(PaperCardPredicates.name(selectedPartner.getName()));
             }
 
             //randomly remove cards
@@ -719,7 +733,7 @@ public class DeckgenUtil {
                 ++i;
             }
             preSelectedCards.removeAll(toRemove);
-            preSelectedCards.removeAll(StaticData.instance().getCommonCards().getAllCards(commander));
+            preSelectedCards.removeIf(PaperCardPredicates.name(commander.getName()));
             preSelectedCards = limitCardsToCommanderBracket(preSelectedCards, commander, selectedPartner, maxBracket);
         } else {
             IDeckGenPool cardDb = FModel.getMagicDb().getCommonCards();
@@ -729,7 +743,7 @@ public class DeckgenUtil {
                                     .or(DeckGeneratorBase.COLORLESS_CARDS))));
             if (format == DeckFormat.Brawl) {
                 // add additional filterprinted rule to remove old reprints for a consistent look
-                colorList = IterableUtil.filter(colorList,FModel.getFormats().getStandard().getFilterPrinted());
+                colorList = IterableUtil.filter(colorList,FModel.getFormats().get("Brawl").getFilterPrinted());
             }
             //shuffle first 400 random cards
             List<PaperCard> cardList = Lists.newArrayList(colorList);
@@ -744,7 +758,7 @@ public class DeckgenUtil {
                 break;
             default:
                 if (commander.getRules().canBePartnerCommander()) {
-                    selectedPartner = getRandomPartnerCommander(preSelectedCards, commander);
+                    selectedPartner = getRandomPartnerCommander(preSelectedCards, commander, format);
                 }
                 break;
             }
@@ -802,7 +816,7 @@ public class DeckgenUtil {
             final Set<String> candidateDeckNames = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
             candidateDeckNames.addAll(prospectiveDeckNames);
             candidateDeckNames.addAll(cardNames);
-            if (CommanderBracketCalculator.calculate(candidateDeckNames).getBracket() <= maxBracket) {
+            if (CommanderBracketCalculator.calculate(candidateDeckNames).bracket() <= maxBracket) {
                 result.add(card);
                 prospectiveDeckNames = candidateDeckNames;
             }
@@ -813,11 +827,13 @@ public class DeckgenUtil {
     private static PaperCard getRandomSignatureSpell(final Iterable<PaperCard> cards) {
         return Aggregates.random(IterableUtil.filter(cards, c -> c.getRules().canBeSignatureSpell()));
     }
-    private static PaperCard getRandomPartnerCommander(final Iterable<PaperCard> cards, final PaperCard commander) {
+    private static PaperCard getRandomPartnerCommander(final Iterable<PaperCard> cards, final PaperCard commander, final DeckFormat format) {
         final List<PaperCard> partners = new ArrayList<>();
         for (final PaperCard card : cards) {
+            // a card legal in the deck may still be banned as a commander (Duel Commander)
             if (!card.getName().equals(commander.getName())
-                    && card.getRules().canBePartnerCommanders(commander.getRules())) {
+                    && card.getRules().canBePartnerCommanders(commander.getRules())
+                    && format.isLegalCommander(card.getRules())) {
                 partners.add(card);
             }
         }

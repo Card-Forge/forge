@@ -1,0 +1,45 @@
+# Calls from Forge code to java.* members that MobiVM does not provide. Each one
+# crashes on iOS if it runs. MobiVmLinkAudit fails the iOS gate on any such call
+# missing from this list, so add a line only for code that never runs on iOS.
+# The lines below were already in Forge when the gate was added and have not
+# all been checked. A gate run uploads the current calls as audit-forge-refs.txt
+# and gui-ios-audit-forge-refs.txt.
+CLASS java/awt/Desktop <- forge/download/AutoUpdater.downloadFromBrowser
+CLASS java/awt/Desktop <- forge/download/AutoUpdater.extractUpdate
+CLASS java/awt/Desktop <- forge/download/AutoUpdater.restartAndUpdate
+CLASS java/awt/Desktop$Action <- forge/download/AutoUpdater.downloadFromBrowser
+CLASS java/lang/ProcessBuilder$Redirect <- forge/download/Launcher.launch
+CLASS java/util/Base64 <- forge/util/SleeveArt.decode
+CLASS java/util/Base64 <- forge/util/SleeveArt.encode
+CLASS java/util/Base64$Decoder <- forge/util/SleeveArt.decode
+CLASS java/util/Base64$Encoder <- forge/util/SleeveArt.encode
+CLASS java/util/concurrent/atomic/LongAdder <- forge/util/MyRandom.drainTrace
+CLASS java/util/concurrent/atomic/LongAdder <- forge/util/MyRandom.trace
+CLASS javax/swing/SwingUtilities <- forge/download/AutoUpdater.downloadFromForge
+METHOD java/lang/ProcessBuilder.redirectError(Ljava/lang/ProcessBuilder$Redirect;)Ljava/lang/ProcessBuilder; <- forge/download/Launcher.launch
+METHOD java/lang/ProcessBuilder.redirectOutput(Ljava/lang/ProcessBuilder$Redirect;)Ljava/lang/ProcessBuilder; <- forge/download/Launcher.launch
+METHOD java/net/HttpURLConnection.getContentLengthLong()J <- forge/adventure/util/AdventureBackgroundDownloader.copy
+METHOD java/nio/file/Files.isWritable(Ljava/nio/file/Path;)Z <- forge/download/Launcher.isAvailable
+METHOD java/nio/file/Files.readAttributes(Ljava/nio/file/Path;Ljava/lang/Class;[Ljava/nio/file/LinkOption;)Ljava/nio/file/attribute/BasicFileAttributes; <- forge/update/IncrementalUpdater.isLink
+METHOD java/nio/file/Files.write(Ljava/nio/file/Path;Ljava/lang/Iterable;[Ljava/nio/file/OpenOption;)Ljava/nio/file/Path; <- forge/gamemodes/rogue/RoguePlaneboundDeckGenerator.save
+METHOD java/util/zip/ZipFile.<init>(Ljava/lang/String;Ljava/nio/charset/Charset;)V <- forge/gui/download/GuiDownloadZipService.extract
+METHOD javax/net/ssl/SSLParameters.setEndpointIdentificationAlgorithm(Ljava/lang/String;)V <- forge/gamemodes/net/WebSocketTunnel.addHandlers
+MISSING-MEMBER java/awt/Desktop.browse(Ljava/net/URI;)V <- forge/download/AutoUpdater.downloadFromBrowser
+MISSING-MEMBER java/awt/Desktop.getDesktop()Ljava/awt/Desktop; <- forge/download/AutoUpdater.downloadFromBrowser
+MISSING-MEMBER java/awt/Desktop.getDesktop()Ljava/awt/Desktop; <- forge/download/AutoUpdater.extractUpdate
+MISSING-MEMBER java/awt/Desktop.getDesktop()Ljava/awt/Desktop; <- forge/download/AutoUpdater.restartAndUpdate
+MISSING-MEMBER java/awt/Desktop.isDesktopSupported()Z <- forge/download/AutoUpdater.downloadFromBrowser
+MISSING-MEMBER java/awt/Desktop.isDesktopSupported()Z <- forge/download/AutoUpdater.extractUpdate
+MISSING-MEMBER java/awt/Desktop.isDesktopSupported()Z <- forge/download/AutoUpdater.restartAndUpdate
+MISSING-MEMBER java/awt/Desktop.isSupported(Ljava/awt/Desktop$Action;)Z <- forge/download/AutoUpdater.downloadFromBrowser
+MISSING-MEMBER java/awt/Desktop.open(Ljava/io/File;)V <- forge/download/AutoUpdater.extractUpdate
+MISSING-MEMBER java/awt/Desktop.open(Ljava/io/File;)V <- forge/download/AutoUpdater.restartAndUpdate
+MISSING-MEMBER java/util/Base64$Decoder.decode(Ljava/lang/String;)[B <- forge/util/SleeveArt.decode
+MISSING-MEMBER java/util/Base64$Encoder.encodeToString([B)Ljava/lang/String; <- forge/util/SleeveArt.encode
+MISSING-MEMBER java/util/Base64$Encoder.withoutPadding()Ljava/util/Base64$Encoder; <- forge/util/SleeveArt.encode
+MISSING-MEMBER java/util/Base64.getUrlDecoder()Ljava/util/Base64$Decoder; <- forge/util/SleeveArt.decode
+MISSING-MEMBER java/util/Base64.getUrlEncoder()Ljava/util/Base64$Encoder; <- forge/util/SleeveArt.encode
+MISSING-MEMBER java/util/concurrent/atomic/LongAdder.<init>()V <- forge/util/MyRandom.trace
+MISSING-MEMBER java/util/concurrent/atomic/LongAdder.increment()V <- forge/util/MyRandom.trace
+MISSING-MEMBER java/util/concurrent/atomic/LongAdder.sum()J <- forge/util/MyRandom.drainTrace
+MISSING-MEMBER javax/swing/SwingUtilities.invokeLater(Ljava/lang/Runnable;)V <- forge/download/AutoUpdater.downloadFromForge

@@ -22,12 +22,9 @@ import forge.game.card.CardView;
 import forge.game.combat.Combat;
 import forge.game.combat.CombatUtil;
 import forge.game.event.GameEventCombatChanged;
-import forge.game.event.GameEventCombatUpdate;
 import forge.game.player.Player;
 import forge.game.zone.ZoneType;
 import forge.gamemodes.match.Selection;
-import forge.gui.FThreads;
-import forge.gui.events.UiEventBlockerAssigned;
 import forge.player.PlayerControllerHuman;
 import forge.util.ITriggerEvent;
 import forge.util.Localizer;
@@ -44,7 +41,7 @@ import java.util.List;
  * @version $Id: InputBlock.java 24769 2014-02-09 13:56:04Z Hellfish $
  */
 public class InputBlock extends InputSyncronizedBase {
-    /** Constant <code>serialVersionUID=6120743598368928128L</code>. */
+
     private static final long serialVersionUID = 6120743598368928128L;
 
     private Card currentAttacker = null;
@@ -61,8 +58,7 @@ public class InputBlock extends InputSyncronizedBase {
         for (final Card attacker : combat.getAttackers()) {
             for (final Card c : defender.getCreaturesInPlay()) {
                 if (CombatUtil.canBlock(attacker, c, combat)) {
-                    //must set current attacker on EDT
-                    FThreads.invokeInEdtNowOrLater(() -> setCurrentAttacker(attacker));
+                    currentAttacker = attacker;
                     return;
                 }
             }
@@ -72,7 +68,6 @@ public class InputBlock extends InputSyncronizedBase {
     /** {@inheritDoc} */
     @Override
     protected final void showMessage() {
-        getController().pushBlockerCandidates(defender, combat);
         // could add "Reset Blockers" button
         Localizer localizer = Localizer.getInstance();
         getController().getGui().updateButtons(getOwner(), true, false, true);
@@ -85,9 +80,6 @@ public class InputBlock extends InputSyncronizedBase {
             showMessage(message);
         }
 
-        if (combat != null)
-            getController().getGame().fireEvent(GameEventCombatUpdate.fromCards(combat.getAttackers(), combat.getAllBlockers()));
-
         getController().getGui().showCombat();
     }
 
@@ -97,9 +89,8 @@ public class InputBlock extends InputSyncronizedBase {
     }
 
     @Override
-    protected void onStop() {
-        // Clear so highlights don't survive autopass.
-        getController().clearActionableCards();
+    protected List<CardView> getActionable() {
+        return getController().getBlockerCandidates(defender, combat);
     }
 
     /** {@inheritDoc} */
@@ -119,32 +110,29 @@ public class InputBlock extends InputSyncronizedBase {
     @Override
     public final boolean onCardSelected(final Card card, final List<Card> otherCardsToSelect, final ITriggerEvent triggerEvent) {
         boolean isCorrectAction = false;
+        boolean blockerAssigned = false;
         if (triggerEvent != null && triggerEvent.getButton() == 3 && card.getController() == defender) {
             combat.removeFromCombat(card);
-            card.getGame().getMatch().fireEvent(new UiEventBlockerAssigned(CardView.get(card), null));
             if (otherCardsToSelect != null) {
                 for (Card c : otherCardsToSelect) {
                     if (c.getController() == defender) {
                         combat.removeFromCombat(c);
-                        c.getGame().getMatch().fireEvent(new UiEventBlockerAssigned(CardView.get(c), null));
                     }
                 }
             }
             isCorrectAction = true;
         } else if (combat.isAttacking(card)) {
-            setCurrentAttacker(card);
+            currentAttacker = card;
             isCorrectAction = true;
         } else if (currentAttacker != null && card.isCreature() && defender.getZone(ZoneType.Battlefield).contains(card)) {
             // card is valid to even be a blocker
             if (combat.isBlocking(card, currentAttacker)) {
                 //if creature already blocking current attacker, remove blocker from combat
                 combat.removeBlockAssignment(currentAttacker, card);
-                card.getGame().getMatch().fireEvent(new UiEventBlockerAssigned(CardView.get(card), null));
                 if (otherCardsToSelect != null) {
                     for (Card c : otherCardsToSelect) {
                         if (combat.isBlocking(c, currentAttacker)) {
                             combat.removeBlockAssignment(currentAttacker, c);
-                            c.getGame().getMatch().fireEvent(new UiEventBlockerAssigned(CardView.get(c), null));
                         }
                     }
                 }
@@ -153,14 +141,11 @@ public class InputBlock extends InputSyncronizedBase {
                 isCorrectAction = CombatUtil.canBlock(currentAttacker, card, combat);
                 if (isCorrectAction) {
                     combat.addBlocker(currentAttacker, card);
-                    card.getGame().getMatch().fireEvent(new UiEventBlockerAssigned(
-                            CardView.get(card), CardView.get(currentAttacker)));
+                    blockerAssigned = true;
                     if (otherCardsToSelect != null) {
                         for (Card c : otherCardsToSelect) {
                             if (CombatUtil.canBlock(currentAttacker, c, combat)) {
                                 combat.addBlocker(currentAttacker, c);
-                                c.getGame().getMatch().fireEvent(new UiEventBlockerAssigned(
-                                        CardView.get(c), CardView.get(currentAttacker)));
                             }
                         }
                     }
@@ -169,9 +154,10 @@ public class InputBlock extends InputSyncronizedBase {
         }
 
         if (isCorrectAction) {
-            card.getGame().fireEvent(new GameEventCombatChanged());
+            card.getGame().fireEvent(new GameEventCombatChanged(blockerAssigned ? getOwner() : null));
         }
 
+        showSelection();
         showMessage();
         return isCorrectAction;
     }
@@ -190,11 +176,6 @@ public class InputBlock extends InputSyncronizedBase {
             }
         }
         return null;
-    }
-
-    private void setCurrentAttacker(final Card card) {
-        currentAttacker = card;
-        showSelection();
     }
 
     @Override

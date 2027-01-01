@@ -87,6 +87,7 @@ public class PreconDeck implements InventoryItemFromSet {
     }
 
     public static class Reader extends StorageReaderFolder<PreconDeck> {
+
         public Reader(final File deckDir0) {
             super(deckDir0, PreconDeck::getName);
         }

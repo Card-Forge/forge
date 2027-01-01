@@ -15,19 +15,22 @@ import java.util.Set;
  * contains the information for the point of interests like towns and dungeons
  */
 public class PointOfInterestData implements Serializable {
+    private static final long serialVersionUID = -4412972164663781996L;
     public String name;
     public String type;
     public int count;
     public String spriteAtlas;
     public String sprite;
     public String map;
+    public String battleBackground;
     public float radiusFactor;
     public float offsetX=0f;
     public float offsetY=0f;
     public boolean active = true;
     public String[] questTags = new String[0];
-    public DialogData.ActionData.QuestFlag[] questFlagsToActivate = new DialogData.ActionData.QuestFlag[0];
+    public DialogData.ConditionData.QueryQuestFlag[] questFlagsToActivate = new DialogData.ConditionData.QueryQuestFlag[0];
     public String displayName;
+    public boolean ignoreExcludedSets = false;
 
 
 
@@ -62,12 +65,14 @@ public class PointOfInterestData implements Serializable {
         spriteAtlas=other.spriteAtlas;
         sprite=other.sprite;
         map=other.map;
+        battleBackground=other.battleBackground;
         radiusFactor=other.radiusFactor;
         offsetX=other.offsetX;
         offsetY=other.offsetY;
         active=other.active;
         questTags = other.questTags.clone();
         displayName= other.displayName;
+        ignoreExcludedSets = other.ignoreExcludedSets;
         questFlagsToActivate = other.questFlagsToActivate;
     }
 

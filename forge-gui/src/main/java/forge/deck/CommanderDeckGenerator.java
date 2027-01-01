@@ -26,7 +26,7 @@ public class CommanderDeckGenerator extends DeckProxy implements Comparable<Comm
         ItemPool<PaperCard> uniqueCards;
         if (isCardGen){
             uniqueCards = new ItemPool<>(PaperCard.class);
-            String matrixKey = (format.equals(DeckFormat.TinyLeaders) ? DeckFormat.Commander : format).toString(); //use Commander for Tiny Leaders
+            String matrixKey = (format.equals(DeckFormat.TinyLeaders) || format.equals(DeckFormat.DuelCommander) ? DeckFormat.Commander : format).toString(); //use Commander for Tiny Leaders and Duel Commander
             HashMap<String, List<Map.Entry<PaperCard, Integer>>> matrixPool = CardRelationMatrixGenerator.cardPools.get(matrixKey);
             if (matrixPool != null) {
                 Iterable<String> legendNames = matrixPool.keySet();
@@ -51,7 +51,7 @@ public class CommanderDeckGenerator extends DeckProxy implements Comparable<Comm
         if (isCardGen){
             uniqueCards = new ItemPool<>(PaperCard.class);
             //TODO: update to actual Brawl model from real Brawl decks
-            Iterable<String> legendNames=CardArchetypeLDAGenerator.ldaPools.get(FModel.getFormats().getStandard().getName()).keySet();
+            Iterable<String> legendNames=CardArchetypeLDAGenerator.ldaPools.get(FModel.getFormats().getHistoric().getName()).keySet();
             for (String legendName : legendNames) {
                 uniqueCards.add(FModel.getMagicDb().getCommonCards().getUniqueByName(legendName));
             }

@@ -28,6 +28,7 @@ import forge.game.ability.AbilityKey;
 import forge.game.ability.AbilityUtils;
 import forge.game.ability.ApiType;
 import forge.game.ability.effects.CharmEffect;
+import forge.game.ability.effects.RollDiceEffect;
 import forge.game.card.*;
 import forge.game.cost.*;
 import forge.game.mana.ManaConversionMatrix;
@@ -95,7 +96,9 @@ public class PlaySpellAbility {
         boolean castFaceDown = sa.isCastFaceDown();
         boolean flippedToCast = sa.isSpell() && source.isFaceDown();
 
-        sa = chooseOptionalAdditionalCosts(p, sa);
+        if (!sa.isTrigger()) {
+            sa = chooseOptionalAdditionalCosts(p, sa);
+        }
         if (sa == null) {
             return false;
         }
@@ -180,7 +183,7 @@ public class PlaySpellAbility {
             }
         }
 
-        final CostDecisionMakerBase hcd = controller.getCostDecisionMaker(p, sourceAbility, true, prompt);
+        final CostDecisionMakerBase hcd = controller.getCostDecisionMaker(p, sourceAbility, true, orString);
         boolean mandatory = cost.isMandatory();
 
         //the following costs do not need inputs
@@ -375,6 +378,26 @@ public class PlaySpellAbility {
             else if (part instanceof CostExert) {
                 part.payAsDecided(p, PaymentDecision.card(source), sourceAbility, hcd.isEffect());
             }
+            else if (part instanceof CostRemoveStoredRoll) {
+                if (part.getAmount().equals("All")) {
+                    part.payAsDecided(p, PaymentDecision.number(1), sourceAbility, hcd.isEffect());
+                } else {
+                    List<Integer> storedRolls = source.getStoredRolls();
+                    if (storedRolls == null || storedRolls.isEmpty()) {
+                        return false;
+                    }
+                    if (storedRolls.size() == 1) {
+                        part.payAsDecided(p, PaymentDecision.number(storedRolls.get(0)), sourceAbility, hcd.isEffect());
+                    } else {
+                        List<RollDiceEffect.DieRollResult> storedResults = RollDiceEffect.getResultsList(source.getStoredRolls(), 6, p);
+                        RollDiceEffect.DieRollResult toReroll = p.getController().chooseRollToModify(storedResults);
+                        if (toReroll == null) {
+                            return false;
+                        }
+                        part.payAsDecided(p, PaymentDecision.number(toReroll.getModifiedValue()), sourceAbility, hcd.isEffect());
+                    }
+                }
+            }
 
             else if (part instanceof CostPayShards) {
                 int amount = part.getAbilityAmount(sourceAbility);
@@ -412,11 +435,15 @@ public class PlaySpellAbility {
             prompt = source + "\n" + promptCurrent;
         }
 
+        // a declined payment must only refund the mana abilities activated for it
+        final List<SpellAbility> earlierManaAbilities = new ArrayList<>(sourceAbility.getPayingManaAbilities());
+        sourceAbility.getPayingManaAbilities().clear();
         sourceAbility.clearManaPaid();
         boolean paid = p.getController().payManaCost(cost.getCostMana(), sourceAbility, prompt, null, hcd.isEffect());
         if (!paid) {
             new ManaRefundService(sourceAbility).refundManaPaid();
         }
+        sourceAbility.getPayingManaAbilities().addAll(0, earlierManaAbilities);
         return paid;
     }
 
@@ -582,6 +609,7 @@ public class PlaySpellAbility {
         final Player player = ability.getActivatingPlayer();
         final Game game = player.getGame();
         boolean refreeze = game.getStack().isFrozen();
+        final int waitingMark = game.getTriggerHandler().getWaitingTriggerCount();
 
         if (!skipStack) {
             if (!refreeze) {
@@ -691,13 +719,13 @@ public class PlaySpellAbility {
             if (ability.isTrigger()) {
                 // Only roll back triggers if they were not paid for
                 if (game.EXPERIMENTAL_RESTORE_SNAPSHOT && preCostRequisites) {
-                    GameActionUtil.rollbackAbility(ability, fromZone, zonePosition, payment, c);
+                    GameActionUtil.rollbackAbility(ability, fromZone, zonePosition, payment, c, waitingMark);
                 } else {
                     // If precost requsities failed, then there probably isn't anything to refund during experimental
                     payment.refundPayment();
                 }
             } else {
-                GameActionUtil.rollbackAbility(ability, fromZone, zonePosition, payment, c);
+                GameActionUtil.rollbackAbility(ability, fromZone, zonePosition, payment, c, waitingMark);
             }
 
             if (!refreeze) {

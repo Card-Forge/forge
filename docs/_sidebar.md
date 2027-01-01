@@ -7,6 +7,7 @@
   - [Network Play](network-play.md)
   - [Advanced search](Advanced-Search.md)
   - [Advanced Yield Options](Advanced-Yield-Options.md)
+  - [Excluded Sets](Excluded-Sets.md)
 
 - Adventure Mode
 
@@ -23,8 +24,11 @@
 
   - [Modding & content creation](Adventure/Modding.md)
     - [Create Enemies](Adventure/Create-Enemies.md)
+    - [Create Creature Sprites](Adventure/Create-New-Creature-Sprites.md)
     - [Create Rewards](Adventure/Create-Rewards.md)
     - [Create Maps](Adventure/Create-new-Maps.md)
+    - [Create Dialogs](Adventure/Create-Dialogs.md)
+    - [Create Quests](Adventure/Create-Quests.md)
     - [Configure Planes](Adventure/Configure-Planes.md)
     - [Configure Starting Sets](Adventure/Configure-Sets.md)
 
@@ -53,6 +57,7 @@
   - [Docker Container](docker-setup.md)
   - [Network Testing](Development/Network-Testing.md)
   - [UI Guidelines](Development/UI-Guidelines.md)
+  - [Card-script Linting](Development/Card-Script-Linting.md)
 
 - Customization & Themes
   - [Skins](Skins.md)

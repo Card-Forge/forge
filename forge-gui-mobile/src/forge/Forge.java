@@ -31,6 +31,8 @@ import forge.assets.FSkin;
 import forge.assets.FSkinFont;
 import forge.assets.FSkinTexture;
 import forge.assets.ImageCache;
+import forge.card.CardDb;
+import forge.card.CardImageRenderer;
 import forge.error.ExceptionHandler;
 import forge.gamemodes.limited.BoosterDraft;
 import forge.gui.FThreads;
@@ -43,6 +45,7 @@ import forge.localinstance.properties.ForgeConstants;
 import forge.localinstance.properties.ForgePreferences;
 import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.model.FModel;
+import forge.menu.FDropDown;
 import forge.screens.ClosingScreen;
 import forge.screens.FScreen;
 import forge.screens.SplashScreen;
@@ -133,6 +136,7 @@ public class Forge implements ApplicationListener {
     public static boolean createNewAdventureMap = false;
     private static Localizer localizer;
     private static boolean desktopAutoOrientation = true;
+    private static boolean borderlessFullscreen; //the launcher opened Borderless Fullscreen, see setBorderlessFullscreen
     public static final int HIGH_SPRITES_CAP = 1500; // Adventure and Classic sprites capacity
     public static boolean isDisposed = false;
     public static boolean invokeWorldSave = false;
@@ -212,7 +216,7 @@ public class Forge implements ApplicationListener {
         if (Files.exists(Paths.get(ForgeConstants.DEFAULT_SKINS_DIR+ForgeConstants.ADV_TEXTURE_BG_FILE)))
             selector = getForgePreferences().getPref(FPref.UI_SELECTOR_MODE);
 
-        //screenWidth and screenHeight should be set initially and only change upon restarting the app
+        //initial screen dimensions, resize() updates them afterwards
         screenWidth = Gdx.app.getGraphics().getWidth();
         screenHeight = Gdx.app.getGraphics().getHeight();
         //set Classic Mode camera and position
@@ -245,6 +249,7 @@ public class Forge implements ApplicationListener {
         altPlayerLayout = getForgePreferences().getPrefBoolean(FPref.UI_ALT_PLAYERINFOLAYOUT);
         animatedCardTapUntap = getForgePreferences().getPrefBoolean(FPref.UI_ANIMATED_CARD_TAPUNTAP);
         enableUIMask = getForgePreferences().getPref(FPref.UI_ENABLE_BORDER_MASKING);
+        forge.card.CardImageRenderer.setFrameCacheEnabled(getForgePreferences().getPrefBoolean(FPref.UI_CACHE_CARD_FRAMES));
         if (getForgePreferences().getPref(FPref.UI_ENABLE_BORDER_MASKING).equals("true")) //override old settings if not updated
             enableUIMask = "Full";
         else if (getForgePreferences().getPref(FPref.UI_ENABLE_BORDER_MASKING).equals("false"))
@@ -259,6 +264,8 @@ public class Forge implements ApplicationListener {
             if (totalDeviceRAM > 5000) //devices with more than 10GB RAM will have 600 Cache size, 400 Cache size for morethan 5GB RAM
                 cacheSize = totalDeviceRAM > 10000 ? 600 : 400;
         }
+        updateMouseConfine();
+
         if (!initialized) {
             initialized = true;
 
@@ -282,6 +289,19 @@ public class Forge implements ApplicationListener {
         }
     }
 
+    /**
+     * Confine the mouse to the window when fullscreen and the preference is on.
+     * Uses GLFW_CURSOR_CAPTURED (visible cursor) rather than setCursorCatched.
+     */
+    public static void updateMouseConfine() {
+        if (GuiBase.isAndroid() || deviceAdapter == null || Gdx.graphics == null) {
+            return;
+        }
+        boolean confine = (Gdx.graphics.isFullscreen() || borderlessFullscreen)
+                && FModel.getPreferences().getPrefBoolean(FPref.UI_KEEP_MOUSE_IN_FULLSCREEN);
+        deviceAdapter.setMouseConfined(confine);
+    }
+
     public static boolean hasGamepad() {
         //Classic Mode Various Screen GUI are not yet supported, needs control mapping for each screens
         if (isMobileAdventureMode) {
@@ -297,6 +317,8 @@ public class Forge implements ApplicationListener {
         SoundSystem.instance.setWindowFocus(focused);
         if (!focused) {
             haltControllerInput();
+        } else {
+            updateMouseConfine();
         }
     }
 
@@ -393,6 +415,8 @@ public class Forge implements ApplicationListener {
         getLocalizer().setEnglish(forcedEnglishonCJKMissing);
         FSkinTexture.invalidateAdventureTextures();
         GuiBase.setAdventureDirectory(null);
+        GuiBase.setAdventureCacheDirectory(null);
+        CardDb.setExclusionsSuspended(false);
         clearScreenStack();
         openHomeScreen(-1, null); //default for startup
         isMobileAdventureMode = false;
@@ -411,6 +435,7 @@ public class Forge implements ApplicationListener {
         startContinuousRendering();
         FSkinTexture.invalidateAdventureTextures();
         GuiBase.setAdventureDirectory(ForgeConstants.ADVENTURE_COMMON_DIR);
+        GuiBase.setAdventureCacheDirectory(null);
         advStartup = false;
         isMobileAdventureMode = true;
         //pixl cursor for adventure
@@ -418,6 +443,7 @@ public class Forge implements ApplicationListener {
         if (!GuiBase.isAndroid() || !getDeviceAdapter().getGamepads().isEmpty())
             enableControllerListener();
         loadAdventureResources(true);
+        WorldSave.backupOnVersionChange();
     }
     private static void loadAdventureResources(boolean startScene) {
         try {
@@ -483,61 +509,61 @@ public class Forge implements ApplicationListener {
                 final long giveUpAt = System.currentTimeMillis() + 2000; //never hold the splash if the bar cannot settle (no frames drawn, odd maximum)
                 Timer.schedule(new Timer.Task() {
                     @Override public void run() {
-                        final SplashScreen splash = getSplashScreen();
-                        if (splash != null && !splash.isBarSettled() && System.currentTimeMillis() < giveUpAt) { Timer.schedule(this, 0.03f); return; }
-                        Gdx.graphics.requestRendering();
-                        Gdx.app.postRunnable(() -> {
-                            if (selector.equals("Adventure")) {
-                                //preload adventure resources to speedup startup if selector is adventure. Needs in edt when setting up worldstage
-                                loadAdventureResources(false);
-                                isMobileAdventureMode = true;
-                            }
-                            //selection transition
-                            setTransitionScreen(new TransitionScreen(() -> {
-                                boolean openedRealScreen;
-                                if (createNewAdventureMap) {
+                    final SplashScreen splash = getSplashScreen();
+                    if (splash != null && !splash.isBarSettled() && System.currentTimeMillis() < giveUpAt) { Timer.schedule(this, 0.03f); return; }
+                    Gdx.graphics.requestRendering();
+                    Gdx.app.postRunnable(() -> {
+                        if (selector.equals("Adventure")) {
+                            //preload adventure resources to speedup startup if selector is adventure. Needs in edt when setting up worldstage
+                            loadAdventureResources(false);
+                            isMobileAdventureMode = true;
+                        }
+                        //selection transition
+                        setTransitionScreen(new TransitionScreen(() -> {
+                            boolean openedRealScreen;
+                            if (createNewAdventureMap) {
+                                openAdventure();
+                                clearSplashScreen();
+                                openedRealScreen = true;
+                            } else {
+                                if (selector.equals("Classic")) {
+                                    openHomeDefault();
+                                    clearSplashScreen();
+                                    openedRealScreen = true;
+                                } else if (selector.equals("Adventure")) {
                                     openAdventure();
                                     clearSplashScreen();
                                     openedRealScreen = true;
-                                } else {
-                                    if (selector.equals("Classic")) {
-                                        openHomeDefault();
-                                        clearSplashScreen();
-                                        openedRealScreen = true;
-                                    } else if (selector.equals("Adventure")) {
-                                        openAdventure();
-                                        clearSplashScreen();
-                                        openedRealScreen = true;
-                                    } else if (splashScreen != null) {
-                                        splashScreen.setShowModeSelector(true);
-                                        openedRealScreen = false;
-                                    } else {//default mode in case splashscreen is null at some point as seen on resume..
-                                        openHomeDefault();
-                                        clearSplashScreen();
-                                        openedRealScreen = true;
-                                    }
+                                } else if (splashScreen != null) {
+                                    splashScreen.setShowModeSelector(true);
+                                    openedRealScreen = false;
+                                } else {//default mode in case splashscreen is null at some point as seen on resume..
+                                    openHomeDefault();
+                                    clearSplashScreen();
+                                    openedRealScreen = true;
                                 }
-                                safeToClose = true;
-                                clearTransitionScreen();
-                                if (openedRealScreen) {
-                                    maybePromptForBulkCdnSync();
-                                }
-                                if (GuiBase.isIOS()) {
-                                    // POST-LOAD memory reclaim (iOS): booting parses ~32k card rules +
-                                    // builds ~100k PaperCards + loads skin assets — a large transient
-                                    // allocation spike that leaves ~200MB of freed-but-unmapped bytes in
-                                    // the GC heap at idle home. Two full GCs return them to iOS (the GC
-                                    // needs the second pass to unmap pages the first one freed) —
-                                    // device-measured: GC heap 690→492MB before a game starts. Only
-                                    // unreachable garbage is collected; iOS-gated because other
-                                    // platforms don't sit against a per-process memory ceiling.
-                                    FThreads.invokeInBackgroundThread(() -> {
-                                        System.gc();
-                                        System.gc();
-                                    });
-                                }
-                            }, ScreenUtil.getInstance().takeScreenshot(), false, false, true, false));
-                        });
+                            }
+                            safeToClose = true;
+                            clearTransitionScreen();
+                            if (openedRealScreen) {
+                                maybePromptForBulkCdnSync();
+                            }
+                            if (GuiBase.isIOS()) {
+                                // POST-LOAD memory reclaim (iOS): booting parses ~32k card rules +
+                                // builds ~100k PaperCards + loads skin assets — a large transient
+                                // allocation spike that leaves ~200MB of freed-but-unmapped bytes in
+                                // the GC heap at idle home. Two full GCs return them to iOS (the GC
+                                // needs the second pass to unmap pages the first one freed) —
+                                // device-measured: GC heap 690→492MB before a game starts. Only
+                                // unreachable garbage is collected; iOS-gated because other
+                                // platforms don't sit against a per-process memory ceiling.
+                                FThreads.invokeInBackgroundThread(() -> {
+                                    System.gc();
+                                    System.gc();
+                                 });
+                            }
+                        }, ScreenUtil.getInstance().takeScreenshot(), false, false, true, false));
+                    });
                     }
                 }, 0.03f);
             });
@@ -631,6 +657,33 @@ public class Forge implements ApplicationListener {
 
     public static Clipboard getClipboard() {
         return clipboard;
+    }
+
+    /**
+     * Reads the clipboard and hands the text (never null) to {@code onText} on the UI thread.
+     * <p>
+     * On iOS the read happens on a background thread: reading text copied in another app
+     * makes iOS show its "Allow Paste" prompt, and the read blocks until the user answers.
+     * libGDX renders on the iOS main thread, and a blocking read there leaves the app frozen
+     * after the prompt is answered. Other platforms read synchronously as before
+     * (LWJGL's clipboard must be accessed from the main thread).
+     */
+    public static void readClipboard(final java.util.function.Consumer<String> onText) {
+        if (Gdx.app.getType() == Application.ApplicationType.iOS) {
+            FThreads.invokeInBackgroundThread(() -> {
+                String contents = null;
+                try {
+                    contents = clipboard.getContents();
+                } catch (Exception e) {
+                    e.printStackTrace();
+                }
+                final String text = contents == null ? "" : contents;
+                FThreads.invokeInEdtLater(() -> onText.accept(text));
+            });
+        } else {
+            final String contents = clipboard.getContents();
+            onText.accept(contents == null ? "" : contents);
+        }
     }
 
     public static IDeviceAdapter getDeviceAdapter() {
@@ -875,6 +928,7 @@ public class Forge implements ApplicationListener {
             isMobileAdventureMode = false;
             FSkinTexture.invalidateAdventureTextures();
             GuiBase.setAdventureDirectory(null);
+            GuiBase.setAdventureCacheDirectory(null);
             setCursor(FSkin.getCursor().get(0), "0");
             Gdx.input.setInputProcessor(getInputProcessor());
             clearTransitionScreen();
@@ -1015,14 +1069,55 @@ public class Forge implements ApplicationListener {
         }));
     }
 
+    //menus are positioned when opened, so they need a second pass after the screen is laid out again
+    private void refitOpenMenus(int width, int height) {
+        List<FContainer> containers = new ArrayList<>();
+        if (currentScreen != null)
+            containers.add(currentScreen);
+        for (FOverlay overlay : FOverlay.getOverlays()) {
+            overlay.setSize(width, height);
+            containers.add(overlay);
+        }
+        for (FContainer container : containers) {
+            List<FDropDown> menus = new ArrayList<>();
+            for (FDisplayObject child : container.getChildren()) {
+                if (child instanceof FDropDown menu && menu.isVisible())
+                    menus.add(menu);
+            }
+            menus.forEach(FDropDown::refitToScreen);
+        }
+    }
+
     @Override
     public void resize(int width, int height) {
         try {
+            if (width <= 0 || height <= 0)
+                return; //minimized
+            //fold, unfold, split screen or a new desktop video mode
+            boolean sizeChanged = width != screenWidth || height != screenHeight;
+            if (sizeChanged) {
+                screenWidth = width;
+                screenHeight = height;
+                camera.viewportWidth = width;
+                camera.viewportHeight = height;
+                camera.position.set(width / 2f, height / 2f, 0);
+                camera.update();
+                if (ScreenUtil.instance != null)
+                    ScreenUtil.instance.resize(width, height);
+                if (currentScreen != null && isLandscapeMode() && currentScreen.getLandscapeBackdropScreen() != null)
+                    currentScreen.getLandscapeBackdropScreen().setSize(width, height);
+                if (transitionScreen != null)
+                    transitionScreen.setSize(width, height);
+                if (closingScreen != null)
+                    closingScreen.setSize(width, height);
+            }
             if (currentScreen != null) {
                 currentScreen.setSize(width, height);
             } else if (splashScreen != null) {
                 splashScreen.setSize(width, height);
             }
+            if (sizeChanged)
+                refitOpenMenus(width, height);
             if (currentScene != null)
                 currentScene.resize(width, height);
         } catch (Exception ex) {
@@ -1045,6 +1140,7 @@ public class Forge implements ApplicationListener {
     @Override
     public void resume() {
         lifecycleClosing = false;
+        CardImageRenderer.FrameCache.clear(); //the contents of frame buffers are lost with the GL context; does not initialize CardImageRenderer
         setWindowFocus(true);
         try {
             Texture.setAssetManager(getAssets().manager());
@@ -1152,7 +1248,7 @@ public class Forge implements ApplicationListener {
         currentScene = newScene;
 
         currentScene.enter();
-        if (currentScene instanceof DuelScene)
+        if (currentScene instanceof DuelScene duel && !duel.isGeneratingDecks())
             Forge.clearTransitionScreen(true);
         return true;
     }
@@ -1161,6 +1257,16 @@ public class Forge implements ApplicationListener {
         if (!(currentScene instanceof ForgeScene)) {
             ScreenUtil.getInstance().takeScreenshot();
         }
+    }
+
+    /** Returns to a scene already in the back history, dropping the scenes opened after it. False if it is not there. */
+    public static boolean switchBackTo(Scene scene) {
+        int i = lastScene.indexOf(scene, false);
+        if (i < 0)
+            return false;
+        lastScene.setSize(i + 1);
+        switchToLast();
+        return true;
     }
 
     public static Scene switchToLast() {
@@ -1759,5 +1865,10 @@ public class Forge implements ApplicationListener {
 
     public static void setDesktopAutoOrientation(boolean auto) {
         desktopAutoOrientation = auto;
+    }
+
+    /** Set by the desktop launcher when it opened Borderless Fullscreen instead of regular fullscreen. */
+    public static void setBorderlessFullscreen(boolean borderless) {
+        borderlessFullscreen = borderless;
     }
 }

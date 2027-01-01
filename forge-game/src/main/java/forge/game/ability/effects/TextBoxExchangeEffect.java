@@ -139,7 +139,7 @@ public class TextBoxExchangeEffect extends SpellAbilityEffect {
 
         data.spellabilities = Lists.newArrayList();
         for (SpellAbility sa : state.getSpellAbilities()) {
-            if (sa.isIntrinsic() && sa.getKeyword() == null) {
+            if (sa.isIntrinsic() && sa.getKeyword() == null && !state.isTypeDerivedTrait(sa)) {
                 data.spellabilities.add(sa);
             }
         }
@@ -150,8 +150,8 @@ public class TextBoxExchangeEffect extends SpellAbilityEffect {
             }
         }
         data.replacements = Lists.newArrayList();
-        for (ReplacementEffect re : state.getReplacementEffects()) {
-            if (re.isIntrinsic() && re.getKeyword() == null) {
+        for (ReplacementEffect re : state.getReplacementEffects(false)) {
+            if (re.isIntrinsic() && re.getKeyword() == null && !state.isTypeDerivedTrait(re)) {
                 data.replacements.add(re);
             }
         }

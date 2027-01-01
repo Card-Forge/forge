@@ -3,7 +3,7 @@ ManaCost:4 W B
 Types:Sorcery
 A:SP$ ChooseCard | Defined$ Player | Choices$ Creature | ControlledByPlayer$ Chooser | MinAmount$ 0 | Amount$ 2 | ChoiceTitle$ Choose up to two creatures to keep | Reveal$ True | SubAbility$ SacAllOthers | StackDescription$ SpellDescription | SpellDescription$ Each player chooses up to two creatures they control, then sacrifices the rest. Then you create a tapped Treasure token for each creature your opponents control.
 SVar:SacAllOthers:DB$ SacrificeAll | ValidCards$ Creature.nonChosenCard | SubAbility$ DBToken
-SVar:DBToken:DB$ Token | TokenScript$ c_a_treasure_sac | TokenAmount$ X
+SVar:DBToken:DB$ Token | TokenScript$ c_a_treasure_sac | TokenTapped$ True | TokenAmount$ X
 SVar:X:Count$Valid Creature.OppCtrl
 AI:RemoveDeck:All
 DeckHas:Ability$Token|Sacrifice & Type$Treasure

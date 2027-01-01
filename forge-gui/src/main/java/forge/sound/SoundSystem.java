@@ -1,13 +1,10 @@
 package forge.sound;
 
-import com.google.common.eventbus.Subscribe;
 import forge.game.event.GameEvent;
 import forge.gui.GuiBase;
-import forge.gui.events.UiEvent;
 import forge.localinstance.properties.ForgeConstants;
 import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.model.FModel;
-import forge.player.GamePlayerUtil;
 
 import java.io.File;
 import java.io.FilenameFilter;
@@ -28,14 +25,11 @@ public class SoundSystem {
     private static final Map<SoundEffectType, IAudioClip> loadedClips = new EnumMap<>(SoundEffectType.class);
     private static final Map<String, IAudioClip> loadedScriptClips = new HashMap<>();
 
-    private final EventVisualizer visualizer;
-
     private boolean shouldPlayMusic = true;
     private boolean hasWindowFocus = true;
     private boolean ignorePlayRequests = false;
 
     private SoundSystem() {
-        this.visualizer = new EventVisualizer(GamePlayerUtil.getGuiPlayer());
     }
 
     private static boolean isUsingAltSystem() {
@@ -96,10 +90,6 @@ public class SoundSystem {
         return clip;
     }
 
-    public boolean hasResource(final SoundEffectType type) {
-        return !fetchResource(type).equals(emptySound);
-    }
-
     /**
      * Play the sound associated with the resource specified by the file name
      * ("synchronized" with other sounds of the same kind means: only one can play at a time).
@@ -144,8 +134,7 @@ public class SoundSystem {
         }
     }
 
-    @Subscribe
-    public void receiveEvent(final GameEvent evt) {
+    public void receiveEvent(final GameEvent evt, final EventVisualizer visualizer) {
         final SoundEffectType effect = evt.visit(visualizer);
         if (null == effect) {
             return;
@@ -156,14 +145,6 @@ public class SoundSystem {
                 play(resourceName, false);
             }
         } else {
-            play(effect, effect.isSynced());
-        }
-    }
-
-    @Subscribe
-    public void receiveEvent(final UiEvent evt) {
-        final SoundEffectType effect = evt.visit(visualizer);
-        if (null != effect) {
             play(effect, effect.isSynced());
         }
     }

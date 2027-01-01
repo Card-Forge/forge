@@ -9,7 +9,7 @@ SVar:DBDamageAll:DB$ DamageAll | ValidPlayers$ Opponent | NumDmg$ X | SubAbility
 SVar:DBPlay:DB$ Play | Defined$ Remembered | WithoutManaCost$ True | ValidSA$ Spell | Optional$ True | SubAbility$ DBCleanup
 SVar:DBCleanup:DB$ Cleanup | ClearRemembered$ True
 SVar:X:SVar$Y/Abs
-SVar:Y:TriggeredCard$CardManaCost/Minus.Z
-SVar:Z:Remembered$CardManaCost
+SVar:Y:Remembered$CardManaCost/Minus.Z
+SVar:Z:TriggeredCard$CardManaCost
 DeckHints:Type$Instant|Sorcery|Villain
 Oracle:Whenever you cast your first instant, sorcery, or Villain spell each turn, exile it, then exile cards from the top of your library until you exile a nonland card. Lady Loki deals damage to each opponent equal to the difference between that spell's mana value and that nonland card's mana value. You may cast that card without paying its mana cost.

@@ -40,6 +40,5 @@ public interface IItemSerializer<T> extends IItemReader<T> {
      */
     void erase(T unit);
 
-
     File getDirectory();
 }

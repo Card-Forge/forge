@@ -12,12 +12,13 @@ import forge.card.MagicColor;
 import forge.game.Game;
 import forge.game.GameEntity;
 import forge.game.GameEntityCounterTable;
+import forge.game.GameLogEntryType;
 import forge.game.ability.AbilityFactory;
 import forge.game.ability.AbilityKey;
 import forge.game.ability.AbilityUtils;
 import forge.game.ability.SpellAbilityEffect;
 import forge.game.card.*;
-import forge.game.event.GameEventRandomLog;
+import forge.game.event.GameEventAddLog;
 import forge.game.keyword.Keyword;
 import forge.game.player.Player;
 import forge.game.player.PlayerActionConfirmMode;
@@ -65,19 +66,24 @@ public class CountersPutEffect extends SpellAbilityEffect {
         }
 
         sb.append(pronoun ? "they" : who).append(" ");
-        final String typeName = sa.hasParam("CounterType") ? CounterType.getType(sa.getParam("CounterType")).getName().toLowerCase() : "";
+        final String typeName = sa.hasParam("CounterType") && !"ExistingCounter".equals(sa.getParam("CounterType"))
+                ? CounterType.getType(sa.getParam("CounterType")).getName().toLowerCase() : "";
 
         final List<String> playerCounters = Arrays.asList("energy", "experience", "poison", "ticket");
         if (playerCounters.contains(typeName)) {
             sb.append(pronoun ? "get " : "gets ");
             sb.append(Lang.nounWithNumeralExceptOne(AbilityUtils.calculateAmount(card,
-                    sa.getParamOrDefault("CounterNum", "1"), sa), typeName + " counter"));
+                    sa.getParamOrDefault("CounterNum", "1"), sa), (typeName.isEmpty() ? "counter" : typeName + " counter")));
             sb.append(".");
             return sb.toString();
         }
 
         String desc = sa.getDescription();
-        boolean forEach = desc.contains("for each");
+        // a "for each" after ", then" belongs to the next part of the ability ("put a counter, then draw a card for each ...")
+        // and one inside a quoted ability ("... unless you pay {1} for each music counter on it") is not this effect's
+        final int quote = desc.indexOf('"');
+        boolean forEach = desc.contains(" for each") && (!desc.contains(", then") || desc.indexOf(", then") > desc.indexOf(" for each"))
+                && (quote < 0 || desc.indexOf(" for each") < quote);
         if (sa.hasParam("CounterTypes")) {
             if (desc.contains("Put ") && desc.contains(" on ")) {
                 desc = desc.substring(desc.indexOf("Put "), desc.indexOf(" on ") + 4)
@@ -90,7 +96,7 @@ public class CountersPutEffect extends SpellAbilityEffect {
         if (sa.usesTargeting()) {
             final List<Card> targetCards = getTargetCards(sa);
             if (targetCards.isEmpty()) {
-                return sb.toString();
+                return "";
             }
         }
 
@@ -113,7 +119,7 @@ public class CountersPutEffect extends SpellAbilityEffect {
             sb.append("up to ");
         }
 
-        sb.append(Lang.nounWithNumeralExceptOne(amount, typeName + " counter"));
+        sb.append(Lang.nounWithNumeralExceptOne(amount, (typeName.isEmpty() ? "counter" : typeName + " counter")));
         sb.append(divAsChoose || divRandom ? " among " : " on ");
 
         // special handling for multiple Defined
@@ -124,7 +130,7 @@ public class CountersPutEffect extends SpellAbilityEffect {
                         .replaceAll("[\\[\\]]", ""));
                 if (i + 1 < def.length) {
                     sb.append(" and ");
-                    sb.append(Lang.nounWithNumeralExceptOne(amount, typeName + " counter")).append(" on ");
+                    sb.append(Lang.nounWithNumeralExceptOne(amount, (typeName.isEmpty() ? "counter" : typeName + " counter"))).append(" on ");
                 }
             }
             // if use targeting we show all targets and corresponding counters
@@ -145,7 +151,7 @@ public class CountersPutEffect extends SpellAbilityEffect {
             }
         } else if (sa.hasParam("Choices")) {
             int n = AbilityUtils.calculateAmount(card, sa.getParamOrDefault("ChoiceAmount", "1"), sa);
-            String what = sa.getParamOrDefault("ChoicesDesc", sa.getParam("Choices"));
+            String what = sa.hasParam("ChoicesDesc") ? sa.getParam("ChoicesDesc") : Lang.getInstance().describeValidList(sa.getParam("Choices"));
             sb.append(Lang.nounWithNumeralExceptOne(n, what));
         } else {
             final List<Card> targetCards = getTargetCards(sa);
@@ -180,8 +186,10 @@ public class CountersPutEffect extends SpellAbilityEffect {
         boolean putOnEachOther = sa.hasParam("PutOnEachOther");
         boolean putOnDefined = sa.hasParam("PutOnDefined");
 
+        // with Choices the receivers are picked after this question, so there are no affected cards yet
         if (sa.hasParam("Optional") && !pc.confirmAction
-                (sa, null, Localizer.getInstance().getMessage("lblDoYouWantPutCounter"), null)) {
+                (sa, null, Localizer.getInstance().getMessage("lblDoYouWantPutCounter"), sa.hasParam("Choices") ? null
+                        : PlayerController.affectedCardsParams(getDefinedEntitiesOrTargeted(sa, "Defined")))) {
             return;
         }
 
@@ -247,16 +255,17 @@ public class CountersPutEffect extends SpellAbilityEffect {
         int counterRemain = counterAmount;
         if (sa.hasParam("DividedRandomly")) {
             CardCollection targets = new CardCollection();
-            for (final GameEntity obj : tgtObjects) { // check if each target is still OK
+            for (final Iterator<GameEntity> it = tgtObjects.iterator(); it.hasNext();) { // check if each target is still OK
+                final GameEntity obj = it.next();
                 if (obj instanceof Card tgtCard) {
                     Card gameCard = game.getCardState(tgtCard, null);
                     if (gameCard == null || !tgtCard.equalsWithGameTimestamp(gameCard)) {
-                        tgtObjects.remove(obj);
+                        it.remove();
                     } else {
                         targets.add(gameCard);
                     }
                 } else { // for now, we can remove non-card objects if they somehow got targeted
-                    tgtObjects.remove(obj);
+                    it.remove();
                 }
             }
             if (tgtObjects.size() == 0) {
@@ -274,7 +283,7 @@ public class CountersPutEffect extends SpellAbilityEffect {
                     randomMap.put(found, 1);
                 }
             }
-            game.fireEvent(new GameEventRandomLog(logOutput(randomMap, card)));
+            game.fireEvent(new GameEventAddLog(GameLogEntryType.STACK_RESOLVE, logOutput(randomMap, card)));
         } else {
             for (final GameEntity obj : tgtObjects) {
                 // check if the object is still in game or if it was moved
@@ -457,8 +466,14 @@ public class CountersPutEffect extends SpellAbilityEffect {
                     if (sa.hasParam("CounterNumPerDefined")) {
                         counterAmount = AbilityUtils.calculateAmount(gameCard, sa.getParam("CounterNumPerDefined"), sa);
                     }
-                    counterAmount = sa.usesTargeting() && sa.isDividedAsYouChoose() ? sa.getDividedValue(gameCard)
-                            : counterAmount;
+                    if (sa.usesTargeting() && sa.isDividedAsYouChoose()) {
+                        Integer dividedAmount = sa.getDividedValue(gameCard);
+                        if (dividedAmount == null) {
+                            // Only apply counters explicitly allocated to this target.
+                            continue;
+                        }
+                        counterAmount = dividedAmount;
+                    }
                     if (sa.hasParam("UpTo")) {
                         int min = AbilityUtils.calculateAmount(card, sa.getParamOrDefault("UpToMin", "0"), sa);
                         Map<String, Object> params = Maps.newHashMap();
@@ -526,7 +541,8 @@ public class CountersPutEffect extends SpellAbilityEffect {
                         placer = pc.chooseSingleEntityForEffect(activator.getOpponents(), sa,
                                 Localizer.getInstance().getMessage("lblChooseAnOpponent"), params);
 
-                        if (placer.getController().confirmAction(sa, PlayerActionConfirmMode.Tribute, message, null)) {
+                        params.putAll(PlayerController.affectedCardsParams(Collections.singletonList(gameCard)));
+                        if (placer.getController().confirmAction(sa, PlayerActionConfirmMode.Tribute, message, gameCard, params)) {
                             gameCard.setTributed(true);
                         } else {
                             continue;

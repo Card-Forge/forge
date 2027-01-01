@@ -1,0 +1,7 @@
+Name:Narset Trait - Negation of Chaos
+ManaCost:no cost
+Types:Trait
+R:Event$ PlanarDiceResult | ActiveZones$ Command | PlayerTurn$ Opponent | ValidRoll$ Chaos | Optional$ True | OptionalDecider$ You | ReplaceWith$ REBlank | Description$ During an opponent's turn, if a planar die roll would result in Chaos, you may change that result to Blank and lose 3 life.
+SVar:REBlank:DB$ ReplaceEffect | VarName$ Result | VarType$ PlanarDice | VarValue$ Blank | SubAbility$ DBLoseLife
+SVar:DBLoseLife:DB$ LoseLife | Defined$ You | LifeAmount$ 3
+Oracle:During an opponent's turn, if a planar die roll would result in Chaos, you may change that result to Blank and lose 3 life.

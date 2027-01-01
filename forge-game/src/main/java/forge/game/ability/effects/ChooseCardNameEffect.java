@@ -11,10 +11,12 @@ import forge.card.CardRules;
 import forge.card.CardSplitType;
 import forge.card.ICardFace;
 import forge.game.ability.AbilityUtils;
+import forge.game.GameLogEntryType;
 import forge.game.ability.SpellAbilityEffect;
 import forge.game.card.Card;
 import forge.game.card.CardCollection;
 import forge.game.card.CardLists;
+import forge.game.event.GameEventAddLog;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
 import forge.util.*;
@@ -97,7 +99,7 @@ public class ChooseCardNameEffect extends SpellAbilityEffect {
                 Predicate<ICardFace> cpp = x -> true;
                 if (sa.hasParam("ValidCards")) {
                     List<String> newValid = Lists.newArrayList();
-                    for (String v: valid.split(",")) {
+                    for (String v : valid.split(",")) {
                         //Calculating/replacing this must happen before running valid in CardFacePredicates
                         if (v.contains("cmcEQ") && !StringUtils.isNumeric(v.split("cmcEQ")[1])) {
                             String s = v.split("cmcEQ")[1];
@@ -115,7 +117,7 @@ public class ChooseCardNameEffect extends SpellAbilityEffect {
                         newValid.add(v);
                     }
                     valid = String.join(",", newValid);
-                    cpp = IterableUtil.or(newValid.stream().map(v -> CardFacePredicates.valid(v)).collect(Collectors.toList()));
+                    cpp = IterableUtil.or(newValid.stream().map(CardFacePredicates::valid).collect(Collectors.toList()));
                     if (sa.hasParam("ExcludeChosen")) {
                         final Predicate<ICardFace> innerCpp = cpp;
                         cpp = face -> innerCpp.test(face) && !host.getNamedCards().contains(face.getName());
@@ -132,6 +134,9 @@ public class ChooseCardNameEffect extends SpellAbilityEffect {
 
             if (!chosen.isEmpty()) {
                 host.addNamedCard(chosen);
+                // the name is public information (Cabal Therapy, Pithing Needle): the log must say which card it was.
+                p.getGame().fireEvent(new GameEventAddLog(GameLogEntryType.STACK_RESOLVE,
+                        p + " names " + chosen + " (" + host + ").", host));
             }
             if (!randomChoice) {
                 p.setNamedCard(chosen);

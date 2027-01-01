@@ -223,6 +223,25 @@ public abstract class VCardDisplayArea extends VDisplayArea implements ActivateH
 
     protected boolean animateEntry() { return false; }
 
+    protected boolean usesSharedCardPanels() { return true; }
+
+    /**
+     * Adds the cards of the last layout to {@code out} without allocating. orderedCards is cleared and refilled
+     * by layout, so an iterator (or addAll) throws ConcurrentModificationException if a relayout lands
+     * mid-copy. Reading by index cannot; if the list shrinks under us the rest is simply skipped, which at
+     * worst costs one entry animation.
+     */
+    private void collectOrderedCards(Set<CardView> out) {
+        final List<CardView> ordered = orderedCards.get();
+        try {
+            for (int i = 0, n = ordered.size(); i < n; i++) {
+                out.add(ordered.get(i));
+            }
+        } catch (IndexOutOfBoundsException e) {
+            // list shrank during the copy, keep what was read
+        }
+    }
+
     protected void refreshCardPanels(Iterable<CardView> model) {
         final boolean animate = animateEntry();
         Set<CardView> known = null, current = null;
@@ -233,7 +252,7 @@ public abstract class VCardDisplayArea extends VDisplayArea implements ActivateH
             }
             shownScratch.clear();
             knownScratch.clear();
-            knownScratch.addAll(orderedCards.get());
+            collectOrderedCards(knownScratch);
             currentScratch.clear();
             known = knownScratch;
             current = currentScratch;
@@ -243,7 +262,7 @@ public abstract class VCardDisplayArea extends VDisplayArea implements ActivateH
         CardAreaPanel newCardPanel = null;
         if (model != null) {
             for (CardView card : model) {
-                CardAreaPanel cardPanel = CardAreaPanel.get(card);
+                CardAreaPanel cardPanel = usesSharedCardPanels() ? CardAreaPanel.get(card) : new CardAreaPanel(card);
                 if (animate) {
                     current.add(card);
                     shownScratch.add(cardPanel);
@@ -262,7 +281,8 @@ public abstract class VCardDisplayArea extends VDisplayArea implements ActivateH
             for (int i = 0; i < shownLastRefresh.size(); i++) {
                 CardAreaPanel p = shownLastRefresh.get(i);
                 if (current.contains(p.getCard())) { continue; }
-                if (p.getCard().getZone() == ZoneType.Battlefield) {
+                // A network client replaces a moved card's view, so the panel's copy can still say battlefield
+                if (CardFlightOverlay.isOnBattlefield(p.getCard())) {
                     // if the new row already took this panel, it has handled the move
                     if (p.getDisplayArea() == null || p.getDisplayArea() == this) {
                         CardAreaPanel.markMoved(p.getCard());
@@ -605,7 +625,6 @@ public abstract class VCardDisplayArea extends VDisplayArea implements ActivateH
         private static final Color GHOST_TINT = new Color(90 / 255f, 120 / 255f, 175 / 255f, 0.45f);
         private GhostKind ghostKind = GhostKind.NONE;
 
-        //use static get(card) function instead
         private CardAreaPanel(CardView card0) {
             super(card0);
         }
@@ -668,7 +687,7 @@ public abstract class VCardDisplayArea extends VDisplayArea implements ActivateH
         }
 
         public void updateCard(final CardView card) {
-            setTapped(card.isTapped());
+            showOnBattlefield(card);
 
             attachedPanels.clear();
 
@@ -713,6 +732,16 @@ public abstract class VCardDisplayArea extends VDisplayArea implements ActivateH
                 }
                 attachedPanels.add(newGhost(exiled, GhostKind.INFO));
                 cap--;
+            }
+            // Imprinted cards can be in any zone, so only those still in exile are shown
+            for (final CardView imprinted : card.getImprintedCards()) {
+                if (cap <= 0) {
+                    break;
+                }
+                if (imprinted.getZone() == ZoneType.Exile && !card.getUntilLeavesBattlefield().contains(imprinted)) {
+                    attachedPanels.add(newGhost(imprinted, GhostKind.INFO));
+                    cap--;
+                }
             }
         }
 

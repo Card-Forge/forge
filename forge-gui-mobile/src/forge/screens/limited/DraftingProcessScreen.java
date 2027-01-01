@@ -8,12 +8,14 @@ import forge.deck.DeckGroup;
 import forge.deck.FDeckEditor;
 import forge.deck.io.DeckPreferences;
 import forge.gamemodes.limited.BoosterDraft;
+import forge.gamemodes.limited.CommanderDraftUtil;
 import forge.gamemodes.quest.QuestEventDraft;
 import forge.gamemodes.quest.QuestTournamentController;
 import forge.gui.FThreads;
 import forge.model.FModel;
 import forge.screens.home.LoadGameMenu.LoadGameScreen;
 import forge.toolbox.FOptionPane;
+import forge.util.storage.IStorage;
 
 import java.util.function.Consumer;
 
@@ -110,11 +112,20 @@ public class DraftingProcessScreen extends FDeckEditor {
         final Deck[] computer = draft.getComputerDecks();
 
         final DeckGroup finishedDraft = new DeckGroup(name);
-        finishedDraft.setHumanDeck((Deck) getDeck().copyTo(name));
+        final Deck humanDeck = (Deck) getDeck().copyTo(name);
+        if (draft.isCommanderDraft()) {
+            CommanderDraftUtil.markCommanderDraftDeck(humanDeck);
+        }
+        finishedDraft.setHumanDeck(humanDeck);
         finishedDraft.addAiDecks(computer);
 
         if(!isQuestDraft()) {
-            FModel.getDecks().getDraft().add(finishedDraft);
+            final IStorage<DeckGroup> drafts = FModel.getDecks().getDraft();
+            // A replaced draft's folder can hold more than the new one writes over
+            if (drafts.contains(name)) {
+                drafts.delete(name);
+            }
+            drafts.add(finishedDraft);
             FDeckEditor.DECK_CONTROLLER_DRAFT.load("", name);
             DeckPreferences.setDraftDeck(name);
 

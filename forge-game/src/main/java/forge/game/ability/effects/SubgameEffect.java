@@ -5,6 +5,7 @@ import java.util.List;
 
 import com.google.common.collect.Lists;
 
+import forge.deck.DeckFormat;
 import forge.game.Game;
 import forge.game.GameOutcome;
 import forge.game.ability.AbilityKey;
@@ -13,15 +14,17 @@ import forge.game.card.Card;
 import forge.game.card.CardCollectionView;
 import forge.game.event.EventValueChangeType;
 import forge.game.event.GameEventDayTimeChanged;
-import forge.game.event.GameEventSubgameEnd;
-import forge.game.event.GameEventSubgameStart;
 import forge.game.event.GameEventZone;
+import forge.game.event.MatchEventSubgameEnd;
+import forge.game.event.MatchEventSubgameStart;
 import forge.game.player.Player;
 import forge.game.player.RegisteredPlayer;
 import forge.game.spellability.SpellAbility;
 import forge.game.zone.PlayerZone;
 import forge.game.zone.ZoneType;
+import forge.item.IPaperCard;
 import forge.item.PaperCard;
+import forge.util.Aggregates;
 import forge.util.Localizer;
 import forge.util.collect.FCollectionView;
 
@@ -117,6 +120,16 @@ public class SubgameEffect extends SpellAbilityEffect {
             // Attractions
             setCardsInZone(player, ZoneType.AttractionDeck, maingamePlayer.getCardsIn(ZoneType.AttractionDeck), false);
 
+            // Stickers
+            // Starting a new means we have to select new sticker-sheets again
+            PlayerZone stickerSheets = player.getZone(ZoneType.StickerSheets);
+            for (IPaperCard cp : Aggregates.random(maingamePlayer.getRegisteredPlayer().getStickerSheets(), DeckFormat.CHOSEN_STICKER_SHEETS)) {
+                Card sheet = Card.fromPaperCard(cp, player);
+                sheet.setCollectible(false);
+                stickerSheets.add(sheet);
+            }
+            Card.refreshSheetViews(player);
+
             // Contraptions
             setCardsInZone(player, ZoneType.ContraptionDeck, maingamePlayer.getCardsIn(ZoneType.ContraptionDeck), false);
 
@@ -143,7 +156,7 @@ public class SubgameEffect extends SpellAbilityEffect {
         Game subgame = createSubGame(maingame, startingLife);
 
         String startMessage = Localizer.getInstance().getMessage("lblSubgameStart", hostCard.getTranslatedName());
-        maingame.getMatch().fireEvent(new GameEventSubgameStart(subgame, startMessage));
+        maingame.getMatch().fireEvent(new MatchEventSubgameStart(subgame, startMessage));
 
         prepareAllZonesSubgame(maingame, subgame);
         subgame.getAction().startGame(null, null);
@@ -182,7 +195,7 @@ public class SubgameEffect extends SpellAbilityEffect {
 
         String endMessage = outcome.isDraw() ? Localizer.getInstance().getMessage("lblSubgameEndDraw") :
                 Localizer.getInstance().getMessage("lblSubgameEnd", sbWinners.toString(), sbLosers.toString());
-        maingame.getMatch().fireEvent(new GameEventSubgameEnd(maingame, endMessage));
+        maingame.getMatch().fireEvent(new MatchEventSubgameEnd(maingame, endMessage));
         if (maingame.getDayTime() != null) {
             maingame.fireEvent(new GameEventDayTimeChanged(maingame.getDayTime()));
         }

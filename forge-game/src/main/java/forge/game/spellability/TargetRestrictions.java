@@ -28,6 +28,7 @@ import forge.card.CardType;
 import forge.game.Game;
 import forge.game.GameEntity;
 import forge.game.ability.AbilityUtils;
+import forge.game.ability.IHasForgeParams;
 import forge.game.card.Card;
 import forge.game.player.Player;
 import forge.game.zone.ZoneType;
@@ -42,7 +43,15 @@ import forge.util.TextUtil;
  * @author Forge
  * @version $Id$
  */
-public class TargetRestrictions {
+public class TargetRestrictions implements IHasForgeParams {
+    public static final String[] OPTIONAL_PARAMS = {
+        "RandomNumTargets", "TargetMax", "TargetMin", "TargetUnique", "TargetValidTargeting",
+        "TargetsAtRandom", "TargetsForEachPlayer", "TargetsWithDifferentCMC",
+        "TargetsWithDifferentControllers", "TargetsWithDifferentNames", "TargetsWithEqualToughness",
+        "TargetsWithSameCardType", "TargetsWithSameController", "TargetsWithSameCreatureType",
+        "TargetsWithoutSameCreatureType", "TgtPrompt", "TgtZone", "ValidTgtsDesc",
+    };
+
     // Target has two things happening:
     // Targeting restrictions (Creature, Min/Maxm etc) which are true for this
     // What this Object is restricted to targeting
@@ -69,18 +78,14 @@ public class TargetRestrictions {
     private boolean randomTarget = false;
     private boolean randomNumTargets = false;
 
-    // How many can be targeted?
     private String minTargets;
     private String maxTargets;
 
-    // What's the max total CMC of targets?
     private String maxTotalCMC;
-
-    // What's the max total power of targets?
     private String maxTotalPower;
 
-    // Not sure what's up with Mandatory? Why wouldn't targeting be mandatory?
-    private boolean bMandatory = false;
+    // e.g. forced cast
+    private boolean mandatory = false;
 
     /**
      * <p>
@@ -138,7 +143,7 @@ public class TargetRestrictions {
         } else if ("Any".equals(mapParams.get("ValidTgts"))) {
             this.validTgtsDesc = "damage target";
         } else {
-            this.validTgtsDesc = Lang.getInstance().buildValidDesc(Arrays.asList(this.validTgts), maxTargets != "1");
+            this.validTgtsDesc = Lang.getInstance().buildValidDesc(Arrays.asList(this.validTgts), !"1".equals(maxTargets));
         }
 
         if (mapParams.containsKey("TgtPrompt")) {
@@ -155,12 +160,9 @@ public class TargetRestrictions {
         }
 
         if (mapParams.containsKey("MaxTotalTargetCMC")) {
-            // only target cards up to a certain total max CMC
             setMaxTotalCMC(mapParams.get("MaxTotalTargetCMC"));
         }
-
         if (mapParams.containsKey("MaxTotalTargetPower")) {
-            // only target cards up to a certain total max power
             setMaxTotalPower(mapParams.get("MaxTotalTargetPower"));
         }
 
@@ -210,11 +212,11 @@ public class TargetRestrictions {
         }
     }
 
-    public final boolean getMandatory() {
-        return this.bMandatory;
+    public final boolean isMandatory() {
+        return mandatory;
     }
     public final void setMandatory(final boolean m) {
-        this.bMandatory = m;
+        mandatory = m;
     }
 
     /**
@@ -561,8 +563,13 @@ public class TargetRestrictions {
                 }
             }
         }
-        // TODO this may count some SA twice
-        return num + getAllCandidates(sa).size();
+        for (final GameEntity e : getAllCandidates(sa)) {
+            // a spell on the stack is counted above, where its own targets are looked at ("target spell that targets you")
+            if (!(e instanceof Card c) || !c.isInZone(ZoneType.Stack)) {
+                num++;
+            }
+        }
+        return num;
     }
 
     public final List<GameEntity> getAllCandidates(final SpellAbility sa) {

@@ -1,0 +1,10 @@
+Name:GO TO JAIL
+ManaCost:W
+Types:Enchantment
+T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ TrigExile | TriggerDescription$ When this enchantment enters, exile target creature an opponent controls until this enchantment leaves the battlefield.
+SVar:TrigExile:DB$ ChangeZone | Origin$ Battlefield | Destination$ Exile | ValidTgts$ Creature.OppCtrl | TgtPrompt$ Select target creature an opponent controls | Duration$ UntilHostLeavesPlay
+T:Mode$ Phase | Phase$ Upkeep | TriggerZones$ Battlefield | IsPresent$ Card.ExiledWithSource+ActivePlayerCtrl | PresentZone$ Exile | Execute$ TrigRoll | TriggerDescription$ At the beginning of the upkeep of the exiled card's owner, that player rolls two six-sided dice. If they roll doubles, sacrifice this enchantment.
+SVar:TrigRoll:DB$ RollDice | Defined$ TriggeredPlayer | Amount$ 2 | Sides$ 6 | UseDifferenceBetweenRolls$ True | ResultSVar$ Difference | SubAbility$ DBSacrifice
+SVar:DBSacrifice:DB$ Sacrifice | Defined$ Self | ConditionCheckSVar$ Difference | ConditionSVarCompare$ EQ0
+SVar:PlayMain1:TRUE
+Oracle:When this enchantment enters, exile target creature an opponent controls until this enchantment leaves the battlefield.\nAt the beginning of the upkeep of the exiled card's owner, that player rolls two six-sided dice. If they roll doubles, sacrifice this enchantment.

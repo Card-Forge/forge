@@ -173,8 +173,16 @@ public enum StaticAbilityMode {
     FlipCoinMod,
     FlipCoinDoubler,
 
+    // StaticAbilityRollDiceMod
+    RollDiceReroll,
+    RollDiceIncrement,
+    RollDiceReplace,
+
     // StaticAbilityPlotZone
     PlotZone,
+
+    // StaticAbilityForetell
+    ForetellAnyTurn,
 
     // StaticAbilityNumLoyaltyAct
     NumLoyaltyAct,

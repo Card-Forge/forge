@@ -1,7 +1,5 @@
 package forge.screens.quest;
 
-import java.util.Arrays;
-
 import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.utils.Align;
 
@@ -18,7 +16,6 @@ import forge.deck.DeckGroup;
 import forge.deck.FDeckEditor;
 import forge.gamemodes.limited.BoosterDraft;
 import forge.gamemodes.quest.IQuestTournamentView;
-import forge.gamemodes.quest.QuestDraftUtils;
 import forge.gamemodes.quest.QuestDraftUtils.Mode;
 import forge.gamemodes.quest.QuestEventDraft;
 import forge.gamemodes.quest.QuestTournamentController;
@@ -229,14 +226,6 @@ public class QuestTournamentsScreen extends QuestLaunchScreen implements IQuestT
 
     @Override
     protected void startMatch() {
-        if (mode == Mode.TOURNAMENT_ACTIVE /*&& FModel.getQuestPreferences().getPrefInt(QuestPreferences.QPref.SIMULATE_AI_VS_AI_RESULTS) == 1*/ && QuestDraftUtils.isNextMatchAIvsAI()) {
-            // Special handling for simulating AI vs. AI match outcome - do not invoke in background thread (since the match is not played out)
-            // and instead revalidate right after the outcome is decided in order to refresh the tournament screen.
-            controller.startNextMatch();
-            revalidate();
-            return;
-        }
-
         //must run in background thread to handle alerts
         FThreads.invokeInBackgroundThread(() -> {
             switch (mode) {
@@ -353,13 +342,14 @@ public class QuestTournamentsScreen extends QuestLaunchScreen implements IQuestT
             lblStandings.setBounds(x, y, w, lblStandings.getAutoSizeBounds().height);
             y += lblStandings.getHeight() + PADDING;
 
+            String[] standings = qd.getStandings();
             boolean tournamentComplete = !qd.playerHasMatchesLeft();
 
             btnEditDeckInTourn.setVisible(mode == Mode.TOURNAMENT_ACTIVE);
             btnLeaveTournamentInTourn.setVisible(mode == Mode.TOURNAMENT_ACTIVE);
 
             if (tournamentComplete) {
-                String sid = qd.getStandings()[qd.getStandings().length - 1];
+                String sid = standings[standings.length - 1];
                 String winnersName = sid.equals(QuestEventDraft.HUMAN) ? FModel.getPreferences().getPref(FPref.PLAYER_NAME) : 
                         sid.equals(QuestEventDraft.UNDETERMINED) ? "---" : qd.getAINames()[Integer.parseInt(sid) - 1];
                 FLabel lblWinner = add(new FLabel.Builder().text(Forge.getLocalizer().getMessage("lblWinner") + ": " + winnersName).align(Align.center).font(FSkinFont.get(20)).build());
@@ -369,18 +359,8 @@ public class QuestTournamentsScreen extends QuestLaunchScreen implements IQuestT
             } else {
                 getBtnLeaveTournamentInTourn().setText(Forge.getLocalizer().getMessage("btnLeaveTournament"));
 
-                String sid1, sid2, pairedPlayer1 = "NONE", pairedPlayer2 = "NONE";
-                int pos = Arrays.asList(qd.getStandings()).indexOf(QuestEventDraft.UNDETERMINED);
-                if (pos != -1) {
-                    int offset = (pos - 8) * 2;
-                    sid1 = qd.getStandings()[offset];
-                    sid2 = qd.getStandings()[offset + 1];
-                    pairedPlayer1 = sid1.equals(QuestEventDraft.HUMAN) ? FModel.getPreferences().getPref(FPref.PLAYER_NAME) : qd.getAINames()[Integer.parseInt(sid1) - 1];
-                    pairedPlayer2 = sid2.equals(QuestEventDraft.HUMAN) ? FModel.getPreferences().getPref(FPref.PLAYER_NAME) : qd.getAINames()[Integer.parseInt(sid2) - 1];
-                }
-
                 for (int i = 0; i < 15; i++) {
-                    String playerID = qd.getStandings()[i];
+                    String playerID = standings[i];
 
                     switch (playerID) {
                         case QuestEventDraft.HUMAN:
@@ -422,8 +402,9 @@ public class QuestTournamentsScreen extends QuestLaunchScreen implements IQuestT
                             break;
                     }
 
-                    boolean currentMatch = (playerIDs[j].equals(pairedPlayer1) || playerIDs[j + 1].equals(pairedPlayer1))
-                            && (playerIDs[j].equals(pairedPlayer2) || playerIDs[j + 1].equals(pairedPlayer2));
+                    // The star marks the player's next match
+                    boolean currentMatch = standings[8 + j / 2].equals(QuestEventDraft.UNDETERMINED)
+                            && (standings[j].equals(QuestEventDraft.HUMAN) || standings[j + 1].equals(QuestEventDraft.HUMAN));
                     String labelText = playerIDs[j] + " vs. " + playerIDs[j + 1];
 
                     if (Forge.isLandscapeMode()) {

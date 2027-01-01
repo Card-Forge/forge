@@ -6,6 +6,9 @@ import org.apache.commons.lang3.ArrayUtils;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Random;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * @author Marc
@@ -277,6 +280,13 @@ public final class NameGenerator {
         	getRandomName("Any", "Any", usedNames);
         }
         return names;
+	}
+
+	/** Every generic name once, in an order that depends only on random. */
+	public static List<String> shuffledNames(final Random random) {
+		final List<String> names = Stream.of(getCombinedLists(genericMales, genericFemales)).distinct().collect(Collectors.toList());
+		Collections.shuffle(names, random);
+		return names;
 	}
 
 	/** Generates a single name that doesn't match any names in the supplied list. */

@@ -17,10 +17,11 @@ import forge.game.player.Player;
 import forge.game.player.PlayerController.FullControlFlag;
 import forge.game.player.PlayerView;
 import forge.game.player.actions.PayManaFromPoolAction;
+import forge.game.player.actions.PlayerAction;
+import forge.game.player.actions.SelectCardAction;
 import forge.game.spellability.AbilityManaPart;
 import forge.game.spellability.SpellAbility;
 import forge.game.spellability.SpellAbilityView;
-import forge.gui.FThreads;
 import forge.player.PlayerControllerHuman;
 import forge.util.Evaluator;
 import forge.util.ITriggerEvent;
@@ -66,7 +67,6 @@ public abstract class InputPayMana extends InputSyncronizedBase {
 
     @Override
     protected void onStop() {
-        getController().clearActionableCards();
         if (!isFinished()) {
             // Clear current Mana cost being paid for SA
             saPaidFor.setManaCostBeingPaid(null);
@@ -103,7 +103,10 @@ public abstract class InputPayMana extends InputSyncronizedBase {
         if (manaAbilities.size() == 1) {
             return activateManaAbility(card, manaAbilities.get(0));
         }
-        SpellAbility spellAbility = getController().getAbilityToPlay(card, manaAbilities, triggerEvent);
+        SpellAbility spellAbility = getController().macros().rememberedManaAbility(manaAbilities);
+        if (spellAbility == null) {
+            spellAbility = getController().getAbilityToPlay(card, manaAbilities, triggerEvent);
+        }
         if (spellAbility != null) {
             return activateManaAbility(card, spellAbility);
         }
@@ -111,14 +114,25 @@ public abstract class InputPayMana extends InputSyncronizedBase {
     }
 
     protected List<SpellAbility> getAllManaAbilities(Card card) {
+        return getAllManaAbilities(card, player);
+    }
+
+    /**
+     * The playable mana abilities of {@code card} for {@code activator}. Only mana abilities (and
+     * their alternative costs) are considered, never spells, so this does not reach the stack
+     * look-ahead in {@link GameActionUtil#getAlternativeCosts} that rewrites layer state through
+     * {@code checkStaticAbilities}. That makes it the right predicate for UI-thread callers
+     * such as the payment highlights, which must not mutate the game while the game thread runs.
+     */
+    public static List<SpellAbility> getAllManaAbilities(Card card, Player activator) {
         List<SpellAbility> result = Lists.newArrayList();
         for (SpellAbility sa : card.getManaAbilities()) {
             result.add(sa);
-            result.addAll(GameActionUtil.getAlternativeCosts(sa, player, false));
+            result.addAll(GameActionUtil.getAlternativeCosts(sa, activator, false));
         }
         final Collection<SpellAbility> toRemove = Lists.newArrayListWithCapacity(result.size());
         for (final SpellAbility sa : result) {
-            sa.setActivatingPlayer(player);
+            sa.setActivatingPlayer(activator);
             if (sa.canPlay(true)) {
                 continue;
             }
@@ -309,7 +323,12 @@ public abstract class InputPayMana extends InputSyncronizedBase {
             }
 
             ArrayList<SpellAbilityView> choices = new ArrayList<>(abilitiesMap.keySet());
-            chosen = abilitiesMap.size() > 1 && choice ? abilitiesMap.get(getController().getGui().one(Localizer.getInstance().getMessage("lblChooseManaAbility"),  choices)) : abilitiesMap.get(choices.get(0));
+            if (abilitiesMap.size() > 1 && choice) {
+                final SpellAbility remembered = getController().macros().rememberedManaAbility(new ArrayList<>(abilitiesMap.values()));
+                chosen = remembered != null ? remembered : abilitiesMap.get(getController().getGui().one(Localizer.getInstance().getMessage("lblChooseManaAbility"),  choices));
+            } else {
+                chosen = abilitiesMap.get(choices.get(0));
+            }
         } else {
             chosen = chosenAbility;
         }
@@ -328,33 +347,42 @@ public abstract class InputPayMana extends InputSyncronizedBase {
 
         // System.out.println("Chosen sa=" + chosen + " of " + chosen.getHostCard() + " to pay mana");
 
+        getController().macros().addRememberedAction(
+                new SelectCardAction(card.getView(), PlayerAction.Prompt.OTHER, chosen.toUnsuppressedString()));
         locked = true;
         game.getAction().invoke(() -> {
-            if (PlaySpellAbility.playSpellAbility(getController(), chosen.getActivatingPlayer(), chosen)) {
-                final List<AbilityManaPart> manaAbilities = chosen.getAllManaParts();
-                boolean restrictionsMet = true;
+            try {
+                if (PlaySpellAbility.playSpellAbility(getController(), chosen.getActivatingPlayer(), chosen)) {
+                    final List<AbilityManaPart> manaAbilities = chosen.getAllManaParts();
+                    boolean restrictionsMet = true;
 
-                for (AbilityManaPart sa : manaAbilities) {
-                    if (!sa.meetsManaRestrictions(saPaidFor)) {
-                        restrictionsMet = false;
-                        break;
+                    for (AbilityManaPart sa : manaAbilities) {
+                        if (!sa.meetsManaRestrictions(saPaidFor)) {
+                            restrictionsMet = false;
+                            break;
+                        }
+                    }
+
+                    if (restrictionsMet && !player.getController().isFullControl(FullControlFlag.NoPaymentFromManaAbility)) {
+                        player.getManaPool().payManaFromAbility(saPaidFor, manaCost, chosen);
+                    }
+                    if (!restrictionsMet || chosen.getPayCosts().hasManaCost()) {
+                        // force refresh in case too much mana got spent
+                        invalidateAutoPayManaSources();
                     }
                 }
-
-                if (restrictionsMet && !player.getController().isFullControl(FullControlFlag.NoPaymentFromManaAbility)) {
-                    player.getManaPool().payManaFromAbility(saPaidFor, manaCost, chosen);
-                }
-                if (!restrictionsMet || chosen.getPayCosts().hasManaCost()) {
-                    // force refresh in case too much mana got spent
-                    updateButtons();
-                    invalidateAutoPayManaSources();
-                }
+            } finally {
+                // Need to call this to unlock, and to set the buttons if a render was skipped while busy
+                showMessage();
             }
-            // Need to call this to unlock
-            onStateChanged();
         });
 
         return true;
+    }
+
+    @Override
+    protected boolean isBusy() {
+        return locked;
     }
 
     protected boolean isAlreadyPaid() {
@@ -405,15 +433,14 @@ public abstract class InputPayMana extends InputSyncronizedBase {
                 getController().getGui().updateButtons(getOwner(), Localizer.getInstance().getMessage("lblAuto"), Localizer.getInstance().getMessage("lblCancel"), true, !mandatory, true);
             }
         }
-        // Drop just-tapped sources from the highlight set; emphasize the AI's auto-tap plan.
-        getController().pushActionableCards(true, getAutoTapPreviewViews());
+        // Just-tapped sources leave the highlights, and the AI's auto-tap plan is emphasized
+        showSelection();
         showMessage(getMessage(), saPaidFor.getView());
     }
 
     @Override
     public void showMessage() {
         if (isFinished()) { return; }
-        getController().pushActionableCards(true);
         updateButtons();
         onStateChanged();
     }
@@ -423,7 +450,7 @@ public abstract class InputPayMana extends InputSyncronizedBase {
             done();
             stop();
         } else {
-            FThreads.invokeInEdtNowOrLater(this::updateMessage);
+            getController().getGui().invokeInInputThreadNowOrLater(this::updateMessage);
         }
     }
 
@@ -449,6 +476,11 @@ public abstract class InputPayMana extends InputSyncronizedBase {
         runAsAi(proc);
         autoPayManaSources = proc.getResult();
         autoPayManaSourcesKnown = true;
+    }
+
+    @Override
+    protected List<CardView> getActionable() {
+        return getController().getActionableCards(true, getAutoTapPreviewViews());
     }
 
     /** Cards the Auto button would tap, for emphasized highlighting; null when unavailable. */

@@ -4,3 +4,4 @@ Type:Archived
 Subtype:Custom
 Order:138
 Sets:CNS, CN2
+Additional:Forest; Island; Mountain; Plains; Swamp
