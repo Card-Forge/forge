@@ -63,28 +63,15 @@
                         </configuration>
                     </execution>
                     <execution>
-                        <id>version-code-date</id>
+                        <id>version-code</id>
                         <phase>initialize</phase>
                         <goals>
                             <goal>timestamp-property</goal>
                         </goals>
                         <configuration>
-                            <name>version.code.date</name>
-                            <pattern>yyMMdd</pattern>
-                        </configuration>
-                    </execution>
-                    <execution>
-                        <id>version-code</id>
-                        <phase>initialize</phase>
-                        <goals>
-                            <goal>regex-property</goal>
-                        </goals>
-                        <configuration>
-                            <!-- 2.0.17 built on 2027.01.01 becomes 2017270101. Android's limit is 2147483647, so 2.1.48 and later need a new format -->
+                            <!-- Android refuses an update with a lower versionCode, and older builds went up to 200171231, so the hour is needed -->
                             <name>android.manifestMerger.versionCode</name>
-                            <value>${revision}</value>
-                            <regex>^(\d)\.(\d)\.(\d\d)(-SNAPSHOT)?$</regex>
-                            <replacement>$1$2$3${version.code.date}</replacement>
+                            <pattern>yyyyMMddHH</pattern>
                         </configuration>
                     </execution>
                     <execution>

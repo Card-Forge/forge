@@ -11,7 +11,7 @@ The latest daily snapshots can be found [here](https://github.com/Card-Forge/for
 The version is `versionCode` in the root `pom.xml`, such as `2.0.17`. The release workflow raises the last number after each release.
 * A release is named after the version, such as `2.0.17`.
 * A snapshot adds its build date as year.month.day, such as `2.0.17-SNAPSHOT-2027.01.01`.
-* Android's own `versionCode` is a number made from the version and a two-digit-year build date, such as `2017270101`. Android refuses to install an update with a lower number. The largest it allows is `2147483647`, so version 2.1.48 and later, including 2.2 and 3.0, need a new format. The last number also cannot go above 99. The Android build fails if either limit is passed.
+* Android's own `versionCode` is a hidden number made from the build date and hour in UTC, such as `2027010118`. Android refuses to install an update with a lower number. Nobody edits it by hand.
 
 ## Releases
 Currently (as of Dec 2023), Desktop releases run an automated script with a few manual pieces. 
