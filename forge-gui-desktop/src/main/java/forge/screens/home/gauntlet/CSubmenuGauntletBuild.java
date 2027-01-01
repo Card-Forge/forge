@@ -104,7 +104,7 @@ public enum CSubmenuGauntletBuild implements ICDoc {
     private void deckDown() {
         final int oldIndex = view.getLstRight().getSelectedIndex();
 
-        if (oldIndex == workingDecks.size() - 1) { return; }
+        if (oldIndex == -1 || oldIndex == workingDecks.size() - 1) { return; }
 
         final Deck movingDeck = workingDecks.remove(oldIndex);
         workingDecks.add(oldIndex + 1, movingDeck);
