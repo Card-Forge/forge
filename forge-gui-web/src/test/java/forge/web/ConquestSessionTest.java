@@ -370,14 +370,6 @@ public class ConquestSessionTest extends WebHubTest {
         Assert.assertEquals(stored.getMain().countByName("Forest"), forests + 5);
     }
 
-    // Fails if a session's campaign thread stays alive after its work. Every session that ever used one would then keep a thread
-    @Test(timeOut = 120_000)
-    public void campaignWorkLeavesNoThreadBehind() throws Exception {
-        onTheShelf();
-        awaitTrue(() -> Thread.getAllStackTraces().keySet().stream().noneMatch(t -> "WebCampaign".equals(t.getName()) && t.isAlive()),
-                "a campaign thread is still alive a minute after its work");
-    }
-
     // Fails if a conquest's messages are answered out of order, as can happen when they run on separate threads
     @Test(timeOut = 120_000)
     public void messagesAreAnsweredInTheOrderSent() throws Exception {

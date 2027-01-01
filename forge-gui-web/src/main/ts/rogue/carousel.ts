@@ -12,7 +12,7 @@ export function place(index: number, centre: number, n: number): { o: number; ab
  * Random steps forward one card at a time from from and stops on to, after at least eight steps.
  * waits are the times between the steps: 70 ms, slowing by 1.32 over the last seven.
  */
-export function roll(from: number, to: number, n: number): { steps: number; waits: number[] } {
+function roll(from: number, to: number, n: number): { steps: number; waits: number[] } {
   let steps = (((to - from) % n) + n) % n;
   while (steps < 8) steps += n;
   const waits: number[] = [];
