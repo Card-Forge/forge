@@ -14,12 +14,14 @@ on:
       - '**/pom.xml'
       - 'forge-gui-ios/**'
       - '.github/workflows/ios-compat-gate.yml'
+      - '.github/actions/maven-cache/**'
   pull_request:
     paths:
       - '**/*.java'
       - '**/pom.xml'
       - 'forge-gui-ios/**'
       - '.github/workflows/ios-compat-gate.yml'
+      - '.github/actions/maven-cache/**'
 
 jobs:
   audit:
@@ -38,10 +40,9 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '17'
-          cache: 'maven'
-          cache-dependency-path: |
-            **/pom.xml
-            .github/workflows/ios-compat-gate.yml
+
+      - name: Cache Maven dependencies
+        uses: ./.github/actions/maven-cache
 
       # The script holds every version, so its hash keys the downloaded jars
       - name: Cache pipeline tool jars

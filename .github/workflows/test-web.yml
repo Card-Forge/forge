@@ -19,6 +19,7 @@ on:
       - 'forge-gui/res/formats/**'
       - 'forge-gui/res/blockdata/**'
       - '.github/workflows/test-web.yml'
+      - '.github/actions/maven-cache/**'
   pull_request:
     paths:
       - 'forge-gui-web/**'
@@ -34,6 +35,7 @@ on:
       - 'forge-gui/res/formats/**'
       - 'forge-gui/res/blockdata/**'
       - '.github/workflows/test-web.yml'
+      - '.github/actions/maven-cache/**'
   workflow_dispatch:
 
 # A newer push to the same pull request makes its older run worth nothing, so that run is stopped
@@ -56,10 +58,9 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '17'
-          cache: 'maven'
-          cache-dependency-path: |
-            **/pom.xml
-            .github/workflows/test-web.yml
+
+      - name: Cache Maven dependencies
+        uses: ./.github/actions/maven-cache
 
       - name: Run tests
         run: |
