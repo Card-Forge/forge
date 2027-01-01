@@ -187,6 +187,9 @@ public enum CSubmenuPreferences implements ICDoc {
             FModel.getMagicDb().setEnableSmartCardArtSelection(isEnabled);
         });
 
+        view.getCbAllowCustomCardsDeckConformance().addItemListener(e ->
+                StaticData.instance().setAllowCustomCardsInDecksConformance(view.getCbAllowCustomCardsDeckConformance().isSelected()));
+
         updateExcludedSetsButton();
         view.getBtnExcludedSets().setCommand((UiCommand) CSubmenuPreferences.this::chooseExcludedSets);
 

@@ -35,6 +35,7 @@ public class OptionsTest {
         Options.set(guest, null, "undoMode", "off".equals(guest.get(FPref.UI_UNDO_MODE)) ? "free" : "off");
         Options.set(guest, null, "ante", String.valueOf(!guest.getBoolean(FPref.UI_ANTE)));
         Options.set(guest, null, "aiProfile", "Reckless");
+        Options.set(guest, null, "allowCustomCards", String.valueOf(!before.allowCustomCards()));
         Assert.assertEquals(Options.values(guest), before, "a guest changed the table's rules");
 
         final boolean attackers = guest.getBoolean(FPref.YIELD_INTERRUPT_ON_ATTACKERS);

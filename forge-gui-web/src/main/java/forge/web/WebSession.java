@@ -128,7 +128,14 @@ public final class WebSession implements IHasForgeLog {
                     p.gui().setSetting(set);
                 } else {
                     // The host's settings are Forge's preferences, which are written on the host UI thread
-                    s.ui.invokeInEdtLater(() -> Options.set(s.settings, null, set.key(), set.value()));
+                    s.ui.invokeInEdtLater(() -> {
+                        Options.set(s.settings, null, set.key(), set.value());
+                        // It changes which of the listed and seated decks are legal
+                        if ("allowCustomCards".equals(set.key())) {
+                            s.lobby.queueDecks(ch, s.decks::inTurn);
+                            s.local.pushLobby();
+                        }
+                    });
                 }
             })
             .on(SetStops.class, (s, ch, stops) -> {

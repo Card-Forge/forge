@@ -17,6 +17,7 @@ import { CARD_TYPES } from './decklist';
 import { t, type TextKey } from '../text';
 import { groupsOf, isCardPool } from '../formatmenu';
 import { Select } from '../select';
+import { setting } from '../settings';
 import { playPackIntro, takeSealedIntro } from '../limited/packintro';
 
 export const TYPES: [string, TextKey][] = [['any', 'lblWebCatalogueAnyType'], ...CARD_TYPES.map(([type, , heading]): [string, TextKey] => [type.toLowerCase(), heading])];
@@ -208,6 +209,7 @@ interface CatalogueFilter {
   /** Set codes. A card matches if any of its printings is in one of these sets. These and the format are sent as their own fields because search syntax cannot express them. */
   sets: string[];
   format: string | null;
+  custom: 'is:custom' | '-is:custom' | null;
   rules: string | null;
   subtype: string | null;
   power: Range;
@@ -219,7 +221,7 @@ interface CatalogueFilter {
 }
 
 const NO_FILTER: CatalogueFilter = {
-  mv: null, rarity: [], sets: [], format: null, rules: null, subtype: null, power: null, toughness: null, colourCount: null, showAll: false,
+  mv: null, rarity: [], sets: [], format: null, custom: null, rules: null, subtype: null, power: null, toughness: null, colourCount: null, showAll: false,
   identity: null,
 };
 const RARITIES: [string, TextKey][] = [['common', 'lblCommon'], ['uncommon', 'lblUncommon'], ['rare', 'lblRare'], ['mythic', 'lblMythic']];
@@ -233,6 +235,7 @@ function asSyntax(f: CatalogueFilter): string {
     ...between('mv', f.mv), ...between('pow', f.power), ...between('tou', f.toughness), ...between('c', f.colourCount),
     f.rarity.length ? `(${f.rarity.map(r => `r:${r}`).join(' | ')})` : '',
     quoted('o', f.rules), quoted('t', f.subtype),
+    f.custom ?? '',
   ].filter(Boolean).join(' ');
 }
 
@@ -293,6 +296,13 @@ function catalogueKinds(state: EditorState, model: Model, actions: Actions): Fil
       ),
     },
     {
+      id: 'custom', group: printing, label: t('lblWebFilterCustomCards'),
+      chip: f => f.custom && t(f.custom === 'is:custom' ? 'lblWebFilterCustomOnly' : 'lblWebFilterCustomNone'),
+      clear: f => ({ ...f, custom: null }),
+      panel: (f, set, done) => <OneOf options={[['is:custom', t('lblWebFilterCustomOnly')], ['-is:custom', t('lblWebFilterCustomNone')]] as const}
+        value={f.custom} pick={custom => { set({ ...f, custom }); done(); }} />,
+    },
+    {
       // The commander's colours are a deck rule, so the chip is fixed. A collection's deck has no such rule, so its chip can change
       id: 'identity', group: deck, label: t('lblColorIdentity'),
       chip: f => (state.collection ? f.identity?.split('').join(' ') ?? null : state.identity.split('').join(' ')),
@@ -322,6 +332,7 @@ function catalogueKinds(state: EditorState, model: Model, actions: Actions): Fil
   ];
   // A limited deck's catalogue is its pool, so nothing in it is unusable. Only a chosen commander sets an identity
   return kinds.filter(k => (k.id !== 'unusable' || !(state.limited || state.collection)) && (k.id !== 'source' || !!state.collection)
+    && (k.id !== 'custom' || !!setting('allowCustomCards'))
     && (k.id !== 'identity' || !!state.collection || (!!state.identity && !state.commanderWanted)));
 }
 
