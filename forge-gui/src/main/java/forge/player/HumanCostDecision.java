@@ -929,7 +929,7 @@ public class HumanCostDecision extends CostDecisionMakerBase {
     @Override
     public PaymentDecision visit(CostPutCounterYou cost) {
         int c = cost.getAbilityAmount(ability);
-        if (!controller.confirmPayment(cost, Localizer.getInstance().getMessage("lblPutNTypeCounterOnTarget", c, cost.getCounter().getName(), controller.getPlayer().toString()), ability)) {
+        if (ability.hasParam("UnlessCost") && !controller.confirmPayment(cost, Localizer.getInstance().getMessage("lblPutNTypeCounterOnTarget", c, cost.getCounter().getName(), controller.getPlayer().toString()), ability)) {
             return null;
         }
         return PaymentDecision.number(c);
@@ -1538,6 +1538,12 @@ public class HumanCostDecision extends CostDecisionMakerBase {
             return PaymentDecision.card(inp.getSelected());
         }
         return null;
+    }
+
+    @Override
+    public PaymentDecision visit(final CostPutSticker cost) {
+        int c = cost.getAbilityAmount(ability);
+        return PaymentDecision.number(c);
     }
 
     @Override
