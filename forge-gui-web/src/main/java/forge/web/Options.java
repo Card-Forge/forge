@@ -53,7 +53,7 @@ public final class Options implements IHasForgeLog {
     private static final List<FPref> SHORTCUTS = Arrays.stream(FPref.values()).filter(p -> p.name().startsWith("SHORTCUT_")).toList();
     /** The sound sets in Forge's sound folder. They are read only once, because every settings update sends them. */
     private static final Supplier<List<String>> SOUND_SETS = Suppliers.memoize(() -> List.of(SoundSystem.instance.getAvailableSoundSets()));
-    private static final List<String> TABLE_SETTINGS = List.of("filteredHands", "mulliganRule", "aiProfile", "ante", "undoMode");
+    private static final List<String> TABLE_SETTINGS = List.of("filteredHands", "mulliganRule", "aiProfile", "ante", "undoMode", "allowCustomCards");
     private static final List<String> UNDO_MODES = List.of(ForgeConstants.UNDO_MODE_OFF, ForgeConstants.UNDO_MODE_SINGLE, ForgeConstants.UNDO_MODE_FREE);
 
     private Options() {
@@ -90,7 +90,8 @@ public final class Options implements IHasForgeLog {
                 player.get(FPref.UI_UNDO_MODE),
                 player.getBoolean(FPref.UI_OVERLAY_DRAFT_RANKING),
                 SHORTCUTS.stream().map(p -> new ShortcutPref(p.name(), Localizer.getInstance().getMessage("lbl" + p.name()), player.get(p), p.getDefault())).toList(),
-                FModel.getExcludedEditionCodes().size());
+                FModel.getExcludedEditionCodes().size(),
+                StaticData.instance().allowCustomCardsInDecksConformance());
     }
 
     /** The host's Excluded Sets list, with the sets grouped by edition type in desktop's order. */
@@ -185,6 +186,11 @@ public final class Options implements IHasForgeLog {
                 player.set(FPref.FILTERED_HANDS, on);
                 // Forge copies this into StaticData only when it starts, which is why desktop asks for a restart
                 StaticData.instance().setFilteredHandsEnabled(on);
+            }
+            case "allowCustomCards" -> {
+                final boolean on = Boolean.parseBoolean(value);
+                player.set(FPref.ALLOW_CUSTOM_CARDS_IN_DECKS_CONFORMANCE, on);
+                StaticData.instance().setAllowCustomCardsInDecksConformance(on);
             }
             case "mulliganRule" -> {
                 final MulliganDefs.MulliganRule rule = Arrays.stream(MulliganDefs.MulliganRule.values())

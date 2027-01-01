@@ -744,6 +744,11 @@ public class WebGuiGame extends NetworkGuiGame {
         }
     }
 
+    /** Waits until the player has read what the match is about. Called on the game's thread. */
+    public void awaitStart() {
+        requests.await(new BriefingRequest(), v -> true);
+    }
+
     private boolean isInMirror(final CardView card) {
         return lookup(DeltaPacket.makeDeltaKey(card), TrackableTypes.CardViewType) == card;
     }

@@ -114,8 +114,7 @@ public final class CardCatalog {
         for (final PaperCard card : StaticData.instance().getCommonCards().getUniqueCards()) {
             final CardRules rules = card.getRules();
             // Planes, schemes, attractions and similar cards have their own sections and never go in a main deck
-            if (rules.isUnsupported() || rules.isVariant() || rules.isCustom()
-                    || DeckSection.matchingSection(card) != DeckSection.Main) {
+            if (rules.isUnsupported() || rules.isVariant() || DeckSection.matchingSection(card) != DeckSection.Main) {
                 continue;
             }
             rows.add(row(card));

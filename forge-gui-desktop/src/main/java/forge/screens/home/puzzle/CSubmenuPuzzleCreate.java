@@ -10,10 +10,6 @@ import javax.swing.SwingUtilities;
 
 import com.google.common.collect.Maps;
 
-import forge.deck.Deck;
-import forge.game.GameRules;
-import forge.game.GameType;
-import forge.game.player.RegisteredPlayer;
 import forge.gamemodes.match.HostedMatch;
 import forge.gamemodes.puzzle.Puzzle;
 import forge.gui.GuiBase;
@@ -23,7 +19,6 @@ import forge.gui.util.SGuiChoose;
 import forge.gui.util.SOptionPane;
 import forge.menus.IMenuProvider;
 import forge.menus.MenuUtil;
-import forge.player.GamePlayerUtil;
 import forge.util.Localizer;
 
 public enum CSubmenuPuzzleCreate implements ICDoc, IMenuProvider {
@@ -96,18 +91,7 @@ public enum CSubmenuPuzzleCreate implements ICDoc, IMenuProvider {
             hostedMatch.refreshTitle();
         });
 
-        final List<RegisteredPlayer> players = new ArrayList<>();
-        final RegisteredPlayer human = new RegisteredPlayer(new Deck()).setPlayer(GamePlayerUtil.getGuiPlayer());
-        human.setStartingHand(0);
-        players.add(human);
-
-        final RegisteredPlayer ai = new RegisteredPlayer(new Deck()).setPlayer(GamePlayerUtil.createAiPlayer());
-        ai.setStartingHand(0);
-        players.add(ai);
-
-        GameRules rules = new GameRules(GameType.Puzzle);
-        rules.setGamesPerMatch(1);
-        hostedMatch.startMatch(rules, null, players, human, GuiBase.getInterface().getNewGuiGame());
+        hostedMatch.startMatch(Puzzle.prepareMatch(), GuiBase.getInterface().getNewGuiGame());
 
         SwingUtilities.invokeLater(SOverlayUtils::hideOverlay);
     }

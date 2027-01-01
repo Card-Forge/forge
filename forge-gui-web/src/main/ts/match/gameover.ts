@@ -164,7 +164,8 @@ export function renderGameOver(model: Model, g: GameView, actions: Actions): voi
   root.hidden = false;
   const matchOver = !!g.MatchOver;
   const everyone = players(model);
-  const winner = everyone.find(p => p.Name === g.WinningPlayerName);
+  // A puzzle can rename its opponent on the board only, and the result then has a name that no player has
+  const winner = g.WinningPlayerName ? everyone.find(p => p.Name === g.WinningPlayerName) ?? everyone.find(p => !p.HasLost) : undefined;
   const losers = everyone.filter(p => p.HasLost);
   const seated = everyone.some(p => isLocal(model, p));
   const won = !!winner && isLocal(model, winner);
@@ -254,6 +255,13 @@ export function renderGameOver(model: Model, g: GameView, actions: Actions): voi
   // The player can view the battlefield whatever buttons the campaign offers
   if (ending) {
     ending.buttons({ add, view: () => view(true) });
+    return;
+  }
+  // A puzzle is one fixed game, so it is tried again or left
+  if (model.puzzle) {
+    add(t('lblRestartPuzzle'), !won, () => actions.restartGame());
+    add(t('lblReconnectViewBattlefield'), false, () => view(true));
+    add(t('lblQuitPuzzle'), won, () => actions.leave());
     return;
   }
   // Leaving a tournament match before it is over loses it

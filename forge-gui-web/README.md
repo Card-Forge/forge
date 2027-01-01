@@ -33,7 +33,7 @@ desktop / mobile Forge ──WebSocket tunnel──▶ WebServer ─────
 
 `WebServer` serves the page, images, sounds and sockets on one port. Every request must carry the join token. `PageBundle` builds the page from its files, and `ImageReplies` and `AudioReplies` answer the requests for pictures and sounds.
 
-Each browser has one `WebSession`, which survives reloads. A session is always at one stage (the menu, a table, a match, an event, a tournament), and it routes the browser's messages to the class that owns that stage. During a match the browser's seat is a `WebGuiGame`, the web's `IGuiGame`, which turns game state, events and questions into messages.
+Each browser has one `WebSession`, which survives reloads. A session is always at one stage (the menu, a table, a match, an event, a tournament, the puzzles), and it routes the browser's messages to the class that owns that stage. During a match the browser's seat is a `WebGuiGame`, the web's `IGuiGame`, which turns game state, events and questions into messages.
 
 The game's questions block. When the engine asks a seat something, the netplay client's call waits in `WebGuiGame` until the browser answers. A browser that reloads is sent the whole table again with every question still open, so a reload never loses a game.
 
@@ -95,7 +95,7 @@ The card preview is shared by every page. Elements join it through data attribut
 
 The messages are Java records in `ToBrowser` and `FromBrowser`. Each build generates the page's TypeScript types from them, so a change to a record fails the build wherever the page uses it. A field may be null only when it is marked `@Nullable`.
 
-Each command the page sends has one owner, which handles it from its `Commands` table: the session, the table (`TableCommands`), the deck editor, the Limited pages, the tournament (`TournamentSession`) or the match. The tests check that every `IGuiGame` method is answered and that every command has exactly one owner.
+Each command the page sends has one owner, which handles it from its `Commands` table: the session, the table (`TableCommands`), the deck editor, the Limited pages, the tournament (`TournamentSession`), the puzzles (`PuzzleSession`) or the match. The tests check that every `IGuiGame` method is answered and that every command has exactly one owner.
 
 Game state needs no protocol work. It travels as Forge's own `TrackableProperty` values, so a new property reaches the page without a change here.
 

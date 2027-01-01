@@ -46,8 +46,8 @@ public final class ToBrowser {
     public record Ref(int ref) {
     }
 
-    /** The page the browser shows: the start page, a seat being taken, match setup, the Limited pages, a campaign page, a table's tournament, or a match. */
-    public enum Screen { menu, opening, setup, event, campaign, tourney, playing }
+    /** The page the browser shows: the start page, a seat being taken, match setup, the Limited pages, a campaign page, a table's tournament, the puzzles, or a match. */
+    public enum Screen { menu, opening, setup, event, campaign, tourney, puzzles, playing }
 
     /**
      * eventKind is set on the event screen, and campaign on the campaign screen.
@@ -530,7 +530,7 @@ public final class ToBrowser {
             String highlightColor, int soundVolume, int musicVolume, String soundSet, List<String> soundSets,
             boolean filteredHands, MulliganRule mulliganRule, List<MulliganRule> mulliganRules,
             String aiProfile, List<String> aiProfiles, boolean ante, String undoMode, boolean draftRanking, List<ShortcutPref> shortcuts,
-            int excludedSets) {
+            int excludedSets, boolean allowCustomCards) {
     }
 
     /** The host's Excluded Sets list for its picker: every category and set, and the sets excluded whole or in part now. */
@@ -646,6 +646,11 @@ public final class ToBrowser {
     @Request("option")
     public record OptionRequest(@Nullable String title, @Nullable String message, @Nullable CardView card, List<String> labels,
             @SerializedName("default") int defaultAnswer) {
+    }
+
+    /** Shows what the match is about. The game waits until the player starts it. */
+    @Request("briefing")
+    public record BriefingRequest() {
     }
 
     @Request("text")
@@ -780,6 +785,21 @@ public final class ToBrowser {
     /** The tables' saved tournaments, running ones first, then the most recently saved. */
     @Message("tourneySaves")
     public record TourneySaves(List<TourneySave> saves) {
+    }
+
+    /** humanControl means the player makes the opponent's decisions too. opponent is a name the puzzle gives them. set is the name of the set the puzzle was made for, and art is a card's image key. */
+    public record PuzzleRow(String id, String name, @Nullable String set, @Nullable String art, List<String> cards, @Nullable String difficulty,
+            @Nullable String goal, int turnsLeft, @Nullable String description, @Nullable String opponent, boolean humanControl, boolean solved) {
+    }
+
+    /** The puzzle being played. lastTurn is the number of the turn it ends on. */
+    @Message("puzzle")
+    public record PuzzlePlayed(PuzzleRow puzzle, int lastTurn) {
+    }
+
+    /** Every puzzle, those for the newest set first. */
+    @Message("puzzles")
+    public record PuzzleList(List<PuzzleRow> puzzles) {
     }
 
     /** Every message record. The TypeScript is generated from these. */

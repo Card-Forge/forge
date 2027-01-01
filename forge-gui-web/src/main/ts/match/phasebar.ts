@@ -227,8 +227,8 @@ function slideTo(track: HTMLElement, phase: number, step: number): void {
     // On the first placement there is no start position, so the highlight only tracks the segment as it widens to fit its name
     const k = first || reducedMotion() ? 1 : easeOut(Math.min(1, elapsed / PILL_MS));
     place({ left: from.left + (to.left - from.left) * k, width: from.width + (to.width - from.width) * k });
-    // Run a little past the slide, so the highlight ends at the segment's final width
-    if (elapsed < PILL_MS + 60) sliding = requestAnimationFrame(frame);
+    // The segment can still be widening after the slide when the page is busy, as it is when a match opens
+    if (elapsed < PILL_MS || track.getAnimations({ subtree: true }).length) sliding = requestAnimationFrame(frame);
   };
   frame();
 }

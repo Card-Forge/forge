@@ -200,6 +200,10 @@ export const SETTINGS: SettingDef[] = [
     },
   },
   {
+    section: t('lblCards'), key: 'allowCustomCards', label: t('lblAllowCustomCardsInDecks'), hint: t('lblWebOptionsCustomCardsHint'),
+    type: 'toggle', server: true, hostOnly: true, def: false,
+  },
+  {
     section: t('lblWebOptionsSectionTable'), key: 'ante', label: t('cbAnte'), type: 'toggle', server: true, hostOnly: true, def: false,
   },
   {

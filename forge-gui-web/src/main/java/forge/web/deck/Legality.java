@@ -81,13 +81,16 @@ final class Legality {
             return card -> null;
         }
         final DeckFormat df = check.deckFormat();
+        // The catalogue hides a card with a problem, and a card the player already has in a pool or collection must stay visible
+        final boolean customBarred = enforced && !df.allowCustomCards() && !check.format().isCardPoolLimited();
         final Predicate<PaperCard> inIdentity = commanders.isEmpty() ? card -> true : df.isLegalCardForCommanderPredicate(commanders);
         final String letters = identityLetters(commanders);
         final String outside = letters.isEmpty() ? Localizer.getInstance().getMessage("lblWebLegalityOutsideColourless")
                 : Localizer.getInstance().getMessage("lblWebLegalityOutside", String.join(" ", letters.split("")));
         final String notLegal = Localizer.getInstance().getMessage("lblWebLegalityNotLegalIn", pool != null ? pool.getName() : check.format().toString());
         return card -> {
-            if ((pool != null && !pool.getFilterRules().test(card)) || (enforced && !df.isLegalCard(card))) {
+            if ((pool != null && !pool.getFilterRules().test(card)) || (enforced && !df.isLegalCard(card))
+                    || (customBarred && card.getRules().isCustom())) {
                 return notLegal;
             }
             return enforced && !commanders.contains(card) && !inIdentity.test(card) ? outside : null;
