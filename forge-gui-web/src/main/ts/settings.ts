@@ -1,6 +1,11 @@
 // Settings marked server:true are Forge preferences shared with the desktop client. The rest are stored in this browser
 
 import { SHORTCUT_PREFS, codesOfKey, sameShortcut, type KeyBindings } from './keys';
+import {
+  customPlaymatById, customPlaymatId, escapeCssUrl, initPlaymatLibrary, invalidatePendingPlaymatChoice,
+  normalizeCustomPlaymatRef, normalizePlaymatColor, rememberPlaymatFallback, rememberPlaymatHistory,
+  repairPlaymatSelection, upgradePlaymatChoice,
+} from './playmats';
 import type { DeclineScope, ServerSettings } from './protocol';
 import { storeJson, storedJson } from './storage';
 import { t, type TextKey } from './text';
@@ -9,8 +14,8 @@ const LOCAL_KEY = 'forge.settings';
 /** The server keeps a guest's settings only for the session. The browser stores them and sends them again on connecting. */
 const GUEST_KEY = 'forge.guestSettings';
 
-/** The playmats a player can show under the board. The last is the bare table, with no picture. */
-export const PLAYMATS: { id: string; name: TextKey; image: string | null; thumb: string | null }[] = [
+/** The default picture playmats a player can show under the board. The solid colour tile follows them. */
+export const PLAYMATS: { id: string; name: TextKey; image: string; thumb: string }[] = [
   { id: 'waves', name: 'lblWebPlaymatWaves', image: '/playmats/waves.jpg', thumb: '/playmats/waves-thumb.jpg' },
   { id: 'sunset', name: 'lblWebPlaymatSunset', image: '/playmats/sunset.jpg', thumb: '/playmats/sunset-thumb.jpg' },
   { id: 'azorius', name: 'lblWebPlaymatAzorius', image: '/playmats/azorius.jpg', thumb: '/playmats/azorius-thumb.jpg' },
@@ -23,7 +28,6 @@ export const PLAYMATS: { id: string; name: TextKey; image: string | null; thumb:
   { id: 'rakdos', name: 'lblWebPlaymatRakdos', image: '/playmats/rakdos.jpg', thumb: '/playmats/rakdos-thumb.jpg' },
   { id: 'selesnya', name: 'lblWebPlaymatSelesnya', image: '/playmats/selesnya.jpg', thumb: '/playmats/selesnya-thumb.jpg' },
   { id: 'simic', name: 'lblWebPlaymatSimic', image: '/playmats/simic.jpg', thumb: '/playmats/simic-thumb.jpg' },
-  { id: 'table', name: 'lblNone', image: null, thumb: null },
 ];
 type SettingValue = string | number | boolean;
 
@@ -244,6 +248,14 @@ export function initSettings(save: (key: string, value: string) => void, schedul
   // A hand-edited backup can hold any JSON here. Anything but an object could not take new values
   const saved = storedJson<unknown>(LOCAL_KEY, {});
   local = saved && typeof saved === 'object' && !Array.isArray(saved) ? saved as Record<string, SettingValue> : {};
+  initPlaymatLibrary({
+    isDefaultPlaymat: id => PLAYMATS.some(m => m.id === id),
+    currentPlaymat: () => String(setting('playmat')),
+    selectPlaymat: choosePlaymat,
+    redraw,
+  });
+  // Repair before the first apply so a custom id from a backup without its history never reaches the board
+  repairPlaymatSelection();
   apply();
 }
 
@@ -260,7 +272,12 @@ export function stored(def: SettingDef, value: SettingValue | undefined): Settin
     case 'toggle': return typeof value === 'boolean' ? value : undefined;
     case 'choice': return def.options.some(([id]) => id === value) ? value : undefined;
     case 'tiles': return def.options.some(o => o.value === value) ? value : undefined;
-    case 'playmat': return PLAYMATS.some(m => m.id === value) ? value : undefined;
+    case 'playmat': {
+      if (typeof value !== 'string') return undefined;
+      const upgraded = upgradePlaymatChoice(value);
+      if (PLAYMATS.some(m => m.id === upgraded)) return upgraded;
+      return normalizePlaymatColor(upgraded) ?? normalizeCustomPlaymatRef(upgraded) ?? undefined;
+    }
     case 'slider': return typeof value === 'number' && Number.isFinite(value) ? Math.min(def.max, Math.max(def.min, value)) : undefined;
     default: return typeof value === 'string' ? value : undefined;
   }
@@ -318,6 +335,24 @@ export function set(key: string, value: SettingValue): void {
   }
   apply();
   redraw();
+}
+
+/** All playmat choices go through here so a pending add can never override a later explicit choice. */
+export function choosePlaymat(value: string, explicit = true): void {
+  const def = byKey.get('playmat');
+  if (!def) return;
+  const normalized = stored(def, value);
+  if (typeof normalized !== 'string') return;
+  const current = String(setting('playmat'));
+  if (customPlaymatId(normalized)) {
+    // Before the first custom mat, remember the non-custom choice this player already had
+    if (!customPlaymatId(current)) rememberPlaymatFallback(current);
+  } else {
+    rememberPlaymatFallback(normalized);
+  }
+  rememberPlaymatHistory(current, normalized);
+  if (explicit) invalidatePendingPlaymatChoice();
+  set('playmat', normalized);
 }
 
 const KEY_SETTINGS = SETTINGS.filter((d): d is SettingDef & { type: 'key' } => d.type === 'key');
@@ -388,9 +423,37 @@ function apply(): void {
   root.style.setProperty('--hand-w', `${Math.round(88 * hand)}px`);
   root.style.setProperty('--hand-h', `${Math.round(123 * hand)}px`);
   root.dataset.preview = String(setting('previewSize'));
-  const mat = PLAYMATS.find(m => m.id === setting('playmat'));
-  root.style.setProperty('--playmat', mat?.image ? `url("${mat.image}")` : 'none');
-  root.dataset.playmat = mat?.image ? String(setting('playmatBrightness')) : '';
+  const chosen = String(setting('playmat'));
+  const color = normalizePlaymatColor(chosen);
+  let kind: 'image' | 'color' | 'none' = 'none';
+  let source: 'default' | 'custom' | '' = '';
+  let image = 'none';
+  if (color) {
+    kind = 'color';
+  } else {
+    const mat = PLAYMATS.find(m => m.id === chosen);
+    if (mat) {
+      kind = 'image';
+      source = 'default';
+      image = `url("${escapeCssUrl(mat.image)}")`;
+    } else {
+      const id = customPlaymatId(chosen);
+      const custom = id ? customPlaymatById(id) : undefined;
+      if (custom) {
+        kind = 'image';
+        source = 'custom';
+        image = `url("${escapeCssUrl(custom.url)}")`;
+      }
+    }
+  }
+  root.style.setProperty('--playmat', image);
+  if (color) root.style.setProperty('--playmat-color', color);
+  else root.style.removeProperty('--playmat-color');
+  // Brightness is independent of the kind so image previews keep their wash while a colour or table is active
+  root.dataset.playmat = String(setting('playmatBrightness'));
+  root.dataset.playmatKind = kind;
+  if (source) root.dataset.playmatSource = source;
+  else delete root.dataset.playmatSource;
   const motion = setting('motion');
   const reduced = motion === 'reduced' || (motion === 'system' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
   root.dataset.motion = reduced ? 'reduced' : 'full';

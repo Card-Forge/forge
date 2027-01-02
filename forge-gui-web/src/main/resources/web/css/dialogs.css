@@ -362,11 +362,48 @@ html:not([data-form="portrait"]) .game-menu.dev { overflow: visible; }
 .game-menu .dev-sub { position: absolute; right: calc(100% + 6px); bottom: auto; width: 220px; min-width: 0; animation: menu-in .12s cubic-bezier(.2,.7,.3,1); transform-origin: 100% 0; }
 #options textarea.dev-state { width: 100%; box-sizing: border-box; font: 12px/1.4 ui-monospace, monospace; resize: vertical; }
 
-.playmat-picker { position: fixed; z-index: 61; width: 330px; display: grid; gap: 12px; padding: 12px; background: var(--surface);
-  border: 1px solid var(--line-bright); border-radius: 10px; box-shadow: 0 16px 40px #000c; }
+.playmat-picker { position: fixed; z-index: 61; width: 400px; display: grid; gap: 12px; padding: 12px; background: var(--surface);
+  border: 1px solid var(--line-bright); border-radius: 10px; box-shadow: 0 16px 40px #000c; overflow-y: auto; }
 .playmat-picker h3 { margin: 0; font-size: 14px; }
 /* Each mat's picture gets the same dark layer the board would give it, so the brightness setting shows on the pictures too (board.css) */
-.playmat-choice { display: grid; gap: 12px; }
+.playmat-choice { display: grid; gap: 11px; min-width: 0; }
+.playmat-heading { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--text); font-size: 13px; font-weight: 700; line-height: 1.3; }
+.playmat-count { padding: 1px 7px; border: 1px solid color-mix(in srgb, var(--accent-2) 32%, transparent); border-radius: 999px;
+  background: var(--accent-soft); color: var(--accent-2); font-size: 10px; line-height: 1.45; font-variant-numeric: tabular-nums; }
+.playmat-add { display: flex; flex-wrap: wrap; align-items: stretch; gap: 7px; min-width: 0; }
+.playmat-url { flex: 1 1 170px; min-width: 0; height: 34px; padding: 5px 9px; box-sizing: border-box; font-size: 12px; }
+.playmat-url:disabled { opacity: .55; }
+.playmat-apply, .playmat-cancel { flex: 0 0 auto; height: 34px; padding: 0 13px; font-size: 12px; }
+.playmat-apply { font-weight: 700; }
+.playmat-cancel { color: var(--muted); background: var(--surface-2); border-color: var(--line-bright); }
+.playmat-cancel:hover { color: var(--text); border-color: var(--accent-2); }
+.playmat-status { display: flex; align-items: center; gap: 7px; min-height: 17px; margin-top: -5px; color: #d5c595; font-size: 11.5px; line-height: 1.35; }
+.playmat-error { color: color-mix(in srgb, var(--danger) 72%, #fff); }
+.playmat-spinner { flex: none; width: 12px; height: 12px; border: 2px solid color-mix(in srgb, var(--accent-2) 28%, transparent); border-top-color: var(--accent-2); border-radius: 50%; animation: playmat-spin 1s linear infinite; }
+@keyframes playmat-spin { to { transform: rotate(360deg); } }
+html[data-motion="reduced"] .playmat-spinner { animation: none; }
+.playmat-custom-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 9px; min-width: 0; }
+.playmat-custom-tile { position: relative; min-width: 0; overflow: visible; }
+.playmat-custom-select { width: 100%; min-width: 0; display: grid; align-content: start; gap: 5px; padding: 6px; border-radius: 10px;
+  border: 1px solid var(--line); background: var(--surface-2); color: var(--text); text-align: left; }
+.playmat-custom-select:hover { border-color: var(--line-bright); }
+.playmat-custom-select.on { border-color: var(--accent-2); background: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent-2); }
+.playmat-custom-pic { position: relative; display: block; width: 100%; aspect-ratio: 3 / 2; overflow: hidden; border-radius: 6px; background: var(--bg); }
+.playmat-custom-pic img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center; }
+/* A custom preview gets the wash but not the full-screen saturation filter, so it matches the custom board */
+.playmat-custom-pic::after { content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(180deg, rgb(10 13 19 / calc(var(--mat-wash, 0) - .12)) 0%, rgb(8 10 15 / calc(var(--mat-wash, 0) + .12)) 100%); }
+.playmat-unavailable { display: grid; place-items: center; width: 100%; height: 100%; padding: 4px; box-sizing: border-box;
+  color: var(--muted); font-size: 10.5px; line-height: 1.25; text-align: center; }
+.playmat-custom-host { display: block; min-width: 0; padding: 0 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--muted); font-size: 10px; line-height: 1.3; }
+.playmat-custom-select.on .playmat-custom-host { color: var(--accent-2); }
+.playmat-custom-check { position: absolute; z-index: 2; top: 10px; left: 10px; width: 18px; height: 18px; display: grid; place-items: center;
+  border-radius: 50%; border: 1px solid color-mix(in srgb, var(--accent-2) 70%, #fff); background: var(--accent-2); color: var(--on-brass); pointer-events: none; }
+.playmat-remove { position: absolute; z-index: 3; top: 5px; right: 5px; width: 22px; height: 22px; box-sizing: border-box; padding: 0; display: grid; place-items: center;
+  border-radius: 50%; border: 1.5px solid var(--line-bright); background: #101722ee; color: #e0e7ef; box-shadow: 0 2px 6px #0008; }
+.playmat-remove:hover, .playmat-remove:focus-visible { border-color: var(--remove); color: #fff; background: var(--remove); }
+.playmat-remove svg, #options .playmat-remove svg, .playmat-custom-check svg, #options .playmat-custom-check svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
 .playmat-choice .mats { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(120px, 28%), 1fr)); gap: 10px; }
 /* Rows keep their own height. A picture stretched by a wrapped label in the same row would widen past its tile. */
 .playmat-choice .mat { min-width: 0; display: grid; align-content: start; gap: 6px; padding: 6px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2);
@@ -375,12 +412,17 @@ html:not([data-form="portrait"]) .game-menu.dev { overflow: visible; }
 .playmat-choice .mat .pic { display: block; width: 100%; aspect-ratio: 3 / 2; border-radius: 6px; filter: saturate(var(--mat-saturate, 1));
   background: radial-gradient(120% 90% at 50% 42%, rgb(10 13 19 / calc(var(--mat-wash, 0) - .12)) 0%, rgb(8 10 15 / calc(var(--mat-wash, 0) + .12)) 100%),
     var(--thumb) center / cover no-repeat; }
-.playmat-choice .mat .pic.plain { filter: none; background: radial-gradient(120% 90% at 50% 42%, #1a202c 0%, #0f131b 100%); }
+.playmat-choice .mat .pic.playmat-swatch { filter: none; background: var(--playmat-swatch, #1a202c); box-shadow: inset 0 0 0 1px #0004; }
 .playmat-choice .mat.on { border-color: var(--accent-2); box-shadow: 0 0 0 1px var(--accent-2); background: var(--accent-soft); }
+.playmat-colour-tile { position: relative; min-width: 0; display: grid; }
+.playmat-colour-edit { position: absolute; z-index: 2; top: 10px; right: 10px; width: 28px; height: 28px; padding: 3px; box-sizing: border-box;
+  border-radius: 7px; border: 1px solid var(--line-bright); background: var(--surface-2); box-shadow: 0 2px 6px #0008; cursor: pointer; }
+.playmat-colour-edit::-webkit-color-swatch-wrapper { padding: 0; }
+.playmat-colour-edit::-webkit-color-swatch { border: 1px solid #ffffff25; border-radius: 4px; }
+.playmat-colour-edit::-moz-color-swatch { border: 1px solid #ffffff25; border-radius: 4px; }
 .playmat-choice .brightness { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 12.5px; color: var(--muted); }
 .playmat-choice .seg { border-radius: 7px; }
 .playmat-choice .seg button { padding: 5px 12px; font-size: 12.5px; }
-.playmat-picker { width: 400px; overflow-y: auto; }
 .playmat-picker .mats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .game-menu .card-menu-item.on { background: var(--surface-3); }
 /* The game menu's rows are shaded only under the pointer. Divider lines group them: the table, passing, the match, dev mode. */

@@ -238,6 +238,11 @@ html[data-form="portrait"] {
   #match[hidden] ~ #zoom.sheet { --dock-h: 0px; }
   /* A card's menu and the stack menu open at the pointer on a desktop. Here they are a sheet above the dock. */
   #dialog-layer .backdrop.anchored .card-menu, #stack-menu { position: fixed; left: 0 !important; right: 0; top: auto !important; bottom: var(--dock-h, 110px); width: auto; max-width: none; box-sizing: border-box; border-radius: 16px 16px 0 0; padding: 12px; }
+  /* The playmat picker takes the game menu's place as a full-width sheet above the dock, not its desktop beside-the-menu position. */
+  .playmat-picker { position: fixed; left: 0 !important; right: 0 !important; top: auto !important; bottom: var(--dock-h, 110px) !important; width: auto !important; max-width: none !important;
+    max-height: calc(100dvh - var(--dock-h, 110px) - 40px) !important; margin: 0; box-sizing: border-box; padding: 22px 12px 12px; border: 1px solid var(--line-bright); border-bottom: 0;
+    border-radius: 16px 16px 0 0; overflow-y: auto; overscroll-behavior: contain; }
+  .playmat-picker::before { content: ''; position: absolute; top: 8px; left: 50%; width: 40px; height: 5px; margin-left: -20px; border-radius: 3px; background: var(--line-bright); }
   :is(.card-menu, #stack-menu) .card-menu-item { min-height: 48px; }
   /* The game menu is a short list, so its rows are closer together */
   #dialog-layer .backdrop.anchored .game-menu { padding: 6px 12px; }

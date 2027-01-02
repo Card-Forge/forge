@@ -59,6 +59,8 @@ export function GameMenu({ model, actions, close, open, dev: atDev }: {
   const [mats, setMats] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
   const { closing, shut, gone } = useClosing(close);
+  // On an upright phone the playmat picker takes the game menu's sheet place while it is open
+  const hideMenu = phone && mats && !dev;
   // The menu goes above the button that opened it, with right edges aligned, because the prompt is in the bottom-right corner
   useLayoutEffect(() => {
     const button = document.querySelector('#match .tools .more')?.getBoundingClientRect();
@@ -71,7 +73,7 @@ export function GameMenu({ model, actions, close, open, dev: atDev }: {
   return (
     <Backdrop cls={closing ? 'anchored closing' : 'anchored'} onAnimationEnd={gone} dismiss={shut}>
       {/* Pointing at another row closes the dev items beside the menu, after a pause, so a pointer crossing rows on its way to them keeps them open */}
-      <div ref={menu} class={dev ? 'card-menu game-menu dev' : 'card-menu game-menu'} role="menu" aria-label={dev ? t('lblDevMode') : t('lblGame')}
+      {!hideMenu && <div ref={menu} class={dev ? 'card-menu game-menu dev' : 'card-menu game-menu'} role="menu" aria-label={dev ? t('lblDevMode') : t('lblGame')}
         onMouseOver={e => {
           if ((e.target as Element).closest('.dev-entry')) hover.stay();
           else if (devBeside) hover.later(() => setDevBeside(false));
@@ -116,8 +118,8 @@ export function GameMenu({ model, actions, close, open, dev: atDev }: {
           </button>
         </>}
         </>}
-      </div>
-      {mats && !dev && <PlaymatPicker beside={menu} />}
+      </div>}
+      {mats && !dev && <PlaymatPicker beside={menu} phone={phone} />}
       {devBeside && <DevBeside menu={menu} enter={hover.stay}>
         <DevItems model={model} actions={actions} close={close} setUp={() => open('devSetup')} />
       </DevBeside>}
@@ -137,19 +139,27 @@ function DevBeside({ menu, enter, children }: { menu: { current: HTMLDivElement 
   return <div ref={panel} class="card-menu game-menu dev" role="menu" aria-label={t('lblDevMode')} onMouseEnter={enter}>{children}</div>;
 }
 
-/** The playmats beside the game menu. A choice changes the table at once, so the board behind it is the preview. */
-function PlaymatPicker({ beside }: { beside: { current: HTMLDivElement | null } }) {
+/** The playmats beside the game menu on a desktop, or in the menu's bottom-sheet place on an upright phone. */
+function PlaymatPicker({ beside, phone }: { beside: { current: HTMLDivElement | null }; phone: boolean }) {
   const panel = useRef<HTMLDivElement>(null);
   // Placed from the button, as the menu is, because this runs before the menu has placed itself
   useLayoutEffect(() => {
-    const button = document.querySelector('#match .tools .more')?.getBoundingClientRect();
     const el = panel.current;
-    if (!button || !el || !beside.current) return;
+    if (!el) return;
+    if (phone) {
+      // Portrait CSS supplies the full-width sheet. Leave none of the desktop beside-the-menu offsets in place
+      el.style.removeProperty('right');
+      el.style.removeProperty('bottom');
+      el.style.removeProperty('max-height');
+      return;
+    }
+    const button = document.querySelector('#match .tools .more')?.getBoundingClientRect();
+    if (!button || !beside.current) return;
     el.style.right = `${Math.max(8, innerWidth - button.right) + beside.current.offsetWidth + 8}px`;
     el.style.bottom = `${innerHeight - button.top + 6}px`;
     // A short window scrolls the panel rather than pushing its top rows off screen
     el.style.maxHeight = `${button.top - 14}px`;
-  }, []);
+  }, [phone]);
   return (
     <div ref={panel} class="playmat-picker" role="dialog" aria-label={t('lblWebPlaymat')}>
       <h3>{t('lblWebPlaymat')}</h3>

@@ -9,12 +9,14 @@ export function stored(key: string): string | null {
   }
 }
 
-export function store(key: string, value: string | null): void {
+export function store(key: string, value: string | null): boolean {
   try {
     if (value === null) localStorage.removeItem(key);
     else localStorage.setItem(key, value);
+    return true;
   } catch {
     // Storage is blocked, so the value is not saved
+    return false;
   }
 }
 
@@ -29,6 +31,11 @@ export function storedJson<T>(key: string, fallback: T): T {
   }
 }
 
-export function storeJson(key: string, value: unknown): void {
-  store(key, JSON.stringify(value));
+/** Returns whether the value was saved. */
+export function storeJson(key: string, value: unknown): boolean {
+  try {
+    return store(key, JSON.stringify(value));
+  } catch {
+    return false;
+  }
 }

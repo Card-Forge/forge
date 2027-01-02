@@ -4,8 +4,8 @@ import { listDeviceDecks, putDeviceDeck, type DeviceDeck } from './deck/devicede
 import { saveText } from './dom';
 
 const APP = 'forge-web';
-// The browser's client id and a half-typed importer list are not the player's settings
-const LEFT_OUT = ['forge.clientId', 'forge.importDraft'];
+// The browser's client id, a half-typed importer list and custom playmat history are not the player's settings
+const LEFT_OUT = ['forge.clientId', 'forge.importDraft', 'forge.customPlaymats', 'forge.playmatCustomHistory'];
 
 interface Backup {
   app: string;
