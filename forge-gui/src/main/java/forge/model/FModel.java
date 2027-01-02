@@ -203,6 +203,10 @@ public final class FModel {
 
     /** The name a tag is shown by, from {@code lblTag<Tag>} if the language file has it. */
     public static String getTagName(String tag) {
+        if (tag.contains(":")) {
+            String[] split = tag.split(":");
+            return Localizer.getInstance().getMessageorUseDefault("lblTag" + split[0] + split[1], split[1]);
+        }
         return Localizer.getInstance().getMessageorUseDefault("lblTag" + tag, tag);
     }
 

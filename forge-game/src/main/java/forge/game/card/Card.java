@@ -6475,7 +6475,15 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         if (edition == null || isBasicLand()) {
             return CardEdition.BorderColor.BLACK;
         }
-        return edition.getBorderColor();
+        return edition.getBorderColor(getCollectorsNumber());
+    }
+
+    public boolean hasTag(String tag) {
+        CardEdition edition = StaticData.instance().getEditions().get(getSetCode());
+        if (edition == null) {
+            return false;
+        }
+        return edition.hasTag(tag, getCollectorsNumber());
     }
 
     public final String getMostRecentSet() {
@@ -6487,6 +6495,14 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
     public final void setSetCode(final String setCode) {
         currentState.setSetCode(setCode);
+    }
+
+    public final String getCollectorsNumber() {
+        return currentState.getCollectorNumber();
+    }
+
+    public final void setCollectorsNumber(final String collectorsNumber) {
+        currentState.setCollectorNumber(collectorsNumber);
     }
 
     public final CardRarity getRarity() {

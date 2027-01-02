@@ -88,6 +88,12 @@ public class CardProperty {
             if (!property.toUpperCase().contains(card.borderColor().toString())) {
                 return false;
             }
+        } else if (property.startsWith("hasTag")) {
+            String tag = property.substring(6);
+            tag = tag.replace("_", ":");
+            if (!card.hasTag(tag)) {
+                return false;
+            }
         } else if (property.equals("Permanent")) {
             if (!card.isPermanent()) {
                 return false;

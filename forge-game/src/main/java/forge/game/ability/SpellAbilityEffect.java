@@ -918,6 +918,7 @@ public abstract class SpellAbilityEffect implements IHasForgeParams {
         eff.setOwner(controller);
 
         eff.setSetCode(hostCard.getSetCode());
+        eff.setCollectorsNumber(hostCard.getCollectorsNumber());
         if (image != null) {
             eff.setImageKey(image);
         }
