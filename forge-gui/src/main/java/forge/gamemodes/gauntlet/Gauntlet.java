@@ -49,6 +49,27 @@ public final class Gauntlet implements GauntletRun.Kept {
             return new Details(StringUtils.trimToNull(section.get("Name")), StringUtils.trimToNull(section.get("Description")),
                     StringUtils.trimToNull(section.get("Format")), StringUtils.trimToNull(section.get("Date")), StringUtils.trimToNull(section.get("Contest")));
         }
+
+        /** For a run of the contest, whose name is that of its own folder. */
+        Details started(final String contestFolder) {
+            return new Details(null, description, format, date, contestFolder);
+        }
+
+        List<String> lines() {
+            final List<String> out = new ArrayList<>(List.of("[metadata]"));
+            add(out, "Name", name);
+            add(out, "Description", description);
+            add(out, "Format", format);
+            add(out, "Date", date);
+            add(out, "Contest", contest);
+            return out;
+        }
+
+        private static void add(final List<String> out, final String field, final String value) {
+            if (value != null) {
+                out.add(field + "=" + value);
+            }
+        }
     }
 
     private File folder;
@@ -119,6 +140,15 @@ public final class Gauntlet implements GauntletRun.Kept {
         return run;
     }
 
+    /** The opponents' decks as the run has them. The folder's can have changed since it started. */
+    public static List<Deck> opponents(final TournamentField run) {
+        final List<Deck> out = new ArrayList<>();
+        for (int seat = 1; seat < run.tournament().view().entrants().size(); seat++) {
+            out.add(run.deck(seat));
+        }
+        return out;
+    }
+
     /** Null if the player has not started it. */
     public Deck getUserDeck() {
         return run == null ? null : run.deck(0);
@@ -138,13 +168,13 @@ public final class Gauntlet implements GauntletRun.Kept {
     }
 
     /** Starts the gauntlet from its first opponent. wins is how many opponents count as already beaten. */
-    public void newRun(final Deck userDeck, final int wins) {
+    public void newRun(final Deck userDeck, final PlayerIdentity player, final int wins) {
         if (run == null) {
             GauntletIO.setRunAside(folder);
         }
         final int games = FModel.getPreferences().getPrefInt(FPref.UI_MATCHES_PER_GAME);
         final List<PlayerIdentity> players = new ArrayList<>();
-        players.add(GamePlayerUtil.getGuiPlayer().getIdentity());
+        players.add(player);
         players.addAll(GamePlayerUtil.poolOpponents(TournamentSaves.newId(), decks.size()));
         final List<Deck> entered = new ArrayList<>();
         entered.add(userDeck);
@@ -168,17 +198,20 @@ public final class Gauntlet implements GauntletRun.Kept {
         return getName().matches(GauntletIO.PREFIX_QUICK + "\\d+");
     }
 
-    /** If the run is over, deletes a quick gauntlet and returns true, and puts any other back to its first opponent. */
+    /** If the run is over, records a contest that was won. Then deletes a quick gauntlet and returns true, and puts any other back to its first opponent. */
     @Override
     public boolean settle() {
         if (run == null || !run.tournament().isOver()) {
             return false;
         }
+        if (details.contest() != null && run.tournament().view().champion() == 0) {
+            GauntletIO.complete(details.contest());
+        }
         if (isQuick()) {
             GauntletIO.delete(this);
             return true;
         }
-        newRun(getUserDeck(), 0);
+        newRun(getUserDeck(), run.player(0), 0);
         return false;
     }
 

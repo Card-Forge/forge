@@ -69,7 +69,7 @@ public enum CSubmenuGauntletContests implements ICDoc {
             SOverlayUtils.showOverlay();
         });
 
-        GauntletRun.start(GauntletIO.create(GauntletIO.freeName(contest.getName()), contest.getDecks(), contest.isCommander(), player.getDeck()));
+        GauntletRun.start(GauntletIO.startContest(contest, player.getDeck()));
 
         SwingUtilities.invokeLater(SOverlayUtils::hideOverlay);
     }

@@ -14,6 +14,7 @@ import forge.gamemodes.gauntlet.GauntletRun;
 import forge.gui.SOverlayUtils;
 import forge.gui.UiCommand;
 import forge.gui.framework.ICDoc;
+import forge.player.GamePlayerUtil;
 
 /**
  * Controls the "quick gauntlet" submenu in the home UI.
@@ -92,7 +93,7 @@ public enum CSubmenuGauntletLoad implements ICDoc {
             final Deck userDeck = FDeckChooser.promptForDeck(null, "Select a deck to play for this gauntlet", gauntlet.isCommander()
                     ? DeckType.COMMANDER_DECK : DeckType.CUSTOM_DECK, false);
             if (userDeck == null) { return; } //prevent crash if user doesn't select a deck
-            gauntlet.newRun(userDeck, 0);
+            gauntlet.newRun(userDeck, GamePlayerUtil.getGuiPlayer().getIdentity(), 0);
             updateData();
         }
 

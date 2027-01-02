@@ -62,7 +62,8 @@ public final class GauntletData implements IHasForgeLog {
                     continue;
                 }
                 final String name = GauntletIO.cleanName(StringUtils.removeStart(f.getName().substring(0, f.getName().length() - SUFFIX.length()), PREFIX_CONTEST));
-                final Gauntlet gauntlet = GauntletIO.write(dir, GauntletIO.freeName(dir, name.isEmpty() ? "Gauntlet" : name), old.decks, old.isCommanderGauntlet, old.userDeck,
+                final Gauntlet gauntlet = GauntletIO.write(dir, GauntletIO.freeName(dir, name.isEmpty() ? "Gauntlet" : name), Gauntlet.Details.NONE,
+                        old.decks, old.isCommanderGauntlet, old.userDeck,
                         old.completed < old.decks.size() ? old.completed : 0, f.lastModified());
                 try {
                     FileUtil.moveOver(f.toPath(), new File(dir, GauntletIO.freeName(dir, f.getName() + ".bak")).toPath());
