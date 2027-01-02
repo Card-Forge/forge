@@ -152,9 +152,9 @@ const actions = {
     model.error = null;
     wire.gauntletStart(contest, deck);
   },
-  gauntletQuick: (opponents, types, games, deck) => {
+  gauntletQuick: (commander, opponents, types, games, deck) => {
     model.error = null;
-    wire.gauntletQuick(opponents, types, games, deck);
+    wire.gauntletQuick(commander, opponents, types, games, deck);
   },
   gauntletPlay: (name, deck) => {
     model.error = null;
@@ -411,6 +411,7 @@ function apply(msg: ServerMessage): void {
       break;
     case 'decks':
       model.decks = msg.decks;
+      model.decksFormat = msg.format;
       model.deckCardPool = msg.cardPool ?? null;
       model.deckGen = msg.deckGen ?? null;
       break;

@@ -4,7 +4,7 @@ import { Fragment } from 'preact';
 import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
 import { BriefingCard, Picture } from './briefing';
 import { ChallengePage, Narrow, Progress, Ribbon, Rows } from './challenges';
-import { Confirm } from './dialog';
+import { CloseButton, Confirm } from './dialog';
 import { DeckFinder } from './deck/deckfinder';
 import { isPortrait } from './form';
 import { Icon, ICONS } from './icons';
@@ -47,12 +47,14 @@ type Choosing = NonNullable<UiState['gauntletDeck']>;
 export function GauntletPage({ model, actions }: { model: Model; actions: Actions }) {
   const [creating, setCreating] = useState(false);
   const choosing = ui.gauntletDeck;
+  const format = choosing?.commander ? 'Commander' : 'Constructed';
   const run = model.tourney?.gauntlet;
   useEffect(() => setCreating(false), [run?.name]);
   const choose = (next: Choosing) => {
     actions.browseFormat(next.commander ? 'Commander' : 'Constructed');
     changeUi(u => { u.gauntletDeck = next; });
   };
+  const unchoose = () => changeUi(u => { u.gauntletDeck = null; });
   const close = () => {
     changeUi(u => { u.gauntlets.open = savedKey(run!.name); });
     actions.gauntletClose();
@@ -71,12 +73,21 @@ export function GauntletPage({ model, actions }: { model: Model; actions: Action
         at={run ? { title: run.name, back: close } : creating ? { title: t('lblQuickGauntlet'), back } : null}
         sub={run ? datedLine(run) : !creating && total > 0 && <Progress done={done} total={total} text={t('lblWebGauntletsCompletedCount', done, total)} />}>
         {run ? <Run key={model.tourney!.id} tourney={model.tourney!} run={run} actions={actions} choose={choose} close={close} />
-          : creating && list ? <QuickForm types={list.quickTypes} model={model} actions={actions} choose={choose} />
+          : creating && list ? <QuickForm list={list} model={model} actions={actions} choose={choose} />
           : list ? <List list={list} actions={actions} choose={choose} create={() => setCreating(true)} />
           : <p class="muted pools-wait">{t('lblLoadingEllipsis')}</p>}
       </ChallengePage>
-      {choosing && <DeckFinder model={model} actions={actions} close={() => changeUi(u => { u.gauntletDeck = null; })}
-        choose={{ format: choosing.commander ? 'Commander' : 'Constructed', take: choosing.take }} />}
+      {/* The finder picks its first tab from the list, so it waits for this format's */}
+      {choosing && (model.decksFormat === format
+        ? <DeckFinder model={model} actions={actions} close={unchoose} choose={{ format, take: choosing.take }} />
+        : (
+          <div class="finder-back">
+            <div class="finder">
+              <header class="finder-head"><h2>{t('lblWebLobbyChooseDeck')}</h2><CloseButton onClick={unchoose} /></header>
+              <p class="muted pools-wait">{t('lblLoadingEllipsis')}</p>
+            </div>
+          </div>
+        ))}
     </>
   );
 }
@@ -222,27 +233,36 @@ const DECK_TYPES: Partial<Record<DeckType, TextKey>> = {
   STANDARD_CARDGEN_DECK: 'lblRandomStandardArchetypeDecks', PIONEER_CARDGEN_DECK: 'lblRandomPioneerArchetypeDecks',
   HISTORIC_CARDGEN_DECK: 'lblRandomHistoricArchetypeDecks', MODERN_CARDGEN_DECK: 'lblRandomModernArchetypeDecks',
   LEGACY_CARDGEN_DECK: 'lblRandomLegacyArchetypeDecks', VINTAGE_CARDGEN_DECK: 'lblRandomVintageArchetypeDecks',
-  PAUPER_CARDGEN_DECK: 'lblRandomPauperArchetypeDecks',
+  PAUPER_CARDGEN_DECK: 'lblRandomPauperArchetypeDecks', COMMANDER_DECK: 'lblCommanderDecks', PRECON_COMMANDER_DECK: 'lblPreconCommanderDecks',
+  RANDOM_COMMANDER_DECK: 'lblRandomCommanderDecks',
 };
 const typeName = (type: DeckType) => t(DECK_TYPES[type]!);
 const FEWEST = 3;
 const MOST = 50;
 
 interface Quick {
+  commander?: boolean;
   opponents?: number;
   types?: DeckType[];
   games?: number;
 }
 
-const quickSteps = (types: DeckType[]): Step<Quick>[] => [
+const formatName = (commander: boolean) => t(commander ? 'lblCommander' : 'lblConstructed');
+
+const quickSteps = (list: GauntletList): Step<Quick>[] => [
   {
-    id: 'opponents', label: t('lblWebSetupOpponents'), hint: '', fields: ['opponents'], answer: v => (v.opponents ? String(v.opponents) : null),
+    id: 'format', label: t('lblFormat'), hint: '', fields: ['commander'], answer: v => (v.commander === undefined ? null : formatName(v.commander)),
+    render: (_, set) => <div class="tiles">{[false, true].map(c => <button key={String(c)} class="tile-choice" onClick={() => set({ commander: c })}><b>{formatName(c)}</b></button>)}</div>,
+  },
+  {
+    id: 'opponents', label: t('lblWebSetupOpponents'), hint: '', fields: ['opponents'], preset: () => ({ opponents: 7 }), keep: () => true, answer: v => (v.opponents ? String(v.opponents) : null),
     render: (v, set) => <CountStep from={v.opponents ?? FEWEST} done={opponents => set({ opponents })} />,
   },
   {
     id: 'types', label: t('lblAllowedDeckTypes'), hint: '', fields: ['types'],
     answer: v => v.types?.map(type => typeName(type)).join(', ') ?? null,
-    render: (v, set) => <TypesStep offered={types} from={v.types ?? ['PRECONSTRUCTED_DECK', 'THEME_DECK']} done={chosen => set({ types: chosen })} />,
+    render: (v, set) => <TypesStep offered={v.commander ? list.commanderTypes : list.quickTypes}
+      from={v.types ?? (v.commander ? ['PRECON_COMMANDER_DECK', 'RANDOM_COMMANDER_DECK'] : ['PRECONSTRUCTED_DECK', 'THEME_DECK'])} done={chosen => set({ types: chosen })} />,
   },
   {
     id: 'games', label: t('lblWebTourneyEachMatch'), hint: t('lblWebTourneyHintEachMatch'), fields: ['games'], answer: v => (v.games ? gamesLabel(v.games) : null),
@@ -276,16 +296,16 @@ function TypesStep({ offered, from, done }: { offered: DeckType[]; from: DeckTyp
   );
 }
 
-function QuickForm({ types, model, actions, choose }: { types: DeckType[]; model: Model; actions: Actions; choose: (c: Choosing) => void }) {
+function QuickForm({ list, model, actions, choose }: { list: GauntletList; model: Model; actions: Actions; choose: (c: Choosing) => void }) {
   useTop();
-  const [value, setValue] = useState<Quick>({ opponents: 7 });
+  const [value, setValue] = useState<Quick>({});
   const [busy, setBusy] = useState(false);
   useEffect(() => { if (model.error) setBusy(false); }, [model.error]);
-  const steps = quickSteps(types);
+  const steps = quickSteps(list);
   return (
     <div class="setup">
       <StepForm steps={steps} value={value} onChange={setValue} busy={busy} action={t('lblWebLobbyChooseDeck')}
-        submit={() => choose({ commander: false, take: deck => { setBusy(true); actions.gauntletQuick(value.opponents!, value.types!, value.games!, deck); } })}
+        submit={() => choose({ commander: value.commander!, take: deck => { setBusy(true); actions.gauntletQuick(value.commander!, value.opponents!, value.types!, value.games!, deck); } })}
         ticket={{ kicker: t('lblGauntlet'), title: t('lblQuickGauntlet'), note: '', rows: v => steps.map(s => [s.label, s.answer(v)]) }} />
     </div>
   );

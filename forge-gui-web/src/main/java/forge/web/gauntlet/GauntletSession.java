@@ -92,7 +92,7 @@ public final class GauntletSession {
                 saved = GauntletIO.list();
                 contests = GauntletIO.contests();
                 channel.send(new GauntletList(saved.stream().map(g -> row(g, g.getName(), false)).toList(),
-                        contests.stream().map(c -> row(c, c.getTitle(), GauntletIO.isCompleted(c))).toList(), quickTypes()));
+                        contests.stream().map(c -> row(c, c.getTitle(), GauntletIO.isCompleted(c))).toList(), quickTypes(), commanderTypes()));
             }
         });
     }
@@ -104,6 +104,15 @@ public final class GauntletSession {
         if (FModel.isdeckGenMatrixLoaded()) {
             out.addAll(List.of(DeckType.STANDARD_CARDGEN_DECK, DeckType.PIONEER_CARDGEN_DECK, DeckType.HISTORIC_CARDGEN_DECK, DeckType.MODERN_CARDGEN_DECK,
                     DeckType.LEGACY_CARDGEN_DECK, DeckType.VINTAGE_CARDGEN_DECK, DeckType.PAUPER_CARDGEN_DECK));
+        }
+        return out;
+    }
+
+    /** As quickTypes(), for Commander. The player's own decks are offered only if there are some, because an opponent drawn from none is left out. */
+    private static List<DeckType> commanderTypes() {
+        final List<DeckType> out = new ArrayList<>(List.of(DeckType.PRECON_COMMANDER_DECK, DeckType.RANDOM_COMMANDER_DECK));
+        if (FModel.getDecks().getCommander().size() > 0) {
+            out.add(0, DeckType.COMMANDER_DECK);
         }
         return out;
     }
@@ -164,18 +173,20 @@ public final class GauntletSession {
     /** Generating the opponents' decks can take seconds, so only the last step runs on the host UI thread. It is dropped if the player has left the page they asked from. */
     private void quick(final BrowserChannel channel, final GauntletQuick quick, final Stage asked) {
         final List<DeckType> types = new ArrayList<>(quick.types());
-        types.retainAll(quickTypes());
-        final Deck deck = types.isEmpty() || !listing() ? null : deck(channel, quick.deck(), false);
+        types.retainAll(quick.commander() ? commanderTypes() : quickTypes());
+        final Deck deck = types.isEmpty() || !listing() ? null : deck(channel, quick.deck(), quick.commander());
         if (deck == null) {
             return;
         }
-        final List<Deck> opponents = GauntletUtil.quickDecks(Math.max(FEWEST_OPPONENTS, Math.min(MOST_OPPONENTS, quick.opponents())), types, null);
+        final int count = Math.max(FEWEST_OPPONENTS, Math.min(MOST_OPPONENTS, quick.opponents()));
+        final List<Deck> opponents = quick.commander() ? GauntletUtil.commanderDecks(count, types) : GauntletUtil.quickDecks(count, types, null);
         ui.invokeInEdtLater(() -> {
             if (!listing() || session.stage() != asked) {
                 return;
             }
             Lobby.saveMatchLength(quick.games());
-            restart(GauntletIO.create(GauntletIO.nextName(GauntletIO.PREFIX_QUICK), opponents, false, null), deck);
+            final String name = GauntletIO.nextName(quick.commander() ? GauntletIO.PREFIX_COMMANDER : GauntletIO.PREFIX_QUICK);
+            restart(GauntletIO.create(name, opponents, quick.commander(), null), deck);
         });
     }
 

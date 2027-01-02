@@ -3,6 +3,9 @@ package forge.web;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import forge.deck.DeckSection;
+import forge.gamemodes.gauntlet.Gauntlet;
+import forge.gamemodes.gauntlet.GauntletIO;
 import forge.localinstance.properties.ForgeConstants;
 import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.model.FModel;
@@ -109,6 +112,28 @@ public class GauntletSessionTest extends WebHubTest {
         final JsonObject reset = row(list(again), "saved", NAME);
         Assert.assertEquals(reset.get("wins").getAsInt(), 0);
         Assert.assertTrue(reset.has("deck"), "the run lost the player's deck");
+    }
+
+    // Fails if a Commander quick gauntlet takes Constructed decks as opponents, loses one, or is not saved as a Commander gauntlet
+    @Test(timeOut = 120_000)
+    public void aQuickGauntletCanBeForCommander() throws Exception {
+        final TestBrowser host = atGauntlets();
+        send(host, message("browseFormat", "format", "Commander"));
+        final String deck = deck(host);
+        final JsonObject quick = message("gauntletQuick", "commander", true, "opponents", 3, "games", 1, "deck", deck);
+        final JsonArray types = new JsonArray();
+        types.add("THEME_DECK");
+        types.add("PRECON_COMMANDER_DECK");
+        quick.add("types", types);
+        send(host, quick);
+        final JsonObject gauntlet = run(host, false).getAsJsonObject("gauntlet");
+        final String name = gauntlet.get("name").getAsString();
+        final Gauntlet saved = GauntletIO.read(new File(ForgeConstants.USER_GAUNTLET_DIR, name));
+        Assert.assertTrue(saved.isCommander());
+        Assert.assertEquals(saved.getDecks().size(), 3);
+        Assert.assertTrue(saved.getDecks().stream().allMatch(d -> d.has(DeckSection.Commander)));
+        send(host, TestBrowser.action("gauntletClose"));
+        send(host, message("gauntletDelete", "name", name));
     }
 
     // Fails if a name that is taken or has no usable letters is accepted, or a gauntlet is made for a deck that does not exist

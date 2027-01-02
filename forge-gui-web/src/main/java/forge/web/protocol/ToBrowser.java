@@ -98,7 +98,7 @@ public final class ToBrowser {
     }
 
     @Message("decks")
-    public record Decks(List<DeckSummary> decks, @Nullable String cardPool, @Nullable DeckGenOptions deckGen) {
+    public record Decks(GameType format, List<DeckSummary> decks, @Nullable String cardPool, @Nullable DeckGenOptions deckGen) {
     }
 
     /** How the host's generators build their decks, as desktop's lobby sets it. Sent only to the host, because these are the host's preferences. */
@@ -814,7 +814,7 @@ public final class ToBrowser {
     }
 
     @Message("gauntlets")
-    public record GauntletList(List<GauntletRow> saved, List<GauntletRow> contests, List<DeckType> quickTypes) {
+    public record GauntletList(List<GauntletRow> saved, List<GauntletRow> contests, List<DeckType> quickTypes, List<DeckType> commanderTypes) {
     }
 
     /** What a gauntlet's tournament does not say: its name, the player's deck, and the opponents' decks in the order they are played. */

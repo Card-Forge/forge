@@ -101,7 +101,7 @@ export interface PageActions {
   /** Goes back from the open gauntlet to the list. */
   gauntletClose(): void;
   gauntletStart(contest: string, deck: string): void;
-  gauntletQuick(opponents: number, types: DeckType[], games: number, deck: string): void;
+  gauntletQuick(commander: boolean, opponents: number, types: DeckType[], games: number, deck: string): void;
   /** Continues a saved gauntlet, or starts it again with a deck. The open one starts again once its run is over, with or without a deck. */
   gauntletPlay(name: string, deck?: string): void;
   gauntletRename(name: string, to: string): void;
@@ -277,7 +277,7 @@ export function createActions(send: Send): PageActions {
     gauntletsLeave: () => send({ t: 'gauntletsLeave' }),
     gauntletClose: () => send({ t: 'gauntletClose' }),
     gauntletStart: (contest, deck) => send({ t: 'gauntletStart', contest, deck }),
-    gauntletQuick: (opponents, types, games, deck) => send({ t: 'gauntletQuick', opponents, types, games, deck }),
+    gauntletQuick: (commander, opponents, types, games, deck) => send({ t: 'gauntletQuick', commander, opponents, types, games, deck }),
     gauntletPlay: (name, deck) => send({ t: 'gauntletPlay', name, deck }),
     gauntletRename: (name, to) => send({ t: 'gauntletRename', name, to }),
     gauntletDelete: name => send({ t: 'gauntletDelete', name }),

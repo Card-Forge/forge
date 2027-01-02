@@ -86,9 +86,9 @@ public final class FromBrowser {
     public record GauntletStart(String contest, String deck) {
     }
 
-    /** Starts a gauntlet against generated decks of the chosen types. */
+    /** Starts a gauntlet against decks of the chosen types, for Commander or Constructed. */
     @Command("gauntletQuick")
-    public record GauntletQuick(int opponents, List<DeckType> types, int games, String deck) {
+    public record GauntletQuick(boolean commander, int opponents, List<DeckType> types, int games, String deck) {
     }
 
     /** Continues a saved gauntlet, or with a deck starts it from its first opponent. The open one starts again once its run is over, with the same deck unless another is given. */

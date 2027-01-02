@@ -199,7 +199,8 @@ public final class Lobby {
     private Decks decks() {
         synchronized (DeckCatalog.DECKS) {
             final GameFormat cardPool = cardPool();
-            return new Decks(catalog.refresh(format(), cardPool, guest.getAsBoolean(), device, eventFilter()),
+            final GameType format = format();
+            return new Decks(format, catalog.refresh(format, cardPool, guest.getAsBoolean(), device, eventFilter()),
                     cardPool == null ? null : cardPool.getName(), guest.getAsBoolean() ? null
                             : new ToBrowser.DeckGenOptions(FModel.getPreferences().getPrefBoolean(FPref.DECKGEN_SINGLETONS),
                                     FModel.getPreferences().getPrefBoolean(FPref.DECKGEN_ARTIFACTS)));
