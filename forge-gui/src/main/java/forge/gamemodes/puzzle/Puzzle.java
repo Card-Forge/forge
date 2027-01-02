@@ -7,23 +7,28 @@ import java.util.Map;
 
 import com.google.common.collect.Sets;
 
+import forge.deck.Deck;
 import forge.game.GameState;
 import forge.card.GamePieceType;
 import forge.game.Game;
+import forge.game.GameRules;
 import forge.game.GameType;
 import forge.game.ability.AbilityFactory;
 import forge.game.card.Card;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
+import forge.game.player.RegisteredPlayer;
 import forge.game.spellability.SpellAbility;
 import forge.game.trigger.Trigger;
 import forge.game.trigger.TriggerHandler;
 import forge.game.zone.ZoneType;
+import forge.gamemodes.match.PreparedMatch;
 import forge.item.InventoryItem;
 import forge.localinstance.properties.ForgeConstants;
+import forge.player.GamePlayerUtil;
 
 public class Puzzle extends GameState implements InventoryItem, Comparable<Puzzle> {
-    String name;
+    String name = "Unnamed Puzzle";
     String filename;
     String goal;
     String url;
@@ -47,6 +52,18 @@ public class Puzzle extends GameState implements InventoryItem, Comparable<Puzzl
         // Generate goal enforcement
         this.filename = filename;
         this.completed = completed;
+    }
+
+    /** The match a puzzle is played in: the player against one AI, both with empty decks and hands. The puzzle is applied once the game starts. */
+    public static PreparedMatch prepareMatch() {
+        final RegisteredPlayer human = new RegisteredPlayer(new Deck()).setPlayer(GamePlayerUtil.getGuiPlayer());
+        human.setStartingHand(0);
+        final RegisteredPlayer ai = new RegisteredPlayer(new Deck()).setPlayer(GamePlayerUtil.createAiPlayer());
+        ai.setStartingHand(0);
+
+        final GameRules rules = new GameRules(GameType.Puzzle);
+        rules.setGamesPerMatch(1);
+        return new PreparedMatch(rules, null, List.of(human, ai), human);
     }
 
     private void loadMetaData(List<String> metadataLines) {
@@ -79,7 +96,6 @@ public class Puzzle extends GameState implements InventoryItem, Comparable<Puzzl
     public String getGoalDescription() {
         StringBuilder desc = new StringBuilder();
 
-        String name = this.name == null ? "Unnamed Puzzle" : this.name;
         String goal = this.goal == null ? "(Unspecified)" : this.goal;
         String diff = this.difficulty == null ? "(Unspecified)" : this.difficulty;
 
@@ -96,7 +112,8 @@ public class Puzzle extends GameState implements InventoryItem, Comparable<Puzzl
         desc.append("\n\nGoal: ");
         desc.append(goal);
         desc.append("\nTurns Limit: ");
-        desc.append(this.turns);
+        // Some puzzles set a limit earlier than the turn they start on
+        desc.append(Math.max(1, getTurnsLeft()));
 
         if (getAIName() != null) {
             desc.append("\nOpponent: ");
@@ -105,7 +122,7 @@ public class Puzzle extends GameState implements InventoryItem, Comparable<Puzzl
 
         if (this.description != null) {
             desc.append("\n\n");
-            desc.append(this.description.replace("\\n", "\n"));
+            desc.append(getDescription());
         }
 
         return desc.toString();
@@ -252,6 +269,22 @@ public class Puzzle extends GameState implements InventoryItem, Comparable<Puzzl
     public String getName() {
         return name;
     }
+
+    public String getFilename() { return filename; }
+
+    public String getGoal() { return goal; }
+
+    public String getDifficulty() { return difficulty; }
+
+    public String getDescription() { return description == null ? null : description.replace("\\n", "\n"); }
+
+    /** The number of the game turn that the puzzle ends on. */
+    public int getTurns() { return turns; }
+
+    /** Turns counts from the start of the game, and a puzzle can start on a later turn. */
+    public int getTurnsLeft() { return turns - getTurn() + 1; }
+
+    public boolean isHumanControl() { return humanControl; }
 
     public boolean getCompleted() { return completed; }
 

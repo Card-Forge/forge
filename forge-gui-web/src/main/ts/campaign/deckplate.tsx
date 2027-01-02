@@ -3,6 +3,8 @@ import { artUrl } from '../sleeves';
 import { imageUrl } from '../images';
 import { Pip, Pips } from '../symbols';
 import { t } from '../text';
+import { CardGroup, Curve } from '../deck/deckview';
+import type { DeckDetails } from '../protocol';
 
 /** A commander, planeswalker or deck in a list. A click shows it in the panel, and a double click makes it the one in use. */
 export function Plate({ name, image, colors, selected, pressed, pick, choose, lines, tag }: {
@@ -20,6 +22,14 @@ export function Plate({ name, image, colors, selected, pressed, pick, choose, li
       </div>
     </button>
   );
+}
+
+/** A deck's curve and its main deck, for DeckPanel's details. */
+export function DeckList({ deck }: { deck: DeckDetails }) {
+  return <>
+    <Curve curve={deck.stats.curve} spells={deck.stats.spells} px={44} />
+    <div class="dk-cards" data-list>{deck.main.map(g => <CardGroup key={g.heading} heading={g.heading} cards={g.cards} />)}</div>
+  </>;
 }
 
 export function DeckPanel({ image, title, chips, problem, details, children }: {

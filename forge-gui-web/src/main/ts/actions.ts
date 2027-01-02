@@ -92,6 +92,10 @@ export interface PageActions {
   tourneyRename(id: string, name: string): void;
   tourneyDelete(id: string): void;
 
+  puzzlesOpen(): void;
+  puzzlesLeave(): void;
+  puzzleStart(id: string): void;
+
   /** Starts a finished match again from its first game. */
   restartGame(): void;
 
@@ -255,6 +259,9 @@ export function createActions(send: Send): PageActions {
     tourneyLoad: id => send({ t: 'tourneyLoad', id }),
     tourneyRename: (id, name) => send({ t: 'tourneyRename', id, name }),
     tourneyDelete: id => send({ t: 'tourneyDelete', id }),
+    puzzlesOpen: () => send({ t: 'puzzlesOpen' }),
+    puzzlesLeave: () => send({ t: 'puzzlesLeave' }),
+    puzzleStart: id => send({ t: 'puzzleStart', id }),
     restartGame: () => send({ t: 'nextGame', decision: 'NEW' }),
     setFormat: format => send({ t: 'setFormat', format }),
     setVariant: (variant, on) => send({ t: 'setVariant', variant, on }),

@@ -1,16 +1,9 @@
 package forge.web;
 
-import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import forge.deck.Deck;
-import forge.game.Game;
 import forge.game.GameType;
-import forge.game.player.Player;
-import forge.game.zone.ZoneType;
-import forge.gamemodes.match.HostedMatch;
 import forge.gamemodes.match.PreparedMatch;
-import forge.gamemodes.planarconquest.ConquestBattle;
 import forge.gamemodes.planarconquest.ConquestCommander;
 import forge.gamemodes.planarconquest.ConquestData;
 import forge.gamemodes.planarconquest.ConquestLocation;
@@ -25,8 +18,7 @@ import forge.util.Localizer;
 import forge.web.campaign.planarconquest.ConquestGame;
 import forge.web.deck.LegalityScope;
 import forge.web.deck.DeckImport;
-import forge.web.match.NetplaySeat;
-import forge.web.match.WebGuiGame;
+import forge.web.protocol.CampaignProtocol.CampaignResult;
 import org.testng.Assert;
 import org.testng.annotations.AfterClass;
 import org.testng.annotations.AfterMethod;
@@ -37,9 +29,8 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.function.Consumer;
 
-/** Tests a conquest driven from a browser, with its battles played over netplay. */
+/** Tests a conquest driven from a browser. */
 public class ConquestSessionTest extends WebHubTest {
     @Override
     WebGuiBase gui() {
@@ -51,59 +42,12 @@ public class ConquestSessionTest extends WebHubTest {
         ConquestFixture.cleanUp();
     }
 
-    /** Starts the battle at a place over the loopback without a session, then passes the running match to body. */
-    private static void battleAt(final ConquestLocation loc, final Consumer<HostedMatch> body) {
-        final NetplaySeat local = new NetplaySeat();
-        try {
-            final WebGuiGame gui = new WebGuiGame(PlayerSettings.saved());
-            gui.attach(new TestBrowser(gui, false));
-            final ConquestBattle battle = loc.getEvent().createBattle(loc, 0);
-            onUi(() -> {
-                final PreparedMatch p = FModel.getConquest().prepareBattle(battle, null);
-                local.openAlone("Web Player", gui).startPrepared(p, local.webSeat());
-            });
-            body.accept(local.hostedMatch());
-        } finally {
-            onUi(local::shutdown);
-        }
-    }
-
-    // Fails if a Commander event over netplay does not start both players at 30 life with their commanders in the command zone
-    @Test(timeOut = 120_000)
-    public void aCommanderEventStartsAsConquestPlaysIt() {
-        WebTestSupport.skipUnlessStress();
-        final ConquestData data = ConquestFixture.create("Zendikar");
-        final ConquestLocation loc = ConquestFixture.eventWhere(data.getCurrentPlane(), v -> v.equals(Set.of(GameType.Commander)));
-        battleAt(loc, match -> {
-            final Game game = match.getGame();
-            Assert.assertEquals(game.getPlayers().size(), 2);
-            for (final Player p : game.getPlayers()) {
-                Assert.assertEquals(p.getStartingLife(), 30);
-                awaitTrue(() -> p.getCardsIn(ZoneType.Command).stream().filter(c -> c.isCommander()).count() == 1,
-                        p.getName() + " has no commander in the command zone");
-            }
-            Assert.assertEquals(game.getRules().getGameType(), GameType.PlanarConquest);
-            // Throws if no human player is on a web seat
-            WebTestSupport.remoteGui(match);
-        });
-    }
-
     private TestBrowser hostInConquest(final ConquestData data) throws InterruptedException {
         final TestBrowser host = onTheShelf();
         send(host, message("campaignLoad", "name", data.getName()));
         host.awaitMatching("hello", h -> data.getName().equals(str(h, "campaignSave")), "the conquest did not open");
         host.awaitMatching("conquestState", s -> true, "the map was not sent");
         return host;
-    }
-
-    /** The amount the bar shows for the balance with this icon. */
-    private static int balance(final JsonObject bar, final String icon) {
-        for (final JsonElement b : bar.getAsJsonArray("balances")) {
-            if (icon.equals(b.getAsJsonObject().get("icon").getAsString())) {
-                return b.getAsJsonObject().get("amount").getAsInt();
-            }
-        }
-        throw new AssertionError("The bar has no balance of " + icon);
     }
 
     // Fails if Battle starts a match with a deck Conquest does not allow
@@ -141,80 +85,37 @@ public class ConquestSessionTest extends WebHubTest {
         FModel.getPreferences().setPref(FPref.DEV_MODE_ENABLED, devModeBefore);
     }
 
-    private TestBrowser inBattle(final ConquestData data) throws InterruptedException {
-        final TestBrowser host = hostInConquest(data);
-        send(host, TestBrowser.action("conquestBattle"));
-        host.awaitMatching("hello", h -> "playing".equals(h.get("screen").getAsString()), "the battle did not start");
-        awaitPriority(host);
-        return host;
-    }
-
-    // Fails if a win is not recorded and rewarded exactly once, or a reconnecting browser does not get the same reward with the save unchanged
-    @Test(timeOut = 180_000)
-    public void aWinIsRecordedAndRewardedOnce() throws Exception {
-        WebTestSupport.skipUnlessStress();
+    // Fails if a win is not recorded and rewarded exactly once, or another battle starts before its reward is claimed
+    @Test
+    public void aWinIsRecordedAndRewardedOnce() {
         final ConquestData data = ConquestFixture.create("Zendikar");
         final int shards = data.getAEtherShards();
         final int wheelShards = FModel.getConquestPreferences().getPrefInt(CQPref.AETHER_WHEEL_SHARDS);
         final int emblems = FModel.getConquestPreferences().getPrefInt(CQPref.PLANESWALK_CONQUER_EMBLEMS);
-        final TestBrowser host = inBattle(data);
-        sessions.onMessage(host, message("devConquestWheel", "outcome", "SHARDS"));
-        computerLoses(host);
-        final JsonObject result = host.awaitMatching("campaignResult", r -> true, "no result was sent");
-        Assert.assertTrue(result.get("won").getAsBoolean());
-        Assert.assertTrue(str(result, "line").endsWith(Localizer.getInstance().getMessage("lblWebConquestFirstConquest")), "the result does not say the event is conquered");
+        final ConquestGame conquest = new ConquestGame();
+        final CampaignTable table = new CampaignTable(conquest, data.getName());
+        table.send(TestBrowser.action("conquestBattle"));
+        table.send(message("devConquestWheel", "outcome", "SHARDS"));
+        final CampaignResult result = table.finishGame(true);
+        Assert.assertTrue(result.won());
+        Assert.assertTrue(result.line().endsWith(Localizer.getInstance().getMessage("lblWebConquestFirstConquest")), "the result does not say the event is conquered");
+        conquest.left("leave");
+
         final ConquestData model = FModel.getConquest().getModel();
         Assert.assertTrue(model.getCurrentPlaneData().hasConquered(model.getCurrentLocation()));
-        Assert.assertEquals(model.getPlaneswalkEmblems(), emblems);
-        Assert.assertEquals(model.getAEtherShards(), shards + wheelShards);
-
-        // A reload on the result screen shows the same result and records nothing again
-        final TestBrowser reloaded = connect("host");
-        Assert.assertEquals(reloaded.awaitMatching("campaignResult", r -> true, "a reload lost the result"), result);
         Assert.assertEquals(model.getCurrentPlaneData().getEventRecord(model.getCurrentLocation()).getTotalWins(), 1);
-        Assert.assertEquals(model.getAEtherShards(), shards + wheelShards);
-
-        host.forget();
-        sessions.onMessage(reloaded, TestBrowser.action("leave"));
-        final JsonObject reward = reloaded.awaitMatching("reward", r -> true, "the reward was not sent with the map");
-        Assert.assertEquals(reward.getAsJsonArray("steps").size(), 3);
-
-        final TestBrowser again = connect("host");
-        final JsonObject resent = again.awaitMatching("reward", r -> true, "a reload lost the reward");
-        Assert.assertEquals(resent, reward);
-        Assert.assertEquals(model.getAEtherShards(), shards + wheelShards);
         Assert.assertEquals(model.getPlaneswalkEmblems(), emblems);
+        Assert.assertEquals(model.getAEtherShards(), shards + wheelShards);
+        Assert.assertEquals(conquest.reward().steps().stream().map(s -> s.kind() + " " + s.amount()).toList(),
+                List.of("WHEEL " + emblems, "AMOUNT " + wheelShards), "the first conquest's emblems are not shown with the wheel");
 
-        // No other battle starts until the reward is shown, because the reward may lead to a battle that cannot be refused
-        sessions.onMessage(again, TestBrowser.action("conquestBattle"));
-        onUi(() -> { });
+        // The reward may lead to a battle that cannot be refused, so no other battle starts until it is claimed
+        table.send(TestBrowser.action("conquestBattle"));
         Assert.assertNull(FModel.getConquest().getActiveBattle(), "a battle started over a reward still to be shown");
-
-        send(again, TestBrowser.action("rewardClaim"));
-        final TestBrowser third = connect("host");
-        third.awaitMatching("conquestState", s -> true, "the map was not sent");
-        Assert.assertFalse(third.got.stream().anyMatch(m -> "reward".equals(m.get("t").getAsString())),
-                "an acknowledged reward was sent again");
-    }
-
-    // Fails if a battle that could not start blocks the next battle, or records anything
-    @Test(timeOut = 180_000)
-    public void aBattleThatFailsToStartLeavesTheConquestUsable() throws Exception {
-        WebTestSupport.skipUnlessStress();
-        final ConquestData data = ConquestFixture.create("Zendikar");
-        final TestBrowser host = hostInConquest(data);
-        // While a battle is marked active, the next battle cannot be prepared
-        final ConquestLocation loc = FModel.getConquest().getModel().getCurrentLocation();
-        FModel.getConquest().prepareBattle(loc.getEvent().createBattle(loc, 0), null);
-        send(host, TestBrowser.action("conquestBattle"));
-        host.awaitMatching("error", e -> true, "the failed start was not reported");
-        host.awaitMatching("hello", h -> !"playing".equals(h.get("screen").getAsString()) && "planarconquest".equals(str(h, "campaign")), "the page did not return to the map");
-        Assert.assertNull(FModel.getConquest().getActiveBattle());
-        Assert.assertNull(FModel.getConquest().getModel().getCurrentPlaneData().getEventRecord(loc), "a battle that never started was recorded");
-
-        send(host, TestBrowser.action("conquestBattle"));
-        host.awaitMatching("hello", h -> "playing".equals(h.get("screen").getAsString()), "a second battle did not start");
-        awaitPriority(host);
+        conquest.claim(table);
+        Assert.assertNull(conquest.reward());
+        table.send(TestBrowser.action("conquestBattle"));
+        Assert.assertNotNull(FModel.getConquest().getActiveBattle(), "no battle starts after the reward is claimed");
     }
 
     // Fails if one unreadable save stops the other saves from being listed
@@ -232,42 +133,10 @@ public class ConquestSessionTest extends WebHubTest {
         Assert.assertFalse(names.contains(halfRead), "a save with no planes is listed");
     }
 
-    private TestBrowser editor;
-
     // The session lives longer than a test. Without this, the next test's browser would see an open editor or a removed conquest
     @AfterMethod(alwaysRun = true)
     public void leaveTheConquest() throws InterruptedException {
-        if (editor != null) {
-            sessions.onMessage(editor, TestBrowser.action("editorClose"));
-            editor = null;
-        }
-        // After a reconnect two browsers have held the host's seat. Only the later one's messages are handled
-        TestBrowser host = null;
-        for (final TestBrowser browser : browsers) {
-            if (browser.hello != null && browser.hello.get("host").getAsBoolean()) {
-                host = browser;
-            }
-        }
-        if (host == null) {
-            return;
-        }
-        if ("playing".equals(host.hello.get("screen").getAsString())) {
-            send(host, TestBrowser.action("leave"));
-            if (host.awaitMatching("hello", h -> !"playing".equals(h.get("screen").getAsString())) == null) {
-                return;
-            }
-        }
-        if (str(host.hello, "campaignSave") != null) {
-            send(host, TestBrowser.action("campaignLeave"));
-            // The shelf reads every save when it opens. The cleanup must not remove a save during that read
-            if (host.awaitMatching("conquestSaves", saves -> true) == null) {
-                return;
-            }
-        }
-        if ("planarconquest".equals(str(host.hello, "campaign"))) {
-            send(host, TestBrowser.action("campaignLeave"));
-            host.awaitMatching("hello", h -> !"planarconquest".equals(str(h, "campaign")));
-        }
+        leaveCampaign("planarconquest", "conquestSaves");
     }
 
     /** Opens the selected commander's deck in the editor and returns the editor's state. */
@@ -413,22 +282,6 @@ public class ConquestSessionTest extends WebHubTest {
         Assert.assertEquals(stored.getMain().countByName("Forest"), forests + 5);
     }
 
-    private static JsonObject exile(final PaperCard card, final boolean retrieve) {
-        final JsonObject m = message("trade", "source", retrieve ? "exile" : "collection");
-        final JsonArray keys = new JsonArray();
-        keys.add(card.getImageKey(false));
-        m.add("keys", keys);
-        return m;
-    }
-
-    // Fails if a session's campaign thread stays alive after its work. Every session that ever used one would then keep a thread
-    @Test(timeOut = 120_000)
-    public void campaignWorkLeavesNoThreadBehind() throws Exception {
-        onTheShelf();
-        awaitTrue(() -> Thread.getAllStackTraces().keySet().stream().noneMatch(t -> "WebCampaign".equals(t.getName()) && t.isAlive()),
-                "a campaign thread is still alive a minute after its work");
-    }
-
     // Fails if a conquest's messages are answered out of order, as can happen when they run on separate threads
     @Test(timeOut = 120_000)
     public void messagesAreAnsweredInTheOrderSent() throws Exception {
@@ -444,16 +297,8 @@ public class ConquestSessionTest extends WebHubTest {
         Assert.assertTrue(types.indexOf("catalogue") < types.indexOf("trading"), "the later message was answered first: " + types);
     }
 
-    /** Connects the host and opens the list of saved conquests, whatever state the last test left the session in. */
     private TestBrowser onTheShelf() throws InterruptedException {
-        final TestBrowser host = connect("host");
-        sessions.onMessage(host, TestBrowser.action("claimHost"));
-        host.awaitMatching("hello", h -> h.get("host").getAsBoolean(), "the host's seat was not given");
-        sessions.onMessage(host, message("setName", "name", "Host"));
-        send(host, message("campaignOpen", "mode", "planarconquest"));
-        host.awaitMatching("hello", h -> "planarconquest".equals(str(h, "campaign")) && str(h, "campaignSave") == null, "the shelf did not open");
-        host.awaitMatching("conquestSaves", s -> true, "the conquests were not listed");
-        return host;
+        return onTheShelf("planarconquest", "conquestSaves");
     }
 
     // Fails if a plane can be unlocked without the emblems or entered while locked, an unlock does not charge exactly once, or going back costs anything

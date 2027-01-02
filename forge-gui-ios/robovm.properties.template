@@ -1,5 +1,5 @@
-# Marketing version (CFBundleShortVersionString) — keep in sync with the pom.xml versionCode.
-app.version=2.0.14
+# Marketing version (CFBundleShortVersionString). ios-pipeline.sh sets it from the root pom.xml versionCode on every run.
+app.version=0.0
 app.id=@APP_ID@
 app.mainclass=forge.ios.Main
 app.executable=forge.ios.Main

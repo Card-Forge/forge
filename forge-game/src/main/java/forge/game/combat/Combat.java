@@ -82,7 +82,11 @@ public class Combat {
     public Combat(Combat combat, IEntityMap map) {
         playerWhoAttacks = map.map(combat.playerWhoAttacks);
         for (GameEntity entry : combat.attackableEntries.get()) {
-            attackableEntries.get().add(map.map(entry));
+            // a planeswalker that was a token and has left the game is no longer there to be attacked
+            final GameEntity mapped = map.mapIfPresent(entry);
+            if (mapped != null) {
+                attackableEntries.get().add(mapped);
+            }
         }
 
         HashMap<AttackingBand, AttackingBand> bandsMap = new HashMap<>();
@@ -772,8 +776,7 @@ public class Combat {
                 Player assigningPlayer = blocker.getController();
 
                 Player defender = null;
-                boolean divideCombatDamageAsChoose = blocker.hasKeyword("You may assign CARDNAME's combat damage divided as you choose among " +
-                        "defending player and/or any number of creatures they control.")
+                boolean divideCombatDamageAsChoose = blocker.hasDivideCombatDamage()
                         && blocker.getController().getController().confirmStaticApplication(blocker, PlayerActionConfirmMode.AlternativeDamageAssignment,
                         Localizer.getInstance().getMessage("lblAssignCombatDamageAsChoose",
                                 blocker.getTranslatedName()), null);
@@ -862,8 +865,7 @@ public class Combat {
             boolean trampler = attacker.hasKeyword(Keyword.TRAMPLE);
             if (!assignToPlayer) {
                 divideCombatDamageAsChoose = getDefendersCreatures().size() > 0 &&
-                        attacker.hasKeyword("You may assign CARDNAME's combat damage divided as you choose among " +
-                                "defending player and/or any number of creatures they control.")
+                        attacker.hasDivideCombatDamage()
                         && assigningPlayer.getController().confirmStaticApplication(attacker, PlayerActionConfirmMode.AlternativeDamageAssignment,
                         Localizer.getInstance().getMessage("lblAssignCombatDamageAsChoose",
                                 attacker.getTranslatedName()), null);

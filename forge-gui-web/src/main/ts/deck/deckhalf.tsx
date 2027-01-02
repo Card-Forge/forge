@@ -4,7 +4,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { flyingFor, land } from '../flight';
 import { drawHand, drawOneMore, headingText, regroup, type GroupBy } from './decklist';
-import { artUrl, hideBroken, imageUrl, smallImage } from '../images';
+import { decorArtUrl, hideBroken, imageUrl, smallImage } from '../images';
 import { Curve, useDeckView } from './deckview';
 import { Pip, Pips, SymbolText } from '../symbols';
 import type { Actions } from '../actions';
@@ -70,19 +70,19 @@ export function DeckHalf({ actions, state, handlers, check, tools, adding, addTo
         ? <Stack key={c.name} card={c} zone="Main" takeOut={() => takeOut(c.name, 'Main')} landed={state.landed === c.name} handlers={handlers}
           marked={marks?.get(c.name)} mark={marks && (() => mark(c))} />
         : <Line key={c.name} card={c} zone="Main" takeOut={() => takeOut(c.name, 'Main')} landed={state.landed === c.name} actions={actions} handlers={handlers}
-          mainOnly={!!state.collection} marked={marks?.get(c.name)} mark={marks && (() => mark(c))} />)}
+          mainOnly={state.mainOnly} marked={marks?.get(c.name)} mark={marks && (() => mark(c))} />)}
     </div>
   );
   return (
     <section class="deck-half" data-list>
       {/* A card dropped anywhere on the heading becomes the commander */}
-      <div class={hasCommander ? 'deck-head with-commander' : 'deck-head'} data-zone={hasCommander && !!!state.collection ? 'Commander' : undefined}>
+      <div class={hasCommander ? 'deck-head with-commander' : 'deck-head'} data-zone={hasCommander && !state.mainOnly ? 'Commander' : undefined}>
         {hasCommander && <Commanders actions={actions} state={state} handlers={handlers} />}
         <div class="deck-about">
           <h3>{state.name} <span class="pips"><Pips colors={state.identity} /></span></h3>
           <p class="sizes">{state.limited
             ? t('lblWebEditorSizesLimited', state.stats.total, state.stats.lands, state.stats.sideboard)
-            : !!state.collection ? t('lblWebFinderSizesNoSideboard', state.stats.main, state.stats.lands)
+            : state.mainOnly ? t('lblWebFinderSizesNoSideboard', state.stats.main, state.stats.lands)
             : t('lblWebEditorSizes', state.stats.total, state.stats.sideboard, state.stats.lands)}</p>
           {!state.verdict ? <p class="verdict yes">{t('lblWebEditorLegalFor', state.check)}</p>
             : !strip && <p class="verdict no">{state.verdict} {flagged && <button class="link" onClick={showProblems}>{t('lblWebEditorShowThem')}</button>}</p>}
@@ -118,7 +118,7 @@ export function DeckHalf({ actions, state, handlers, check, tools, adding, addTo
             : twoColumns(groups).map((column, i) => <div key={i}>{column.map(g => group(g))}</div>)}
         </div>
       </div>
-      {!state.limited && !!!state.collection && <div class="zone side-zone" data-zone="Sideboard">
+      {!state.limited && !state.mainOnly && <div class="zone side-zone" data-zone="Sideboard">
         <h4><span class="zn">{t('lblSideboard')}</span><span class="count">{state.stats.sideboard}</span></h4>
         {cards
           ? (
@@ -235,8 +235,8 @@ function AddSection({ sections, addTo }: { sections: EditorSection[]; addTo: (se
 
 /** The commanders' cards at the start of the deck's heading, or an empty outline until one is chosen. */
 function Commanders({ actions, state, handlers }: { actions: Actions; state: EditorState; handlers: CardHandlers }) {
-  // A collection's deck keeps the commander it was made for. It cannot be dragged out or changed
-  const kept = !!state.collection;
+  // A main-only deck keeps the commander it was made for. It cannot be dragged out or changed
+  const kept = state.mainOnly;
   if (!state.commanders.length) {
     return <span class="card-outline cmd-card" title={t('lblWebEditorChooseCommanderHint')}>{t('lblCommander')}</span>;
   }
@@ -365,7 +365,7 @@ const SEARCH_FROM = 8;
 function LandStrip({ code }: { code: string }) {
   return (
     <span class="land-strip">
-      {FIVE_BASICS.map(l => <span key={l}><img loading="lazy" alt="" src={`${artUrl(`c:${l}|${code}|1`)}&auto=1`} onError={hideBroken} /></span>)}
+      {FIVE_BASICS.map(l => <span key={l}><img loading="lazy" alt="" src={decorArtUrl(`c:${l}|${code}|1`)} onError={hideBroken} /></span>)}
     </span>
   );
 }

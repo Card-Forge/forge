@@ -2,12 +2,9 @@ package forge.gamemodes.quest;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 
 import com.google.common.collect.ImmutableList;
 
-import forge.PlayerIdentity;
-import forge.deck.Deck;
 import forge.deck.DeckGroup;
 import forge.game.GameType;
 import forge.game.player.RegisteredPlayer;
@@ -18,7 +15,6 @@ import forge.gamemodes.quest.QuestEventDraft.QuestDraftFormat;
 import forge.gamemodes.quest.data.QuestAchievements;
 import forge.gamemodes.quest.data.QuestPreferences;
 import forge.gamemodes.tournament.Tournament;
-import forge.gamemodes.tournament.TournamentField;
 import forge.gamemodes.tournament.TournamentRunner;
 import forge.gamemodes.tournament.system.TournamentPairing;
 import forge.gui.FThreads;
@@ -155,7 +151,6 @@ public class QuestTournamentController implements TournamentRunner.Host, IHasFor
 
             if (draft.getPlayerPlacement() == 1) {
                 SOptionPane.showMessageDialog(localizer.getMessage("lblForPlacing") + placement + localizer.getMessage("lblHaveBeAwardToken"), localizer.getMessage("lblBonusToken"), FSkinProp.ICO_QUEST_NOTES);
-                FModel.getQuest().getAchievements().addDraftToken();
             }
 
         }
@@ -357,13 +352,7 @@ public class QuestTournamentController implements TournamentRunner.Host, IHasFor
     public boolean cancelDraft() {
         if (SOptionPane.showConfirmDialog(localizer.getMessage("lblLeaveDraftConfirm"), localizer.getMessage("lblLeaveDraft") + "?", localizer.getMessage("lblLeave"), localizer.getMessage("lblCancel"), false)) {
             drafting = false;
-
-            QuestController quest = FModel.getQuest();
-            QuestEventDraft draft = quest.getAchievements().getCurrentDraft();
-            quest.getAssets().addCredits(draft.getEntryFee());
-            quest.getAchievements().deleteDraft(draft);
-            quest.save();
-
+            FModel.getQuest().getAchievements().getCurrentDraft().cancel();
             return true;
         }
         return false;
@@ -399,22 +388,12 @@ public class QuestTournamentController implements TournamentRunner.Host, IHasFor
             return;
         }
 
-        final DeckGroup group = FModel.getQuest().getDraftDecks().get(QuestEventDraft.DECK_NAME);
         final QuestEventDraft draft = FModel.getQuest().getAchievements().getCurrentDraft();
-        final Tournament tournament = draft.getTournament();
-        if (runner == null || runner.isClosed() || runner.tournament() != tournament) {
-            final List<Deck> decks = new ArrayList<>();
-            decks.add(group.getHumanDeck());
-            decks.addAll(group.getAiDecks());
-            final List<PlayerIdentity> players = new ArrayList<>();
-            players.add(GamePlayerUtil.getGuiPlayer().getIdentity());
-            for (int i = 0; i < group.getAiDecks().size(); i++) {
-                players.add(new PlayerIdentity(draft.getAINames()[i], draft.getAIIcons()[i], i + 1, ""));
-            }
-            runner = new TournamentRunner(new TournamentField(tournament, players, GameType.QuestDraft, Set.of(), decks), this);
+        if (runner == null || runner.isClosed() || runner.tournament() != draft.getTournament()) {
+            runner = new TournamentRunner(draft.createField(GamePlayerUtil.getGuiPlayer().getIdentity()), this);
         }
         // The player can edit their deck between matches
-        runner.field().change(0, group.getHumanDeck());
+        runner.field().change(0, FModel.getQuest().getDraftDecks().get(QuestEventDraft.DECK_NAME).getHumanDeck());
 
         runner.ready(0);
         if (FModel.getQuestPreferences().getPrefInt(QuestPreferences.QPref.SIMULATE_AI_VS_AI_RESULTS) == 1 || GuiBase.getInterface().isLibgdxPort()) {

@@ -12,7 +12,6 @@ import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.model.FModel;
 import forge.player.PlayerControllerHuman;
 import org.testng.Assert;
-import org.testng.SkipException;
 
 import java.util.HashSet;
 import java.util.Map;
@@ -36,6 +35,9 @@ public final class WebTestSupport {
                 prefs.setPref(FPref.UI_MATCHES_PER_GAME, "3");
                 prefs.setPref(FPref.UI_ENABLE_SOUNDS, true);
                 prefs.setPref(FPref.UI_VOL_SOUNDS, "100");
+                // Its time limits make the computer's plays depend on the machine's speed
+                prefs.setPref(FPref.MATCH_AI_FLAT_MONTE_CARLO, false);
+                prefs.setPref(FPref.UI_ENABLE_ONLINE_IMAGE_FETCHER, false);
                 return null;
             }, false);
         }
@@ -70,13 +72,6 @@ public final class WebTestSupport {
                 "keys only in incremental " + onlyIncremental + ", only in fresh " + onlyFresh);
         for (final Map.Entry<Integer, JsonObject> e : fresh.entrySet()) {
             Assert.assertEquals(incremental.get(e.getKey()), e.getValue(), "object " + e.getKey());
-        }
-    }
-
-    /** Skips a slow test unless -Drun.stress.tests=true is set. Forge's other network tests use the same switch. */
-    static void skipUnlessStress() {
-        if (!"true".equalsIgnoreCase(System.getProperty("run.stress.tests"))) {
-            throw new SkipException("Slow test skipped. Use -Drun.stress.tests=true to run.");
         }
     }
 }

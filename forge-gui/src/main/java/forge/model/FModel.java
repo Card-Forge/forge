@@ -273,8 +273,10 @@ public final class FModel {
     private static final Supplier<IStorage<CardBlock>> blocks = Suppliers.memoize(
             () -> (IStorage<CardBlock>) new StorageBase<CardBlock>("Block definitions", new CardBlock.Reader(
                     ForgeConstants.BLOCK_DATA_DIR + "blocks.txt", getMagicDb().getEditions())));
-    private static final Supplier<IStorage<CardBlock>> fantasyBlocks = Suppliers.memoize(() -> new StorageBase<>("Custom blocks", new CardBlock.Reader(ForgeConstants.BLOCK_DATA_DIR + "fantasyblocks.txt", getMagicDb().getEditions())));
-    private static final Supplier<IStorage<ThemedChaosDraft>> themedChaosDrafts = Suppliers.memoize(() -> new StorageBase<>("Themed Chaos Drafts", new ThemedChaosDraft.Reader(ForgeConstants.BLOCK_DATA_DIR + "chaosdraftthemes.txt")));
+    private static final Supplier<IStorage<CardBlock>> fantasyBlocks = Suppliers.memoize(() -> loadWithUserFile("Custom blocks", "fantasyblocks.txt",
+            path -> new CardBlock.Reader(path, getMagicDb().getEditions())));
+    private static final Supplier<IStorage<ThemedChaosDraft>> themedChaosDrafts = Suppliers.memoize(() -> loadWithUserFile("Themed Chaos Drafts", "chaosdraftthemes.txt",
+            ThemedChaosDraft.Reader::new));
     private static final Supplier<IStorage<ConquestPlane>> planes = Suppliers.memoize(() -> new StorageBase<>("Conquest planes", new ConquestPlane.Reader(ForgeConstants.CONQUEST_PLANES_DIR + "planes.txt")));
     private static final Supplier<IStorage<QuestWorld>> worlds = Suppliers.memoize(() -> {
         final Map<String, QuestWorld> standardWorlds = new QuestWorld.Reader(ForgeConstants.QUEST_WORLD_DIR + "worlds.txt").readAll();
@@ -647,6 +649,19 @@ public final class FModel {
 
     public static GameFormat.Collection getFormats() {
         return formats.get();
+    }
+
+    /** Entries in the user's copy of a block data file are added to the stock ones and replace those with the same key. */
+    private static <T> IStorage<T> loadWithUserFile(final String name, final String fileName, final Function<String, IItemReader<T>> reader) {
+        final Map<String, T> items = reader.apply(ForgeConstants.BLOCK_DATA_DIR + fileName).readAll();
+        final String userFile = ForgeConstants.USER_CUSTOM_BLOCK_DATA_DIR + fileName;
+        try {
+            items.putAll(reader.apply(userFile).readAll());
+        } catch (final RuntimeException ex) {
+            System.err.println("Could not load " + userFile);
+            ex.printStackTrace();
+        }
+        return new StorageBase<>(name, ForgeConstants.BLOCK_DATA_DIR + fileName, items);
     }
 
     public static IStorage<CardBlock> getFantasyBlocks() {

@@ -4,6 +4,8 @@ import com.google.gson.JsonObject;
 import forge.util.IHasForgeLog;
 import forge.web.protocol.ToBrowser.HostChoice;
 import forge.web.protocol.ToBrowser.HostChoiceKind;
+import forge.web.protocol.ToBrowser.HostLook;
+import forge.web.protocol.ToBrowser.HostOption;
 import forge.web.protocol.MessageJson;
 
 import java.util.List;
@@ -51,11 +53,20 @@ final class HostQuestions implements IHasForgeLog {
         }
     }
 
-    /** Asks the browser to pick from a list and waits. When images is given, each option is shown as a picture of the kind pictured names, a card or a pack. Returns the chosen indices, or null when nobody answers. */
-    List<Integer> ask(final HostChoiceKind kind, final String title, final String message, final List<String> options, final int min, final int max,
-            final List<String> images, final String pictured) {
+    /** Asks the browser to press one of a few buttons and waits. chosen is the default button. Returns the button's index in a list, or null when nobody answers. */
+    List<Integer> confirm(final String title, final String message, final List<String> buttons, final int chosen) {
+        return ask(HostChoiceKind.confirm, title, message, new HostOptions(HostLook.text, buttons.stream().map(HostOption::named).toList()), 1, 1, chosen);
+    }
+
+    /** Asks the browser to pick from a list and waits. chosen is the option selected at first, or null. Returns the chosen indices, or null when nobody answers. */
+    List<Integer> choose(final String title, final String message, final HostOptions options, final int min, final int max, final Integer chosen) {
+        return ask(HostChoiceKind.choices, title, message, options, min, max, chosen);
+    }
+
+    private List<Integer> ask(final HostChoiceKind kind, final String title, final String message, final HostOptions options, final int min, final int max,
+            final Integer chosen) {
         final int id = nextId.incrementAndGet();
-        final HostChoice request = new HostChoice(id, kind, title, message, min, max, options, images, pictured);
+        final HostChoice request = new HostChoice(id, kind, title, message, min, max, options.look(), options.options(), chosen);
         final CompletableFuture<List<Integer>> answer = new CompletableFuture<>();
         open.put(id, answer);
         pending.put(id, request);

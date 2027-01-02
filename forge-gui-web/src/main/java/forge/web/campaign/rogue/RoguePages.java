@@ -526,8 +526,7 @@ final class RoguePages {
     }
 
     private static DeckDetails details(final String key, final String name, final Deck deck) {
-        return new DeckDetails(key, name, null, DeckFacts.colors(deck), DeckFacts.stats(deck), CardCatalog.groups(deck.getMain(), DeckCatalog.NO_FLAGS),
-                List.of(), null, 0, null, null, null);
+        return DeckCatalog.campaignDeck(key, name, null, DeckFacts.colors(deck), deck);
     }
 
     private static RogueMap map(final RogueFlow flow, final RogueRun run, final RogueMetaProgress progress, final RogueBattle.Held held) {

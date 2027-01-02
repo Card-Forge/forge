@@ -335,12 +335,12 @@ public final class DeckEditor {
         final CardPool source = from != null ? deck.get(from) : commanderDraft() ? holding(name) : null;
         final PaperCard card = source != null ? source.find(c -> c.getName().equals(name))
                 : commanderDraft() ? (isFreeCommander(name) ? FModel.getMagicDb().getCommonCards().getCard(name) : null)
-                : printingFor(name);
+                : collection == null ? printingFor(name) : ownedByName().get(name);
         if (card == null && commanderDraft()) {
             return Localizer.getInstance().getMessage("lblWebEditorNoneInPool", String.valueOf(name));
         }
         if (card == null) {
-            return Localizer.getInstance().getMessage("lblWebEditorNoSuchCard", String.valueOf(name));
+            return Localizer.getInstance().getMessage(collection == null ? "lblWebEditorNoSuchCard" : NOT_OWNED, String.valueOf(name));
         }
         final CardRules rules = card.getRules();
         if (!df.isAllowedCommander(rules, Legality.enforced()) && !(df.hasSignatureSpell() && rules.canBeSignatureSpell())) {
@@ -590,9 +590,12 @@ public final class DeckEditor {
     /** Replaces the deck's cards with another deck's cards. The deck keeps its name and save location. */
     String replaceAll(final Deck other) {
         if (collection != null) {
-            // Only the main deck is replaced, and only with cards the collection can supply
+            // Only the sections that can change are replaced, and only with cards the collection can supply
             return change(null, () -> {
                 deck.getMain().clear();
+                if (!collection.mainOnly()) {
+                    deck.getOrCreate(DeckSection.Sideboard).clear();
+                }
                 addCards(other);
             });
         }
@@ -618,7 +621,7 @@ public final class DeckEditor {
                 DeckFacts.stats(deck), legality.verdict(), !undo.isEmpty(), landed,
                 limited(), landSet, limited() || collection == null ? LandSets.ALL
                         : collection.landSets().apply(deck).stream().map(e -> new Edition(e.getCode(), e.getName())).toList(),
-                collection == null ? null : collection.owner(), fixed(), sections(legality), removals(), formats());
+                collection == null ? null : collection.owner(), fixed(), collection != null && collection.mainOnly(), sections(legality), removals(), formats());
     }
 
     /** The deck checked against each entry of the format menu. A pool, a fixed deck or a planar deck keeps to its own rules, so it gets none. */
@@ -747,6 +750,7 @@ public final class DeckEditor {
                     g.storage().add(group);
                 }
                 saved = true;
+                g.saved().run();
                 return null;
             }
             if (target instanceof Run r) {
@@ -1010,9 +1014,9 @@ public final class DeckEditor {
         }
     }
 
-    /** Whether a collection's deck keeps this section unchanged. Only its main deck changes. */
+    /** Whether a collection's deck keeps this section unchanged. */
     private boolean fixedSection(final DeckSection section) {
-        return collection != null && section != DeckSection.Main;
+        return collection != null && collection.mainOnly() && section != DeckSection.Main;
     }
 
     /** Whether this is a basic land that a collection's deck takes without owning it. */
@@ -1074,8 +1078,8 @@ public final class DeckEditor {
     record Device(String id) implements Target {
     }
 
-    /** A sealed or draft pool. The deck is the human deck of the group with its name, and the group's opponents stay unchanged. */
-    record Group(IStorage<DeckGroup> storage) implements Target {
+    /** A sealed or draft pool. The deck is the human deck of the group with its name, and the group's opponents stay unchanged. saved runs after each save. */
+    record Group(IStorage<DeckGroup> storage, Runnable saved) implements Target {
     }
 
     /** A game mode or tournament that keeps the deck in its own state. save is given a copy of the deck after each change. */
@@ -1084,11 +1088,11 @@ public final class DeckEditor {
 
     /**
      * A game mode's own cards, which a deck of that mode is built from. cards is read at each use, and saved runs after each save.
-     * seen runs when the editor closes, because the player has now seen the new cards. Only the deck's main section changes.
+     * seen runs when the editor closes, because the player has now seen the new cards. mainOnly keeps every section but the main deck unchanged.
      * rules, or null, limits what may be taken out. Such a deck is not checked against its format.
      */
     public record Collection(String owner, Supplier<CardPool> cards, Predicate<PaperCard> isNew, Runnable seen,
-            Function<Deck, List<CardEdition>> landSets, Runnable saved, Rules rules) {
+            Function<Deck, List<CardEdition>> landSets, Runnable saved, boolean mainOnly, Rules rules) {
     }
 
     /** A collection's rules for taking cards out of the main deck. */

@@ -170,7 +170,7 @@ public final class RogueGame implements Campaign, IHasForgeLog {
         final RunDeckRules rules = new RunDeckRules(run);
         final DeckEditor.Collection collection = new DeckEditor.Collection(Localizer.getInstance().getMessage("lblRogueCommander"), CardPool::new,
                 c -> false, () -> { }, deck -> run.basicLands().stream().map(c -> StaticData.instance().getEditions().get(c.getEdition()))
-                .distinct().collect(Collectors.toList()), () -> { }, rules);
+                .distinct().collect(Collectors.toList()), () -> { }, true, rules);
         h.decks().openCollectionDeck(run.getCurrentDeck(), new DeckEditor.Run(deck -> {
             final String failed = rules.save(deck);
             if (failed != null) {
@@ -302,7 +302,8 @@ public final class RogueGame implements Campaign, IHasForgeLog {
         }
     }
 
-    private void announce(final ISkinImage image, final String message, final String title) {
+    @Override
+    public void announced(final ISkinImage image, final String message, final String title) {
         announce("unlock", title, message, image instanceof CardImage c ? c.card().getImageKey(false) : null);
     }
 
@@ -436,7 +437,6 @@ public final class RogueGame implements Campaign, IHasForgeLog {
      */
     @Override
     public void opening(final String save, final Host h, final Runnable then) {
-        h.session().ui().setAnnouncer(this::announce);
         if (h != host) {
             host = h;
             // The server may have been stopped during a battle, which nobody can leave now

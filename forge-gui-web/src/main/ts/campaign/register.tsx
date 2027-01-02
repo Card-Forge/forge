@@ -3,7 +3,7 @@ import { Kind } from '../menu';
 import { t } from '../text';
 import { modes } from './modes';
 import type { Model } from '../model';
-import type { CampaignBar, CampaignPrefs, CampaignResult, CampaignStats, Reward, Trading } from '../protocol';
+import type { CampaignBar, CampaignPrefs, CampaignResult, CampaignStats, Reward, TradePick, Trading } from '../protocol';
 
 declare module '../model' {
   interface Model {
@@ -35,8 +35,8 @@ interface CampaignActions {
   campaignPref(key: string, value: string): void;
   /** Requests the sizes of the lists a campaign trades between. */
   trading(): void;
-  /** Trades the cards with these image keys out of the list for that source. */
-  trade(source: string, keys: string[]): void;
+  /** Trades the picks out of the list for that source. */
+  trade(source: string, picks: TradePick[]): void;
 }
 
 declare module '../actions' {
@@ -48,12 +48,6 @@ const NO_CAMPAIGN = { campaignBar: null, reward: null, trading: null, campaignSt
 
 /** The messages that are only stored in the campaign field of the same name. */
 const STORED = ['campaignBar', 'campaignResult', 'reward', 'trading', 'campaignStats', 'campaignPrefs'];
-
-/** The campaign modes still to come to this client. Each is shown after the ones it has, and cannot be opened. */
-const SOON = [
-  { id: 'quest', name: 'lblQuestMode', blurb: 'lblWebQuestBlurb', art: "c:Explorer's Scope|CMM|1",
-    icon: <><path d="M13 42V7" /><path d="M13 9h22l-6 7 6 7H13" /></> },
-] as const;
 
 const openMode = (model: Model) => modes().find(m => m.mode === model.campaign);
 
@@ -98,7 +92,7 @@ registerCampaigns({
       campaignPrefs: () => send({ t: 'campaignPrefs' }),
       campaignPref: (key, value) => send({ t: 'campaignPref', key, value }),
       trading: () => send({ t: 'trading' }),
-      trade: (source, keys) => send({ t: 'trade', source, keys }),
+      trade: (source, picks) => send({ t: 'trade', source, picks }),
     };
     return Object.assign(shared, ...modes().map(m => m.actions(send, model, schedule)));
   },
@@ -116,10 +110,11 @@ registerCampaigns({
           <Kind key={mode} id={mode} icon={tile.icon} artKey={tile.art} name={t(tile.name)} blurb={t(tile.blurb)}
             onClick={() => actions.campaignOpen(mode)} />
         ))}
-        {SOON.map(m => <Kind key={m.id} id={m.id} icon={m.icon} artKey={m.art} name={t(m.name)} blurb={t(m.blurb)} soon={t('lblWebComingSoon')} />)}
       </div>
     </>
   ),
+
+  draft: model => (model.campaignSave ? openMode(model)?.draft ?? null : null),
 
   ending: (model, actions) => {
     if (!model.campaignSave) return null;
@@ -136,7 +131,7 @@ registerCampaigns({
       detail: result.detail ?? null,
       buttons: panel => result.buttons.forEach((b, i) => {
         // An action of the mode's own leaves the match with it as the choice
-        panel.add(b.label, b.primary, does[b.action] ?? (() => actions.leave(b.action)), b.disabled);
+        panel.add(b.label, b.primary, does[b.action] ?? (() => actions.leave(b.action)), b.disabled, b.confirm);
         if (i === 0) panel.add(t('lblReconnectViewBattlefield'), false, panel.view);
       }),
     };

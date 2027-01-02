@@ -1,5 +1,8 @@
 package forge.adventure.util;
 
+import com.badlogic.gdx.Application;
+import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.Graphics.DisplayMode;
 import forge.Forge;
 import forge.adventure.data.SettingData;
 import forge.gui.GuiBase;
@@ -13,7 +16,7 @@ import java.util.List;
 /**
  * The desktop display modes offered in the settings menus. They're stored as the fullScreen and borderlessFullScreen
  * settings, which the launcher reads before the preferences load, and mirrored to their preferences.
- * Each mode takes effect the next time the game starts.
+ * Desktop applies a change at once; the launcher reads the same settings on the next start.
  */
 public enum WindowMode {
     WINDOWED("lblWindowed"),
@@ -76,5 +79,31 @@ public enum WindowMode {
         FModel.getPreferences().setPref(FPref.UI_FULLSCREEN_MODE, settings.fullScreen);
         FModel.getPreferences().setPref(FPref.UI_BORDERLESS_FULLSCREEN, settings.borderlessFullScreen);
         FModel.getPreferences().save();
+        applyToWindow();
+    }
+
+    // resizes the running desktop window to match the saved mode and video mode
+    public static void applyToWindow() {
+        if (Gdx.app.getType() != Application.ApplicationType.Desktop)
+            return;
+        WindowMode mode = getCurrent();
+        Forge.setBorderlessFullscreen(mode == BORDERLESS);
+        DisplayMode display = Gdx.graphics.getDisplayMode();
+        // Linux borderless is really fullscreen, so as in the launcher it must not minimize on focus loss
+        Forge.getDeviceAdapter().setAutoIconify(!(mode == BORDERLESS && OperatingSystem.isUnix()));
+        if (mode == FULLSCREEN || (mode == BORDERLESS && OperatingSystem.isUnix())) {
+            Gdx.graphics.setFullscreenMode(display);
+        } else if (mode == BORDERLESS) {
+            Gdx.graphics.setUndecorated(true);
+            Gdx.graphics.setWindowedMode(display.width, display.height);
+        } else {
+            SettingData settings = Config.instance().getSettingData();
+            int longSide = Math.max(settings.width, settings.height);
+            int shortSide = Math.min(settings.width, settings.height);
+            Gdx.graphics.setUndecorated(false);
+            Gdx.graphics.setWindowedMode(Forge.isPortraitMode ? shortSide : longSide,
+                    Forge.isPortraitMode ? longSide : shortSide);
+        }
+        Forge.updateMouseConfine();
     }
 }

@@ -71,7 +71,6 @@
         <module>forge-gui-desktop</module>
         <module>forge-lda</module>
         <module>adventure-editor</module>
-        <module>forge-gui-android</module>
         <module>forge-launcher</module>
         <module>forge-installer</module>
     </modules>
@@ -384,6 +383,28 @@
           To include it in a reactor build explicitly, activate this profile:
               mvn -Pios ...
         -->
+        <profile>
+            <id>android-sdk-env</id>
+            <activation>
+                <property>
+                    <name>env.ANDROID_HOME</name>
+                </property>
+            </activation>
+            <modules>
+                <module>forge-gui-android</module>
+            </modules>
+        </profile>
+        <profile>
+            <id>android-sdk-path</id>
+            <activation>
+                <property>
+                    <name>android.sdk.path</name>
+                </property>
+            </activation>
+            <modules>
+                <module>forge-gui-android</module>
+            </modules>
+        </profile>
         <profile>
             <id>ios</id>
             <modules>

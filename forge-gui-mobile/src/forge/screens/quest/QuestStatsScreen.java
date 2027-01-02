@@ -7,7 +7,6 @@ import forge.assets.FImage;
 import forge.assets.FSkinFont;
 import forge.assets.FSkinImage;
 import forge.gamemodes.quest.QuestUtil;
-import forge.gamemodes.quest.bazaar.QuestItemType;
 import forge.gamemodes.quest.bazaar.QuestPetController;
 import forge.gui.interfaces.IButton;
 import forge.gui.interfaces.ICheckBox;
@@ -113,8 +112,7 @@ public class QuestStatsScreen extends FScreen {
             if (!QuestUtil.checkActiveQuest(Forge.getLocalizer().getMessage("lblLaunchaZeppelin"))) {
                 return;
             }
-            FModel.getQuest().getAchievements().setCurrentChallenges(null);
-            FModel.getQuest().getAssets().setItemLevel(QuestItemType.ZEPPELIN, 2);
+            FModel.getQuest().launchZeppelin();
             update();
         });
     }

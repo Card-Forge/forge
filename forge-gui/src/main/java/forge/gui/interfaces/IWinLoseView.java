@@ -13,5 +13,8 @@ public interface IWinLoseView<T extends IButton> {
 
     void showRewards(Runnable runnable);
     void showCards(String title, List<PaperCard> cards);
+    default void showLostCards(String title, List<PaperCard> cards) {
+        showCards(title, cards);
+    }
     void showMessage(String message, String title, FSkinProp icon);
 }

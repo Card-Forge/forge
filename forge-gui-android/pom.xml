@@ -4,8 +4,6 @@
     <properties>
         <timestamp>${maven.build.timestamp}</timestamp>
         <maven.build.timestamp.format>yyyy-MM-dd HH:mm:ss</maven.build.timestamp.format>
-        <android.manifest.versionCodeUpdateFromVersion>true</android.manifest.versionCodeUpdateFromVersion>
-        <android.manifestMerger.versionDigits>2,2,4,2</android.manifestMerger.versionDigits>
         <packaging.type>jar</packaging.type>
         <build.min.memory>-Xms1024m</build.min.memory>
         <build.max.memory>-Xmx1536m</build.max.memory>
@@ -16,8 +14,9 @@
         <cardforge.user>user</cardforge.user>
         <cardforge.pass>pass</cardforge.pass>
         <cardforge.server>ftp.cardforge.org</cardforge.server>
-        <androidBuildTools>35.0.0</androidBuildTools>
-        <androidPlatform>35</androidPlatform>
+        <androidBuildTools>36.0.0</androidBuildTools>
+        <androidPlatform>36</androidPlatform>
+        <android.sdk.path>${env.ANDROID_HOME}</android.sdk.path>
     </properties>
 
     <parent>
@@ -58,9 +57,21 @@
                             <goal>timestamp-property</goal>
                         </goals>
                         <configuration>
-                            <!-- generate MonthDate code to month.date property -->
-                            <name>month.date</name>
-                            <pattern>MM.dd</pattern>
+                            <!-- generate build date to build.date property -->
+                            <name>build.date</name>
+                            <pattern>yyyy.MM.dd</pattern>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>version-code</id>
+                        <phase>initialize</phase>
+                        <goals>
+                            <goal>timestamp-property</goal>
+                        </goals>
+                        <configuration>
+                            <!-- Android refuses an update with a lower versionCode, and older builds went up to 200171231, so the hour is needed -->
+                            <name>android.manifestMerger.versionCode</name>
+                            <pattern>yyyyMMddHH</pattern>
                         </configuration>
                     </execution>
                     <execution>
@@ -74,7 +85,7 @@
                             <name>snapshot-version</name>
                             <value>${revision}</value>
                             <regex>-SNAPSHOT</regex>
-                            <replacement>-SNAPSHOT-${month.date}</replacement>
+                            <replacement>-SNAPSHOT-${build.date}</replacement>
                             <failIfNoMatch>false</failIfNoMatch>
                         </configuration>
                     </execution>
@@ -106,11 +117,11 @@
     </build>
     <dependencies>
         <dependency>
-            <groupId>org.robolectric</groupId>
-            <artifactId>android-all</artifactId>
-            <!-- update version: 16-robolectric-13921718 but needs to fix Android 16 Edge to edge enforcement -->
-            <version>15-robolectric-13954326</version>
-            <scope>provided</scope>
+            <groupId>com.google.android</groupId>
+            <artifactId>android</artifactId>
+            <version>${androidPlatform}</version>
+            <scope>system</scope>
+            <systemPath>${android.sdk.path}/platforms/android-${androidPlatform}/android.jar</systemPath>
         </dependency>
         <dependency>
             <groupId>de.cketti.fileprovider</groupId>
@@ -294,7 +305,7 @@
                                 <systemPath>${pom.basedir}/libs/sun-misc.jar</systemPath>
                             </dependency>
                         </dependencies>
-                        <version>4.6.5</version>
+                        <version>4.6.6</version>
                         <extensions>true</extensions>
                         <configuration>
                             <sign>
@@ -427,7 +438,7 @@
                                 <systemPath>${pom.basedir}/libs/sun-misc.jar</systemPath>
                             </dependency>
                         </dependencies>
-                        <version>4.6.5</version>
+                        <version>4.6.6</version>
                         <extensions>true</extensions>
                         <configuration>
                             <sign>
@@ -655,7 +666,7 @@
                                 <systemPath>${pom.basedir}/libs/sun-misc.jar</systemPath>
                             </dependency>
                         </dependencies>
-                        <version>4.6.5</version>
+                        <version>4.6.6</version>
                         <extensions>true</extensions>
                         <configuration>
                             <sign>
@@ -790,7 +801,7 @@
                                 <systemPath>${pom.basedir}/libs/sun-misc.jar</systemPath>
                             </dependency>
                         </dependencies>
-                        <version>4.6.5</version>
+                        <version>4.6.6</version>
                         <extensions>true</extensions>
                         <configuration>
                             <sign>
@@ -852,7 +863,6 @@
                                     <goal>manifest-update</goal>
                                 </goals>
                                 <configuration>
-                                    <versionCodeUpdateFromVersion>false</versionCodeUpdateFromVersion>
                                     <manifestApplicationLabel>Forge (dev)</manifestApplicationLabel>
                                     <manifestProviderAuthorities>
                                         <io.sentry.android.core.SentryInitProvider>${app.id.dev}.SentryInitProvider</io.sentry.android.core.SentryInitProvider>

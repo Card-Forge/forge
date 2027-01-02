@@ -23,9 +23,11 @@
 <link rel="stylesheet" href="css/editor.css">
 <link rel="stylesheet" href="css/import.css">
 <link rel="stylesheet" href="css/limited.css">
+<link rel="stylesheet" href="css/briefing.css">
 <link rel="stylesheet" href="css/draft.css">
 <link rel="stylesheet" href="css/campaign.css">
 <link rel="stylesheet" href="css/planarconquest.css">
+<link rel="stylesheet" href="css/quest.css">
 <link rel="stylesheet" href="css/rogue.css">
 <link rel="stylesheet" href="css/board.css">
 <link rel="stylesheet" href="css/hand.css">
@@ -46,8 +48,12 @@
   <section id="phase-strip"></section>
   <section id="me" class="seat"></section>
   <aside id="side" data-log="open" data-chat="shut">
+    <section class="side-panel" id="briefing-panel" hidden>
+      <button class="side-toggle" data-panel="briefing" data-text="lblWebBriefing"></button>
+      <div id="briefing"></div>
+    </section>
     <section class="side-panel" id="log-panel">
-      <button class="side-toggle" data-panel="log" data-text="lblLog"></button>
+      <div class="side-tabs"><button class="side-toggle" data-panel="log" data-text="lblLog"></button></div>
       <div id="log"></div>
     </section>
     <section class="side-panel" id="chat-panel" hidden>

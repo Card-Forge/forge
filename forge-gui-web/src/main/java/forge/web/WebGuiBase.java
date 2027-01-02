@@ -21,11 +21,9 @@ import forge.util.BuildInfo;
 import forge.util.FSerializableFunction;
 import forge.util.IHasForgeLog;
 import forge.util.ImageFetcher;
-import forge.web.images.Foil;
 import forge.web.images.SkinSprites;
 import forge.web.images.WebDownloads;
 import forge.web.images.WebImageFetcher;
-import forge.web.protocol.ToBrowser.HostChoiceKind;
 import forge.web.protocol.ToBrowser.Notice;
 import forge.web.protocol.MessageJson;
 import org.jupnp.DefaultUpnpServiceConfiguration;
@@ -49,13 +47,12 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /** Forge's interface to the program it runs in, implemented for the web. One "WebUI" thread takes the place of Swing's event thread. */
 public final class WebGuiBase implements IGuiBase, IHasForgeLog {
-    /** Forge asks for skin pictures, which the browser loads by itself, so every request gets this placeholder. */
-    private static final ISkinImage SKIN_IMAGE = new ISkinImage() { };
     private volatile Thread uiThread;
     private final ExecutorService ui = Executors.newSingleThreadExecutor(r -> {
         // Must not start with "Game": ThreadUtil.isGameThread is a name-prefix test
@@ -68,17 +65,23 @@ public final class WebGuiBase implements IGuiBase, IHasForgeLog {
     private final ImageFetcher imageFetcher = new WebImageFetcher();
     private volatile Consumer<JsonObject> noticeSink = notice -> { };
     private volatile Announcer announcer = (image, message, title) -> { };
+    private volatile BiConsumer<String, List<PaperCard>> cardsSink = (title, cards) -> { };
     private final HostQuestions hostQuestions = new HostQuestions();
     /** Set while a core game mode, such as a limited match, starts a match for the host's browser. */
     private volatile SoloTable soloTable;
 
-    /** What Forge announces with a picture, such as an unlocked commander. Nothing shows it unless a mode sets this. It is called on any thread. */
+    /** What Forge announces with a picture, such as an unlocked commander. Nothing shows it unless this is set. It is called on any thread. */
     public interface Announcer {
         void announce(ISkinImage image, String message, String title);
     }
 
     public void setAnnouncer(final Announcer announcer) {
         this.announcer = announcer;
+    }
+
+    /** Receives cards Forge shows outside a match, such as an opened booster, with their title. Nothing shows them unless this is set. */
+    public void setCardsSink(final BiConsumer<String, List<PaperCard>> sink) {
+        cardsSink = sink;
     }
 
     public void setNoticeSink(final Consumer<JsonObject> sink) {
@@ -181,7 +184,7 @@ public final class WebGuiBase implements IGuiBase, IHasForgeLog {
             noticeSink.accept(MessageJson.encode(new Notice(title, message, icon == FSkinProp.ICO_ERROR || icon == FSkinProp.ICO_WARNING)));
             return defaultOption;
         }
-        final List<Integer> answer = hostQuestions.ask(HostChoiceKind.confirm, title, message, options, 1, 1, null, null);
+        final List<Integer> answer = hostQuestions.confirm(title, message, options, defaultOption);
         if (answer != null && !answer.isEmpty()) {
             final int picked = answer.get(0);
             if (picked >= 0 && picked < options.size()) {
@@ -202,16 +205,9 @@ public final class WebGuiBase implements IGuiBase, IHasForgeLog {
     @Override
     public <T> List<T> getChoices(final String message, final int min, final int max, final Collection<T> choices, final Collection<T> selected, final FSerializableFunction<T, String> display) {
         final List<T> all = new ArrayList<>(choices);
-        final List<String> options = new ArrayList<>();
-        for (final T choice : all) {
-            options.add(display == null ? String.valueOf(choice) : display.apply(choice));
-        }
-        // A bonus booster's set or a reward card is chosen by showing each set as its pack and each card as itself
-        final boolean packs = !all.isEmpty() && all.stream().allMatch(CardEdition.class::isInstance);
-        final boolean cards = !all.isEmpty() && all.stream().allMatch(PaperCard.class::isInstance);
-        final List<String> images = packs ? all.stream().map(e -> boosterImage((CardEdition) e)).toList()
-                : cards ? all.stream().map(c -> Foil.key((PaperCard) c)).toList() : null;
-        final List<Integer> answer = hostQuestions.ask(HostChoiceKind.choices, null, message, options, min, max, images, packs ? "pack" : cards ? "card" : null);
+        final int chosen = selected == null || selected.isEmpty() ? -1 : all.indexOf(selected.iterator().next());
+        final List<Integer> answer = hostQuestions.choose(null, message, HostOptions.of(all, display == null ? String::valueOf : display::apply), min, max,
+                chosen < 0 ? null : chosen);
         final List<T> result = new ArrayList<>();
         if (answer != null) {
             for (final int i : answer) {
@@ -220,10 +216,10 @@ public final class WebGuiBase implements IGuiBase, IHasForgeLog {
                 }
             }
         }
-        // No usable answer, so take the first choice
+        // No usable answer, so take the choice selected at first, or the first one
         if (result.isEmpty() && min > 0 && !all.isEmpty()) {
-            netLog.warn("Host choice unanswered, taking the first: {}", message);
-            result.add(all.get(0));
+            netLog.warn("Host choice answered with its default: {}", message);
+            result.add(all.get(Math.max(chosen, 0)));
         }
         return result;
     }
@@ -239,9 +235,8 @@ public final class WebGuiBase implements IGuiBase, IHasForgeLog {
         if (list == null || list.isEmpty()) {
             return null;
         }
-        final List<Integer> answer = hostQuestions.ask(HostChoiceKind.choices, title, message,
-                list.stream().map(c -> c.getDisplayName() + " (" + c.getEdition() + ")").toList(), 1, 1,
-                list.stream().map(Foil::key).toList(), "card");
+        final List<Integer> answer = hostQuestions.choose(title, message,
+                HostOptions.of(list, c -> c.getDisplayName() + " (" + c.getEdition() + ")"), 1, 1, null);
         if (answer != null && !answer.isEmpty() && answer.get(0) >= 0 && answer.get(0) < list.size()) {
             return list.get(answer.get(0));
         }
@@ -276,8 +271,8 @@ public final class WebGuiBase implements IGuiBase, IHasForgeLog {
         return ImageKeys.BOOSTER_PREFIX + edition.getCode() + (edition.getCntBoosterPictures() > 1 ? "_1" : "");
     }
 
-    @Override public ISkinImage getSkinIcon(final FSkinProp skinProp) { return SKIN_IMAGE; }
-    @Override public ISkinImage getUnskinnedIcon(final String path) { return SKIN_IMAGE; }
+    @Override public ISkinImage getSkinIcon(final FSkinProp skinProp) { return new SkinIcon(skinProp); }
+    @Override public ISkinImage getUnskinnedIcon(final String path) { return new FileIcon(path); }
     @Override public ISkinImage getCardArt(final PaperCard card, final boolean backFace) { return null; }
     @Override public ISkinImage createLayeredImage(final PaperCard card, final FSkinProp background, final String overlayFilename, final float opacity) {
         return card == null ? null : new CardImage(card);
@@ -292,8 +287,11 @@ public final class WebGuiBase implements IGuiBase, IHasForgeLog {
         WebDownloads.run(service, callback, noticeSink);
     }
     @Override public void copyToClipboard(final String text) { }
-    @Override public void showCardList(final String title, final String message, final List<PaperCard> list) { }
-    @Override public boolean showBoxedProduct(final String title, final String message, final List<PaperCard> list) { return false; }
+    @Override public void showCardList(final String title, final String message, final List<PaperCard> list) { cardsSink.accept(title, list); }
+    @Override public boolean showBoxedProduct(final String title, final String message, final List<PaperCard> list) {
+        cardsSink.accept(title, list);
+        return false;
+    }
     @Override public void showBugReportDialog(final String title, final String text, final boolean showExitAppBtn) { netLog.error("{}: {}", title, text); }
     @Override public void showImageDialog(final ISkinImage image, final String message, final String title) { announcer.announce(image, message, title); }
     @Override public String showFileDialog(final String title, final String defaultDir) { return null; }
@@ -341,5 +339,12 @@ public final class WebGuiBase implements IGuiBase, IHasForgeLog {
 
     /** The picture of an announcement, which the browser draws from the card. */
     public record CardImage(PaperCard card) implements ISkinImage {
+    }
+
+    /** A picture of the skin, which the browser loads by its name. */
+    public record SkinIcon(FSkinProp prop) implements ISkinImage {
+    }
+
+    public record FileIcon(String path) implements ISkinImage {
     }
 }
