@@ -4,12 +4,15 @@ import forge.card.mana.ManaAtom;
 import forge.game.GameActionUtil;
 import forge.game.Game;
 import forge.game.card.Card;
+import forge.game.combat.Combat;
 import forge.game.mana.Mana;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
 import forge.game.spellability.OptionalCost;
 import forge.game.spellability.OptionalCostValue;
 import forge.game.spellability.SpellAbility;
+import forge.game.trigger.Trigger;
+import forge.game.trigger.TriggerType;
 import forge.game.zone.Zone;
 import forge.game.zone.ZoneType;
 import org.testng.AssertJUnit;
@@ -86,6 +89,32 @@ public class AIIntegrationTests extends AITest {
         this.playUntilNextTurn(game);
 
         AssertJUnit.assertEquals(14, opponent.getLife());
+    }
+
+    @Test
+    public void testCombatTriggerPrediction() {
+        Game game = initAndCreateGame();
+        Player player = game.getPlayers().get(1);
+        Player opponent = game.getPlayers().get(0);
+        Combat combat = new Combat(player);
+        game.getPhaseHandler().setCombat(combat);
+        Card initiate = addCard("Hopeful Initiate", player);
+        Card bear = addCard("Grizzly Bears", player);
+        Trigger training = initiate.getTriggers().stream()
+                .filter(t -> t.getMode() == TriggerType.Attacks).findFirst().orElseThrow();
+
+        // Training requires another attacker with greater power.
+        AssertJUnit.assertFalse(ComputerUtilCombat.combatTriggerWillTrigger(initiate, null, training, combat));
+        combat.addAttacker(addCard("Craw Wurm", player), opponent);
+        AssertJUnit.assertTrue(ComputerUtilCombat.combatTriggerWillTrigger(initiate, null, training, combat));
+
+        // Scoring the Bear includes Training only if the Initiate is also attacking.
+        AssertJUnit.assertFalse(ComputerUtilCombat.combatTriggerWillTrigger(bear, null, training, combat, List.of(bear)));
+        AssertJUnit.assertTrue(ComputerUtilCombat.combatTriggerWillTrigger(bear, null, training, combat, List.of(bear, initiate)));
+
+        // Once declared, the Initiate should not trigger a second time.
+        combat.addAttacker(initiate, opponent);
+        AssertJUnit.assertFalse(ComputerUtilCombat.combatTriggerWillTrigger(initiate, null, training, combat));
     }
 
     @Test
