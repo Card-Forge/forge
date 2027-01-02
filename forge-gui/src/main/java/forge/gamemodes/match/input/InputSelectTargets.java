@@ -181,7 +181,7 @@ public final class InputSelectTargets extends InputSyncronizedBase {
     protected boolean onCardSelected(final Card card, final List<Card> otherCardsToSelect, final ITriggerEvent triggerEvent) {
         if (targets.contains(card)) {
             removeTarget(card);
-            return false;
+            return true;
         }
 
         // TODO should use sa.canTarget(card) instead?
