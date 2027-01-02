@@ -270,9 +270,14 @@ public class ManaCostBeingPaid {
         decreaseShard(ManaCostShard.GENERIC, manaToSubtract);
     }
 
-    public final void decreaseShard(final ManaCostShard shard, final int manaToSubtract) {
+    public final void decreaseShard(ManaCostShard shard, final int manaToSubtract) {
         if (manaToSubtract <= 0) {
             return;
+        }
+
+        if (shard.isPhyrexian()) {
+            // CR 118.7f: just take the color
+            shard = ManaCostShard.valueOf(shard.getColorMask());
         }
 
         ShardCount sc = unpaidShards.get(shard);
@@ -603,7 +608,7 @@ public class ManaCostBeingPaid {
             }
             else if (shard.isMonoColor() && Iterables.any(unpaidShards.keySet(), s -> s != ManaCostShard.COLORED_X
                     && !s.isPhyrexian() && s.isOfKind(shard.getShard()))) {
-                // colored reduction can pay a hybrid pip containing that color (CR 601.2b)
+                // CR 601.2b: colored reduction can pay a hybrid pip containing that color
                 decreaseShard(shard, 1);
             }
             else {
