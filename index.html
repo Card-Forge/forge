@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forge: open source Magic: The Gathering engine</title>
+<meta name="description" content="Forge is an open source Magic: The Gathering engine with over 20 years of development.">
+<link rel="canonical" href="https://card-forge.github.io/forge/">
+<meta property="og:title" content="Forge">
+<meta property="og:description" content="Forge is an open source Magic: The Gathering engine with over 20 years of development.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://card-forge.github.io/forge/">
+<meta property="og:image" content="https://card-forge.github.io/forge/site/social.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="site/favicon.png">
+<link rel="stylesheet" href="site/style.css">
+</head>
+<body>
+
+<header class="hero">
+  <nav aria-label="Main">
+    <a class="brand" href="https://card-forge.github.io/forge/"><img src="site/anvil.png" alt="" width="40" height="36">Forge</a>
+    <div>
+      <a href="#install"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.75 14A1.75 1.75 0 0 1 1 12.25v-2.5a.75.75 0 0 1 1.5 0v2.5c0 .138.112.25.25.25h10.5a.25.25 0 0 0 .25-.25v-2.5a.75.75 0 0 1 1.5 0v2.5A1.75 1.75 0 0 1 13.25 14Z"/><path d="M7.25 7.689V2a.75.75 0 0 1 1.5 0v5.689l1.97-1.969a.749.749 0 1 1 1.06 1.06l-3.25 3.25a.749.749 0 0 1-1.06 0L4.22 6.78a.749.749 0 1 1 1.06-1.06l1.97 1.969Z"/></svg>Download</a>
+      <a href="https://github.com/Card-Forge/forge/wiki/User-Guide"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M0 1.75A.75.75 0 0 1 .75 1h4.253c1.227 0 2.317.59 3 1.501A3.743 3.743 0 0 1 11.006 1h4.245a.75.75 0 0 1 .75.75v10.5a.75.75 0 0 1-.75.75h-4.507a2.25 2.25 0 0 0-1.591.659l-.622.621a.75.75 0 0 1-1.06 0l-.622-.621A2.25 2.25 0 0 0 5.258 13H.75a.75.75 0 0 1-.75-.75Zm7.251 10.324.004-5.073-.002-2.253A2.25 2.25 0 0 0 5.003 2.5H1.5v9h3.757a3.75 3.75 0 0 1 1.994.574ZM8.755 4.75l-.004 7.322a3.752 3.752 0 0 1 1.992-.572H14.5v-9h-3.495a2.25 2.25 0 0 0-2.25 2.25Z"/></svg>User guide</a>
+      <a href="https://discord.gg/HcPJNyD66a"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z"/></svg>Discord</a>
+      <a href="https://github.com/Card-Forge/forge"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.766 11.328c-2.063-.25-3.516-1.734-3.516-3.656 0-.781.281-1.625.75-2.188-.203-.515-.172-1.609.063-2.062.625-.078 1.468.25 1.968.703.594-.187 1.219-.281 1.985-.281.765 0 1.39.094 1.953.265.484-.437 1.344-.765 1.969-.687.218.422.25 1.515.046 2.047.5.593.766 1.39.766 2.203 0 1.922-1.453 3.375-3.547 3.64.531.344.89 1.094.89 1.954v1.625c0 .468.391.734.86.547C13.781 14.359 16 11.53 16 8.03 16 3.61 12.406 0 7.984 0 3.563 0 0 3.61 0 8.031a7.88 7.88 0 0 0 5.172 7.422c.422.156.828-.125.828-.547v-1.25c-.219.094-.5.156-.75.156-1.031 0-1.64-.562-2.078-1.609-.172-.422-.36-.672-.719-.719-.187-.015-.25-.093-.25-.187 0-.188.313-.328.625-.328.453 0 .844.281 1.25.86.313.452.64.655 1.031.655s.641-.14 1-.5c.266-.265.47-.5.657-.656"/></svg>GitHub</a>
+    </div>
+  </nav>
+  <div class="pitch">
+    <h1>Forge is an open source Magic: The Gathering engine with over 20 years of development</h1>
+    <a class="button for-desktop" href="https://github.com/Card-Forge/forge/releases/download/daily-snapshots/forge-launcher.jar">Download Forge Launcher</a>
+    <a class="button for-android" href="#android">Install on Android</a>
+    <a class="button for-ios" href="#ios">Install on iOS</a>
+    <p>For Windows, macOS and Linux. Needs <a href="https://adoptium.net/temurin/releases/">Java 17 or later</a>.<br>
+    Also available on <a href="#android">Android</a> and <a href="#ios">iOS (beta)</a>.</p>
+  </div>
+</header>
+
+<main>
+<section class="features" aria-label="Features">
+  <div><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.2a6.5 6.5 0 0 1 3.5 5.8"/></svg><div><h2>Play solo or online</h2><p>Constructed, limited, single-player campaigns, and online multiplayer.</p></div></div>
+  <div><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="3" width="11.5" height="15.5" rx="2"/><path d="M5.2 6.8 4 7.1a2 2 0 0 0-1.4 2.4l2.6 9.8a2 2 0 0 0 2.4 1.4l6-1.6"/></svg><div><h2>Over 33,000 cards</h2><p>99.9% of legal Magic cards, with new sets added as they release.</p></div></div>
+  <div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M13.500 4.500l-3 15"/></svg><div><h2>Free and open source</h2><p>Built by hundreds of volunteers and updated daily.</p></div></div>
+</section>
+
+<section class="light">
+  <h2>Formats</h2>
+  <div class="cards pairs">
+    <div><img src="site/mode-constructed.webp" alt="A two-player match in the web interface" width="1280" height="720" loading="lazy"><h3>Constructed</h3><p>Build or import a deck, or let Forge generate one for you. Play a wide variety of formats including Standard, Pioneer, Modern, Legacy, Vintage, Pauper and more.</p></div>
+    <div><img src="site/mode-draft.webp" alt="A booster draft in the Forge mobile app" width="1280" height="720" loading="lazy"><h3>Draft and Sealed</h3><p>Draft or play sealed against the AI or online with other players, using boosters from across Magic's history or your own custom cube.</p></div>
+    <div><img src="site/mode-commander.webp" alt="A four-player Commander game in Forge Desktop" width="1280" height="720" loading="lazy"><h3>Commander</h3><p>Take on a full table in Commander, or play Duel Commander, Brawl, Oathbreaker or Tiny Leaders.</p></div>
+    <div><img src="site/mode-variants.webp" alt="A win-this-turn puzzle in the desktop interface" width="1280" height="720" loading="lazy"><h3>Variants and puzzles</h3><p>Change the rules with Two-Headed Giant, Planechase, Archenemy, Vanguard or Momir Basic, or solve hundreds of puzzles.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>Campaigns</h2>
+  <p>Single-player campaigns against the computer where your deck and collection grow as you play.</p>
+  <div class="cards pairs">
+    <div><img src="site/campaign-adventure.webp" alt="Castles and roads on the Adventure world map" width="1280" height="720" loading="lazy"><h3>Adventure</h3><p>Explore the world of Shandalar. Duel creatures, clear dungeons and take on the castle bosses.</p></div>
+    <div><img src="site/campaign-rogue-commander.webp" alt="The path of encounters in Rogue Commander" width="1101" height="620" loading="lazy"><h3>Rogue Commander</h3><p>Battle across the planes in a Commander roguelite, improving your deck with each win and unlocking new commanders for your next run.</p></div>
+    <div><img src="site/campaign-planar-conquest.webp" alt="Conquered regions of Zendikar in Planar Conquest" width="1280" height="720" loading="lazy"><h3>Planar Conquest</h3><p>Conquer Magic's planes one battle at a time, collecting new cards and commanders as you go.</p></div>
+    <div><img src="site/campaign-quest.webp" alt="The Bazaar in Quest mode on the desktop interface" width="1280" height="720" loading="lazy"><h3>Quest</h3><p>Start with a small card pool. Win duels, buy better cards and take on harder opponents.</p></div>
+  </div>
+</section>
+
+<section class="light">
+  <h2>User interfaces</h2>
+  <p>There are three ways to run Forge and play games. They can all be installed from the launcher.</p>
+  <article>
+    <img src="site/desktop.webp" alt="A match in Forge Desktop" width="1600" height="900" loading="lazy">
+    <div><h3>Desktop</h3><p>The classic Forge experience for your computer.</p></div>
+  </article>
+  <article>
+    <img src="site/adventure.webp" alt="Exploring the world near the Green Castle" width="1280" height="720" loading="lazy">
+    <div><h3>Adventure</h3><p>The Forge mobile app including Adventure Mode.</p></div>
+  </article>
+  <article>
+    <img src="site/web.webp" alt="A match in Forge Web" width="1600" height="900" loading="lazy">
+    <div><h3>Web <span class="beta">Beta</span></h3><p>A modern interface that runs in your browser. Still in beta, so some game modes are not available yet.</p></div>
+  </article>
+</section>
+
+<section id="install">
+  <h2>Install</h2>
+  <div class="cards">
+    <div><h3>Desktop</h3><p>Install <a href="https://adoptium.net/temurin/releases/">Java 17 or later</a>, then run the launcher. It installs, updates and starts Forge, and keeps your player data when you upgrade.</p><a class="button" href="https://github.com/Card-Forge/forge/releases/download/daily-snapshots/forge-launcher.jar">Download the launcher</a></div>
+    <div id="android"><h3>Android</h3><p>Needs Android 11 or later and at least 6 GB of RAM. Download the .apk file and allow “Install unknown apps”. Forge downloads the rest on first launch.</p><a class="button" href="https://github.com/Card-Forge/forge/releases/tag/daily-snapshots">Get the APK</a></div>
+    <div id="ios"><h3>iOS <span class="beta">Beta</span></h3><p>Needs iOS 16 or later. There is no ready-made download yet, so you need a Mac with Xcode to build and install the app. The guide explains how.</p><a class="button" href="https://github.com/Card-Forge/forge/wiki/iOS-Builds">Read the iOS build guide</a></div>
+  </div>
+  <p>To install without the launcher, download the forge-installer file from the <a href="https://github.com/Card-Forge/forge/releases/latest">latest release</a> or the daily <a href="https://github.com/Card-Forge/forge/releases/tag/daily-snapshots">snapshot build</a>. Extract it to a new folder.</p>
+</section>
+
+<section class="light contribute">
+  <h2>Join the community</h2>
+  <p>Forge was started in 2006 and has been built by hundreds of volunteers over more than 20 years. New contributions are always welcome.</p>
+  <a class="button" href="https://discord.gg/HcPJNyD66a">Join the Discord</a>
+  <a class="button" href="https://github.com/Card-Forge/forge">Forge on GitHub</a>
+  <div>
+    <a href="https://github.com/Card-Forge/forge/stargazers"><img src="https://img.shields.io/github/stars/Card-Forge/forge?style=flat-square&amp;labelColor=141d24&amp;color=1f6f88" alt="GitHub stars" height="20"></a>
+    <a href="https://github.com/Card-Forge/forge/forks"><img src="https://img.shields.io/github/forks/Card-Forge/forge?style=flat-square&amp;labelColor=141d24&amp;color=1f6f88" alt="GitHub forks" height="20"></a>
+    <a href="https://github.com/Card-Forge/forge/graphs/contributors"><img src="https://img.shields.io/github/contributors/Card-Forge/forge?style=flat-square&amp;labelColor=141d24&amp;color=1f6f88" alt="GitHub contributors" height="20"></a>
+  </div>
+</section>
+</main>
+
+<footer>
+  <p>Forge is not affiliated in any way with Wizards of the Coast.<br>Forge is open source software, released under the <a href="https://github.com/Card-Forge/forge/blob/master/LICENSE">GNU General Public License</a>.</p>
+</footer>
+</body>
+</html>
