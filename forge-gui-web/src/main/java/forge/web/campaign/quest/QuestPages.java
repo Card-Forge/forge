@@ -2,7 +2,6 @@ package forge.web.campaign.quest;
 
 import forge.deck.CardPool;
 import forge.deck.Deck;
-import forge.deck.DeckProxy;
 import forge.deck.DeckSection;
 import forge.gamemodes.quest.QuestController;
 import forge.gamemodes.quest.QuestEventChallenge;
@@ -14,7 +13,6 @@ import forge.gamemodes.quest.bazaar.QuestItemType;
 import forge.gamemodes.quest.bazaar.QuestPetController;
 import forge.gamemodes.quest.data.QuestAchievements;
 import forge.gamemodes.quest.data.QuestAssets;
-import forge.item.PaperCard;
 import forge.localinstance.skin.FSkinProp;
 import forge.model.FModel;
 import forge.util.Localizer;
@@ -50,7 +48,7 @@ final class QuestPages {
         final List<QuestDeckRow> rows = new ArrayList<>();
         for (final Deck deck : FModel.getQuest().getMyDecks()) {
             final CardPool side = deck.get(DeckSection.Sideboard);
-            rows.add(new QuestDeckRow(deck.getName(), cover(deck), DeckFacts.colors(deck), deck.getMain().countAll(), side == null ? 0 : side.countAll(),
+            rows.add(new QuestDeckRow(deck.getName(), DeckFacts.cover(deck), DeckFacts.colors(deck), deck.getMain().countAll(), side == null ? 0 : side.countAll(),
                     QuestUtil.getDeckConformanceProblemsBeforeGame(deck), deck.getName().equals(current)));
         }
         rows.sort(Comparator.comparing(QuestDeckRow::name, String.CASE_INSENSITIVE_ORDER));
@@ -66,7 +64,7 @@ final class QuestPages {
             // The random opponent is a surprise, so none of its deck is shown
             final boolean random = !duel.showDifficulty();
             rows.add(new QuestDuelRow(i, duel.getTitle(), random ? 0 : duel.getDifficulty().ordinal() + 1, description(duel.getDescription()),
-                    random ? "" : DeckFacts.colors(duel.getEventDeck()), random ? null : cover(duel.getEventDeck()), random));
+                    random ? "" : DeckFacts.colors(duel.getEventDeck()), random ? null : DeckFacts.cover(duel.getEventDeck()), random));
         }
         final QuestAchievements record = quest.getAchievements();
         final boolean fantasy = quest.getMode() == QuestMode.Fantasy;
@@ -102,12 +100,6 @@ final class QuestPages {
         return extraCards.stream().map(card -> QuestUtil.readExtraCard(card).getName()).toList();
     }
 
-    /** The card the deck lists show for a deck. */
-    static String cover(final Deck deck) {
-        final PaperCard card = new DeckProxy(deck, null, null, null).getCoverCard();
-        return card == null ? null : card.getImageKey(false);
-    }
-
     static CampaignBar bar() {
         final QuestController quest = FModel.getQuest();
         final Localizer text = Localizer.getInstance();
@@ -132,7 +124,7 @@ final class QuestPages {
                 continue;
             }
             rows.add(new QuestChallengeRow(c.getId(), c.getTitle(), c.getDifficulty() == null ? 0 : c.getDifficulty().ordinal() + 1,
-                    description(c.getDescription()), cover(c.getEventDeck()), c.getAILife(), c.getHumanLife(), c.getCreditsReward(),
+                    description(c.getDescription()), DeckFacts.cover(c.getEventDeck()), c.getAILife(), c.getHumanLife(), c.getCreditsReward(),
                     c.getCardRewardList() == null ? 0 : c.getCardRewardList().size(),
                     c.isRepeatable(), names(c.getHumanExtraCards()), names(c.getAiExtraCards()), c.getHumanDeck() != null, c.isUseBazaar()));
         }

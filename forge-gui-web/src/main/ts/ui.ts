@@ -31,6 +31,16 @@ export const NO_PUZZLE_FILTER: PuzzleFilter = { find: '', collection: '', set: '
 
 export type PuzzleSort = 'newest' | 'easiest' | 'hardest' | 'name';
 
+/** What the gauntlets list is narrowed to. Each field is empty when it narrows nothing. */
+export interface GauntletFilter {
+  find: string;
+  format: string;
+  length: '' | 'short' | 'medium' | 'long';
+  status: '' | 'none' | 'started' | 'completed';
+}
+
+export const NO_GAUNTLET_FILTER: GauntletFilter = { find: '', format: '', length: '', status: '' };
+
 /** resetMatchUi clears the fields that belong to one match. main.ts clears the fields used by only one layout when the layout changes. */
 export interface UiState {
   /** Battlefield piles the player has expanded to show each card, keyed by the pile's signature. */
@@ -70,6 +80,10 @@ export interface UiState {
   picker: Picker | null;
   /** The puzzle list's filters and order, and the id of the chosen puzzle. They are kept so that leaving a puzzle returns to the same place. */
   puzzles: PuzzleFilter & { sort: PuzzleSort; open: string | null };
+  /** The same for the gauntlets list. */
+  gauntlets: GauntletFilter & { sort: 'name' | 'fewest'; open: string | null };
+  /** The deck finder opened from the gauntlets page, and what the deck it chooses is for. */
+  gauntletDeck: { commander: boolean; take: (deck: string) => void } | null;
   /** The table shows its saved tournaments in place of the tournament's settings and the seats. */
   savedTourneys: boolean;
   /** The seat whose planar deck the editor was opened for. */
@@ -128,9 +142,11 @@ export const ui: UiState = {
   menuChoice: null,
   picker: null,
   puzzles: { ...NO_PUZZLE_FILTER, sort: 'newest', open: null },
+  gauntlets: { ...NO_GAUNTLET_FILTER, sort: 'name', open: null },
   savedTourneys: false,
   planarSeat: null,
   browse: null,
+  gauntletDeck: null,
   importer: null,
   spectate: false,
   hover: null,

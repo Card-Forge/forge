@@ -121,9 +121,9 @@ function sourceCounts(decks: readonly DeckSummary[]): Map<string, number> {
   return sources;
 }
 
-/** The deck finder. It chooses a seat's deck. With no seat, it lists one format's decks and opens the editor instead. */
-export function DeckFinder({ model, actions, seat, close }: {
-  model: Model; actions: Actions; seat?: { index: number; seat: Seat }; close: () => void;
+/** The deck finder. It chooses a seat's deck, or with choose, a deck in that format for the page that opened it. With neither, it lists one format's decks and opens the editor instead. */
+export function DeckFinder({ model, actions, seat, choose, close }: {
+  model: Model; actions: Actions; seat?: { index: number; seat: Seat }; choose?: { format: GameType; take: (key: string) => void }; close: () => void;
 }) {
   // A guest's stars are stored in the guest's browser. The host's stars are stored with Forge's decks
   const [guestStars, setGuestStars] = useState<string[]>(() => {
@@ -149,9 +149,9 @@ export function DeckFinder({ model, actions, seat, close }: {
   const [link, setLink] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [typed, setTyped] = useState('');
-  const format = model.lobby?.format ?? ui.browse?.format ?? 'Constructed';
+  const format = choose?.format ?? model.lobby?.format ?? ui.browse?.format ?? 'Constructed';
   // A Commander table's bracket limit is the starting bracket filter. The player can remove it, as the table's warning can be ignored
-  const tableBracket = model.lobby?.format === 'Commander' && model.lobby.maxBracket < 5 ? model.lobby.maxBracket : null;
+  const tableBracket = !choose && model.lobby?.format === 'Commander' && model.lobby.maxBracket < 5 ? model.lobby.maxBracket : null;
   // For a computer seat the finder opens on decks the computer plays in full. The player can widen this like any other filter
   const forComputer = seat?.seat.type === 'AI';
   // The finder opens on the player's own decks. With none yet, that source is not offered, so it opens on all of them
@@ -177,6 +177,11 @@ export function DeckFinder({ model, actions, seat, close }: {
   // From a seat, a double-click takes the deck. Away from a table it opens one of the player's own decks in the editor
   const use = (key = chosen) => {
     if (!key) return;
+    if (choose) {
+      close();
+      choose.take(key);
+      return;
+    }
     if (seat) {
       actions.setSeat(seat.index, { deck: key });
       close();
@@ -228,7 +233,7 @@ export function DeckFinder({ model, actions, seat, close }: {
     const m = model.deckMatches[kind];
     return m?.value === value ? keySet(m) : undefined;
   });
-  const kinds = finderKinds(model, decks, actions, format, !!seat);
+  const kinds = finderKinds(model, decks, actions, format, !!seat, !!choose);
   const sources = sourceCounts(decks);
   // Net decks are always offered, as desktop lists them among its deck types. A Draft table plays only event pools
   if (format !== 'Draft' && !sources.has(NET)) sources.set(NET, 0);
@@ -256,17 +261,18 @@ export function DeckFinder({ model, actions, seat, close }: {
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4" /><circle cx="8.5" cy="8.5" r="1.2" /><circle cx="15.5" cy="15.5" r="1.2" /><circle cx="12" cy="12" r="1.2" /><circle cx="15.5" cy="8.5" r="1.2" /><circle cx="8.5" cy="15.5" r="1.2" /></svg>
         <span class="label">{t('lblRandomDeck')}</span>
       </button>
-      <button class="new-deck" onClick={() => setAdding(true)}>+ {t('lblNewDeck')}</button>
+      {/* A new deck opens the editor, which would lose the page that is choosing one */}
+      {!choose && <button class="new-deck" onClick={() => setAdding(true)}>+ {t('lblNewDeck')}</button>}
     </>
   );
   return (
     <div class="finder-back">
       <div class="finder">
         <header class="finder-head">
-          <h2>{seat ? t('lblWebLobbyChooseDeck') : t('lblDecks')}</h2>
+          <h2>{seat || choose ? t('lblWebLobbyChooseDeck') : t('lblDecks')}</h2>
           {forComputer && <span class="for-ai">{AI_ICON}{t('lblWebFinderForComputer', seat.seat.name ?? '')}</span>}
           {/* A Limited table plays event pools. The host chooses whether pools from other events may also be played. */}
-          {model.lobby?.limited?.activeEventId && (
+          {!choose && model.lobby?.limited?.activeEventId && (
             <label class="legality set">
               <input type="checkbox" checked={model.lobby.limited.eventDecksOnly} disabled={!model.lobby.host}
                 onChange={e => actions.eventDecksOnly(e.currentTarget.checked)} /> {t('lblWebFinderEventDecksOnly')}
@@ -367,7 +373,7 @@ export function DeckFinder({ model, actions, seat, close }: {
           </aside>
         </div>
         <footer class="finder-foot">
-          {summary?.sourceUrl && (
+          {summary?.sourceUrl && !choose && (
             <span class="linked-line">
               {t('lblWebFinderFrom', t('lblWebDeckCatalogTheLink'))}
               <button class="small" onClick={() => importer({ url: summary.sourceUrl, sync: true })}>{t('lblWebFinderSyncNow')}</button>
@@ -385,9 +391,9 @@ export function DeckFinder({ model, actions, seat, close }: {
               }}>{t('lblDelete')}</button>
             </span>
           ) : deletable && <button class="delete-deck" onClick={() => setDeleting(true)}>{t('lblDelete')}</button>}
-            {seat
+            {seat || choose
             ? <>
-                <button disabled={!chosen} onClick={edit}>{summary?.readOnly ? t('lblWebFinderEditCopy') : t('lblEdit')}</button>
+                {!choose && <button disabled={!chosen} onClick={edit}>{summary?.readOnly ? t('lblWebFinderEditCopy') : t('lblEdit')}</button>}
                 <button class="use primary" disabled={!chosen} onClick={() => use()}>{t('lblWebFinderUseDeck')}</button>
               </>
             : <button class="primary" disabled={!chosen} onClick={edit}>{summary?.readOnly ? t('lblWebFinderEditCopy') : t('lblEdit')}</button>}
@@ -406,8 +412,8 @@ export function DeckFinder({ model, actions, seat, close }: {
 const KEY_SETS = new WeakMap<DeckMatches, ReadonlySet<string>>();
 const keySet = (m: DeckMatches) => KEY_SETS.get(m) ?? KEY_SETS.set(m, new Set(m.keys)).get(m)!;
 
-/** format is the game whose decks are listed. atSeat means a lobby seat opened the finder, so its table decides the format. */
-function finderKinds(model: Model, decks: readonly DeckSummary[], actions: Actions, format: string, atSeat: boolean): FilterKind<DeckFilter>[] {
+/** format is the game whose decks are listed. atSeat means a lobby seat opened the finder, so its table decides the format. oneGame offers only the formats of that game. */
+function finderKinds(model: Model, decks: readonly DeckSummary[], actions: Actions, format: string, atSeat: boolean, oneGame: boolean): FilterKind<DeckFilter>[] {
   const commander = format === 'Commander';
   const legality = t('lblWebFilterGroupLegality');
   const contents = t('lblWebFilterGroupContents');
@@ -416,7 +422,7 @@ function finderKinds(model: Model, decks: readonly DeckSummary[], actions: Actio
   const fromTable = t('lblWebFilterTable');
   const tableFormat = atSeat || !!model.deckCardPool;
   // Momir Basic and MoJhoSto deal their own decks, so they have none to list
-  const finderFormats = groupsOf(model.formats.filter(x => x.deckCards != null));
+  const finderFormats = groupsOf(model.formats.filter(x => x.deckCards != null && (!oneGame || gameOf(x) === format)));
   const familyOf = (id: string) => model.formats.find(x => x.id === id)?.name ?? id;
   const browse = (next: GameType) => {
     if (next === format) return;

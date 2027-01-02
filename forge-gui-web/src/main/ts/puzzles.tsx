@@ -1,9 +1,9 @@
 // The list of puzzles, and the details of the chosen one with the button that plays it
 
-import { Fragment, type Ref } from 'preact';
-import { useLayoutEffect, useMemo, useRef } from 'preact/hooks';
-import { BackButton, backStep, HeadControls, PageHeader, PhoneHead, SetupHead, WAY_NAMES } from './header';
+import { Fragment } from 'preact';
+import { useMemo } from 'preact/hooks';
 import { BriefingCard, DIFFICULTY_STEPS, Level, Picture, type Briefing, type Difficulty } from './briefing';
+import { ChallengePage, Narrow, Progress, Ribbon, Rows } from './challenges';
 import { isPortrait } from './form';
 import { ICONS } from './icons';
 import { Select } from './select';
@@ -19,41 +19,16 @@ const DIFFICULTIES: readonly (readonly [string, TextKey])[] = [['Common', 'lblCo
   ['Special', 'lblWebPuzzlesSpecial']];
 
 export function PuzzlePage({ model, actions }: { model: Model; actions: Actions }) {
-  const trail = [
-    { label: t('lblStart'), go: () => { changeUi(u => { u.menuChoice = null; }); actions.puzzlesLeave(); } },
-    { label: WAY_NAMES.play, go: () => { changeUi(u => { u.menuChoice = 'play'; }); actions.puzzlesLeave(); } },
-    { label: t('lblPuzzles') },
-  ];
   const all = model.puzzles;
   return (
-    <div class="limited-page">
-      {isPortrait()
-        ? <PhoneHead back={backStep(trail)} title={t('lblPuzzles')} />
-        : (
-          <PageHeader class="limited-head">
-            <div class="head-right">
-              <HeadControls />
-              <BackButton trail={trail} />
-            </div>
-          </PageHeader>
-        )}
-      <SetupHead trail={trail} title={t('lblPuzzles')} sub={all && <Progress all={all} />} />
-      {model.error && <p class="limited-error">{model.error}</p>}
+    <ChallengePage model={model} title={t('lblPuzzles')} leave={() => actions.puzzlesLeave()}
+      sub={all && <Progress done={all.filter(p => p.solved).length} total={all.length} text={solvedIn(all)} />}>
       {all ? <Puzzles all={all} actions={actions} /> : <p class="muted pools-wait">{t('lblLoadingEllipsis')}</p>}
-    </div>
+    </ChallengePage>
   );
 }
 
 const solvedIn = (puzzles: PuzzleRow[]): string => t('lblWebPuzzlesSolvedCount', puzzles.filter(p => p.solved).length, puzzles.length);
-
-function Progress({ all }: { all: PuzzleRow[] }) {
-  return (
-    <span class="puzzle-progress">
-      <span class="track" aria-hidden="true"><i style={{ width: `${(100 * all.filter(p => p.solved).length) / all.length}%` }} /></span>
-      {solvedIn(all)}
-    </span>
-  );
-}
 
 /** A row with its name split up, as in "Pauper Puzzles #16 - Near-Death Experience". */
 interface Puzzle extends PuzzleRow {
@@ -137,23 +112,6 @@ function Puzzles({ all, actions }: { all: PuzzleRow[]; actions: Actions }) {
   const filter = ui.puzzles;
   const rows = sorted(puzzles.filter(p => matches(p, filter)));
   const open = rows.find(p => p.id === filter.open) ?? rows[0];
-  const chosen = useRef<HTMLButtonElement>(null);
-  const arrived = useRef(false);
-  useLayoutEffect(() => {
-    // After a match, the page returns to the puzzle that was played. On a phone, closing the details above a row moves that row
-    if (filter.open) chosen.current?.scrollIntoView({ block: arrived.current ? 'nearest' : 'center' });
-    arrived.current = true;
-  }, [filter.open]);
-  const step = (e: KeyboardEvent & { currentTarget: HTMLElement }) => {
-    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-    const buttons = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('.puzzle-row')];
-    const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
-    const next = at < 0 ? undefined : buttons[at + (e.key === 'ArrowDown' ? 1 : -1)];
-    if (!next) return;
-    e.preventDefault();
-    next.focus();
-    next.click();
-  };
   const narrowed = (Object.keys(NO_PUZZLE_FILTER) as (keyof PuzzleFilter)[]).some(k => filter[k]);
   return (
     <div class="puzzles">
@@ -165,24 +123,23 @@ function Puzzles({ all, actions }: { all: PuzzleRow[]; actions: Actions }) {
           { value: 'newest', label: t('lblWebPuzzlesNewest') }, { value: 'easiest', label: t('lblWebPuzzlesEasiest') },
           { value: 'hardest', label: t('lblWebPuzzlesHardest') }, { value: 'name', label: t('lblName') }]} />
       </div>
-      {!open ? <p class="muted">{t('lblWebPuzzlesNoMatch')}</p> : (
-        <div class="puzzle-split">
-          <div onKeyDown={step}>
-            {grouped(rows).map(([name, group]) => (
-              <section key={name}>
-                {name && <h3 class="puzzle-group">{name}<small>{solvedIn(puzzles.filter(p => groupOf(p) === name))}</small></h3>}
-                {group.map(p => (
-                  <Fragment key={p.id}>
-                    <Row puzzle={p} button={p === open ? chosen : undefined} />
-                    {p === open && isPortrait() && <Details puzzle={p} actions={actions} />}
-                  </Fragment>
-                ))}
-              </section>
-            ))}
-          </div>
-          {!isPortrait() && <Details puzzle={open} actions={actions} />}
-        </div>
-      )}
+      <div class="puzzle-split">
+        <Rows open={filter.open}>
+          {!open && <p class="muted">{t('lblWebPuzzlesNoMatch')}</p>}
+          {grouped(rows).map(([name, group]) => (
+            <section key={name}>
+              {name && <h3 class="puzzle-group">{name}<small>{solvedIn(puzzles.filter(p => groupOf(p) === name))}</small></h3>}
+              {group.map(p => (
+                <Fragment key={p.id}>
+                  <Row puzzle={p} chosen={p === open} />
+                  {p === open && isPortrait() && <Details puzzle={p} actions={actions} />}
+                </Fragment>
+              ))}
+            </section>
+          ))}
+        </Rows>
+        {open && !isPortrait() && <Details puzzle={open} actions={actions} />}
+      </div>
     </div>
   );
 }
@@ -190,8 +147,8 @@ function Puzzles({ all, actions }: { all: PuzzleRow[]; actions: Actions }) {
 function Filters({ puzzles }: { puzzles: Puzzle[] }) {
   const filter = ui.puzzles;
   const pick = <K extends Exclude<keyof PuzzleFilter, 'find'>>(field: K, label: string, any: string, choices: { value: PuzzleFilter[K]; label: string }[]) => (
-    <Select value={filter[field] as string} label={label} cls={filter[field] ? 'on' : undefined}
-      change={v => changeUi(u => { Object.assign(u.puzzles, { [field]: v }); })} choices={[{ value: '', label: any }, ...choices]} />
+    <Narrow value={filter[field] as string} label={label} any={any} choices={choices}
+      change={v => changeUi(u => { Object.assign(u.puzzles, { [field]: v }); })} />
   );
   const same = (values: string[]) => values.map(v => ({ value: v, label: v }));
   const size = (collection: string) => puzzles.filter(p => p.collection === collection).length;
@@ -210,14 +167,12 @@ function Filters({ puzzles }: { puzzles: Puzzle[] }) {
   );
 }
 
-const Ribbon = ({ puzzle }: { puzzle: Puzzle }) => (puzzle.solved ? <span class="puzzle-ribbon">{t('lblWebPuzzlesSolved')}</span> : null);
-
-/** Only the chosen row is a tab stop, so Tab goes on to its Play button. The arrow keys move between rows. */
-function Row({ puzzle, button }: { puzzle: Puzzle; button?: Ref<HTMLButtonElement> }) {
+/** Only the chosen row is a tab stop, so Tab goes on to its Play button. */
+function Row({ puzzle, chosen }: { puzzle: Puzzle; chosen: boolean }) {
   return (
-    <button ref={button} class={puzzle.solved ? 'puzzle-row solved' : 'puzzle-row'} aria-pressed={!!button} tabIndex={button ? 0 : -1}
+    <button class={puzzle.solved ? 'puzzle-row solved' : 'puzzle-row'} aria-pressed={chosen} tabIndex={chosen ? 0 : -1}
       onClick={() => changeUi(u => { u.puzzles.open = puzzle.id; })}>
-      <Ribbon puzzle={puzzle} />
+      {puzzle.solved && <Ribbon text={t('lblWebPuzzlesSolved')} />}
       <Picture art={puzzle.art} />
       <span class="puzzle-name"><b>{puzzle.title}</b><small>{goalOf(puzzle)}</small></span>
       <Level {...difficultyOf(puzzle)} />
@@ -242,7 +197,7 @@ export function playedPuzzle(model: Model): Briefing | null {
 function Details({ puzzle, actions }: { puzzle: Puzzle; actions: Actions }) {
   return (
     <aside class={puzzle.solved ? 'puzzle-details solved' : 'puzzle-details'}>
-      <Ribbon puzzle={puzzle} />
+      {puzzle.solved && <Ribbon text={t('lblWebPuzzlesSolved')} />}
       <BriefingCard briefing={briefingOf(puzzle)}>
         <button class="primary" onClick={() => actions.puzzleStart(puzzle.id)}>{t('lblPlay')}</button>
       </BriefingCard>

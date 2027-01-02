@@ -8,6 +8,7 @@ import { Editor } from './deck/editor';
 import { Limited } from './limited/limited';
 import { TableTourneyPage } from './limited/tourney';
 import { playedPuzzle, PuzzlePage } from './puzzles';
+import { GauntletPage } from './gauntlets';
 import { BriefingPanel } from './briefing';
 import { Drafting } from './limited/drafting';
 import { Importer } from './deck/importer';
@@ -68,6 +69,7 @@ export function renderScreens(model: Model, actions: Actions): void {
   const inLimited = () => {
     if (model.screen === 'tourney') return <TableTourneyPage model={model} actions={actions} />;
     if (model.screen === 'puzzles') return <PuzzlePage model={model} actions={actions} />;
+    if (model.screen === 'gauntlets') return <GauntletPage model={model} actions={actions} />;
     return <Limited key={edits} model={model} actions={actions} />;
   };
   if (!kept('limited')) render(under === 'limited' ? inLimited() : null, byId('limited'));
@@ -125,7 +127,7 @@ export function pageUnder(model: Model): 'name' | 'menu' | 'lobby' | 'drafting' 
   // An online draft runs at a table. The player can hide the draft to look at the table while the draft goes on
   if (model.drafting && !(model.screen === 'setup' && ui.draftHidden)) return 'drafting';
   switch (model.screen) {
-    case 'event': case 'tourney': case 'puzzles': return 'limited';
+    case 'event': case 'tourney': case 'puzzles': case 'gauntlets': return 'limited';
     case 'campaign': return model.campaign && campaigns() ? 'campaign' : 'menu';
     case 'setup': return 'lobby';
     default: return 'menu';
