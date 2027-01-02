@@ -113,7 +113,8 @@ public class OfflineSealedTest extends WebHubTest {
         final DeckGroup group = new DeckGroup(name);
         group.setHumanDeck(TestDecks.of(name, "Forest", 40));
         for (int i = 0; i < 7; i++) {
-            group.addAiDeck(TestDecks.of("Opponent " + (i + 1), "Mountain", 40));
+            // Enough spells to keep an opening hand. A deck of only lands mulligans many times, and core waits at each one
+            group.addAiDeck(TestDecks.of("Opponent " + (i + 1), "Mountain", 17, "Goblin Piker", 23));
         }
         final IStorage<DeckGroup> drafts = FModel.getDecks().getDraft();
         drafts.add(group);
