@@ -1,6 +1,7 @@
 // The page's single connection to the server. It reconnects whenever the connection drops
 
 import type { ClientMessage, Send, ServerMessage } from './protocol';
+import { randomHexId } from './ids';
 import { store, stored } from './storage';
 
 // The id identifies this browser, so a reload returns to the same seat instead of taking another one
@@ -10,8 +11,7 @@ const ID_KEY = 'forge.clientId';
 export function clientId(): string {
   let id = stored(ID_KEY);
   if (!id) {
-    // randomUUID exists only on https or localhost, and a guest's link is usually plain http
-    id = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+    id = randomHexId();
     store(ID_KEY, id);
   }
   return id;

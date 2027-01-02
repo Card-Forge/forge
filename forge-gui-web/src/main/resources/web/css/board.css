@@ -9,11 +9,15 @@ html[data-playmat="dark"] :is(#match, .playmat-choice) { --mat-wash: .62; --mat-
 html[data-playmat="dim"] :is(#match, .playmat-choice) { --mat-wash: .46; --mat-saturate: .9; }
 html[data-playmat="light"] :is(#match, .playmat-choice) { --mat-wash: .32; --mat-saturate: 1; }
 html[data-playmat="bright"] :is(#match, .playmat-choice) { --mat-wash: .2; --mat-saturate: 1; }
-html:not([data-playmat=""]) #match::after {
+/* The table gradient stays at the bottom, so a transparent image or a failed request shows the table rather than a blank area */
+html[data-playmat-kind="image"] #match::after {
   background: radial-gradient(120% 90% at 50% 42%, rgb(10 13 19 / calc(var(--mat-wash) - .12)) 0%, rgb(8 10 15 / calc(var(--mat-wash) + .12)) 100%),
-    var(--playmat) center / cover no-repeat;
+    var(--playmat) center / cover no-repeat,
+    radial-gradient(120% 90% at 50% 42%, var(--table) 0%, var(--table-deep) 100%);
   filter: saturate(var(--mat-saturate));
 }
+html[data-playmat-kind="image"][data-playmat-source="custom"] #match::after { filter: none; }
+html[data-playmat-kind="color"] #match::after { background: var(--playmat-color); filter: none; }
 /* A faint light rises from the bottom of the window over your half of the table. It shows which side is yours without a label. */
 #match::before {
   content: ''; position: fixed; inset: -16px; z-index: -3;
@@ -534,7 +538,7 @@ html[data-motion="reduced"] .zone-tile[data-zone="Exile"] { animation: none; }
 html[data-motion="reduced"] #sky :is(.flip, .when) { transition: none; }
 /* The table background cools slowly, so it looks like the sky changing and not the page redrawing */
 #match::after { transition: filter .8s ease; }
-#match.night::after { filter: brightness(.78) saturate(.8) hue-rotate(-10deg); }
+html:not([data-playmat-kind="color"]):not([data-playmat-source="custom"]) #match.night::after { filter: brightness(.78) saturate(.8) hue-rotate(-10deg); }
 
 /* Floating mana is a labelled pool with a pulsing border, because it lasts only until the step ends */
 .mana { display: grid; justify-items: center; gap: 4px; padding: 5px 8px 6px; border: 1px solid var(--accent-2); border-radius: 10px; background: color-mix(in srgb, var(--accent-2) 10%, var(--surface)); animation: floating 2.4s ease-in-out infinite; }

@@ -6,9 +6,17 @@ import { buildVersion, ForgeLinks } from './links';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { saveText } from './dom';
 import { keyName, rebind, shortcutCodes, shortcutName } from './keys';
-import { PLAYMATS, SETTINGS, boundKeys, isGuest, resetKeys, set, setKeys, setShortcut, setting, shortcutKeys, shortcutSettings, type SettingDef } from './settings';
+import {
+  PLAYMATS, SETTINGS, boundKeys, choosePlaymat, isGuest, resetKeys, set, setKeys, setShortcut, setting,
+  shortcutKeys, shortcutSettings, type SettingDef,
+} from './settings';
+import {
+  MAX_CUSTOM_PLAYMATS, applyPlaymatUrl, cancelPlaymatProbe, customPlaymatId, customPlaymatRef, customPlaymats,
+  deleteCustomPlaymat, normalizePlaymatColor, playmatDraft, playmatError, playmatHost, playmatPending,
+  rememberPlaymatColor, rememberedPlaymatColor, setPlaymatDraft, type PlaymatError,
+} from './playmats';
 import { normalize, rankByName } from './search';
-import { t, textLanguage, tSentence } from './text';
+import { t, textLanguage, tSentence, type TextKey } from './text';
 import { changeUi, easedLocal } from './ui';
 import { useClosing } from './closing';
 import { Backdrop } from './dialog';
@@ -304,26 +312,134 @@ export function Control({ def, onChange }: { def: SettingDef; onChange?: () => v
 
 const BRIGHTNESS = (SETTINGS.find(def => def.key === 'playmatBrightness') as SettingDef & { type: 'choice' }).options;
 
-/** The playmats as pictures drawn at the chosen brightness, with the brightness choice below them. */
+const PLAYMAT_ERRORS: Record<PlaymatError, TextKey> = {
+  invalid: 'lblWebPlaymatInvalid',
+  failed: 'lblWebPlaymatLoadFailed',
+  timeout: 'lblWebPlaymatTimedOut',
+  tooLarge: 'lblWebPlaymatTooLarge',
+  limit: 'lblWebPlaymatLimit',
+  save: 'lblWebPlaymatSaveFailed',
+};
+
+/** Custom playmats first, then the default pictures and solid colour tile, then brightness. */
 export function PlaymatChoice() {
-  const chosen = setting('playmat');
-  const brightness = setting('playmatBrightness');
+  const chosen = String(setting('playmat'));
+  const brightness = String(setting('playmatBrightness'));
+  const custom = customPlaymats();
+  const selectedId = customPlaymatId(chosen);
+  const remembered = rememberedPlaymatColor();
+  const checking = playmatPending();
+  const problem = playmatError();
+  const draft = playmatDraft();
+  const [input, setInput] = useState(draft);
+  const [broken, setBroken] = useState<Record<string, boolean>>({});
+  const urlInput = useRef<HTMLInputElement>(null);
+  const cancelButton = useRef<HTMLButtonElement>(null);
+  const tileButtons = useRef(new Map<string, HTMLButtonElement>());
+
+  // The library can clear or normalise the field while this picker stays mounted, such as when a probe succeeds
+  useEffect(() => { setInput(draft); }, [draft]);
+
+  const edit = (value: string) => {
+    setInput(value);
+    setPlaymatDraft(value);
+  };
+  const remove = (id: string) => {
+    const result = deleteCustomPlaymat(id);
+    if (!result.ok) return;
+    const next = result.focusId ? tileButtons.current.get(result.focusId) : undefined;
+    if (next) {
+      next.focus();
+    } else if (urlInput.current && !urlInput.current.disabled) {
+      urlInput.current.focus();
+    } else {
+      cancelButton.current?.focus();
+    }
+  };
+  const unavailable = (id: string) => setBroken(was => was[id] ? was : { ...was, [id]: true });
+  const available = (id: string) => setBroken(was => {
+    if (!was[id]) return was;
+    const next = { ...was };
+    delete next[id];
+    return next;
+  });
+  const brightnessOff = normalizePlaymatColor(chosen) !== null;
+
   return (
     <div class="playmat-choice">
+      <div class="playmat-heading" role="heading" aria-level={4}>
+        <span>{t('lblWebPlaymatCustom')}</span>
+        <span class="playmat-count">{t('lblWebPlaymatCount', custom.length, MAX_CUSTOM_PLAYMATS)}</span>
+      </div>
+      <form class="playmat-add" onSubmit={e => { e.preventDefault(); applyPlaymatUrl(input); }}>
+        <input ref={urlInput} class="playmat-url" type="text" inputMode="url" autocomplete="off" spellcheck={false}
+          aria-label={t('lblWebPlaymatUrl')} placeholder={t('lblWebPlaymatUrlPlaceholder')}
+          value={checking ? checking.url : input} disabled={!!checking}
+          onInput={e => edit(e.currentTarget.value)} />
+        <button class="primary playmat-apply" type="submit" disabled={!!checking}>{t('lblWebPlaymatApply')}</button>
+        {checking && <button ref={cancelButton} class="playmat-cancel" type="button" onClick={cancelPlaymatProbe}>{t('lblWebPlaymatCancel')}</button>}
+      </form>
+      <div class="playmat-status" aria-live="polite">
+        {problem
+          ? <span class="playmat-error">{t(PLAYMAT_ERRORS[problem])}</span>
+          : checking ? <><span class="playmat-spinner" aria-hidden="true" />{t('lblWebPlaymatChecking')}</> : null}
+      </div>
+
+      {custom.length > 0 && <div class="playmat-custom-grid">
+        {custom.map(entry => {
+          const on = selectedId === entry.id;
+          return (
+            <div key={entry.id} class="playmat-custom-tile">
+              <button ref={el => {
+                if (el) tileButtons.current.set(entry.id, el);
+                else tileButtons.current.delete(entry.id);
+              }} class={on ? 'playmat-custom-select on' : 'playmat-custom-select'} type="button"
+                aria-pressed={on} onClick={() => choosePlaymat(customPlaymatRef(entry.id))}>
+                <span class="playmat-custom-pic">
+                  {broken[entry.id]
+                    ? <span class="playmat-unavailable">{t('lblWebPlaymatUnavailable')}</span>
+                    : <img src={entry.url} alt="" loading="lazy" draggable={false} onLoad={() => available(entry.id)} onError={() => unavailable(entry.id)} />}
+                </span>
+                <span class="playmat-custom-host">{playmatHost(entry.url)}</span>
+              </button>
+              {on && <span class="playmat-custom-check" aria-hidden="true"><Icon d={ICONS.check} /></span>}
+              <button class="playmat-remove" type="button" aria-label={t('lblWebPlaymatRemove', playmatHost(entry.url))}
+                onClick={() => remove(entry.id)}><Icon d={ICONS.x} /></button>
+            </div>
+          );
+        })}
+      </div>}
+
+      <div class="playmat-heading" role="heading" aria-level={4}>{t('lblWebPlaymatDefaults')}</div>
       <div class="mats">
         {PLAYMATS.map(m => (
           <button key={m.id} type="button" class={m.id === chosen ? 'mat on' : 'mat'} aria-pressed={m.id === chosen}
-            onClick={() => set('playmat', m.id)}>
-            <span class={m.thumb ? 'pic' : 'pic plain'} style={m.thumb ? { '--thumb': `url("${m.thumb}")` } : undefined} />
+            onClick={() => choosePlaymat(m.id)}>
+            <span class="pic" style={{ '--thumb': `url("${m.thumb}")` }} />
             <span class="nm">{t(m.name)}</span>
           </button>
         ))}
+        <div class="playmat-colour-tile">
+          <button type="button" class={chosen === remembered ? 'mat on' : 'mat'}
+            aria-pressed={chosen === remembered} onClick={() => choosePlaymat(remembered)}>
+            <span class="pic playmat-swatch" style={{ '--playmat-swatch': remembered }} />
+            <span class="nm">{t('lblWebSolidColour')}</span>
+          </button>
+          <input class="playmat-colour-edit" type="color" value={remembered}
+            aria-label={t('lblWebPlaymatEditColour')} title={t('lblWebPlaymatEditColour')}
+            onInput={e => {
+              const color = normalizePlaymatColor(e.currentTarget.value);
+              if (!color) return;
+              rememberPlaymatColor(color);
+              choosePlaymat(color);
+            }} />
+        </div>
       </div>
       <div class="brightness">
         <span>{t('lblWebPlaymatBrightness')}</span>
         <span class="seg" role="group" aria-label={t('lblWebPlaymatBrightness')}>
           {BRIGHTNESS.map(([id, name]) => (
-            <button key={id} type="button" aria-pressed={id === brightness} disabled={chosen === 'table'}
+            <button key={id} type="button" aria-pressed={id === brightness} disabled={brightnessOff}
               onClick={() => set('playmatBrightness', id)}>{name}</button>
           ))}
         </span>

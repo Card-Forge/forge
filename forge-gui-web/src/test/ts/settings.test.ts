@@ -20,6 +20,16 @@ describe('a stored setting', () => {
     expect(stored(ofType('toggle'), 'true')).toBeUndefined();
     expect(stored(ofType('slider'), '3')).toBeUndefined();
   });
+  it('accepts playmat defaults, normalised colours and opaque custom references', () => {
+    const playmat = def('playmat');
+    expect(stored(playmat, PLAYMATS[0].id)).toBe(PLAYMATS[0].id);
+    expect(stored(playmat, '#Aa00Ff')).toBe('#aa00ff');
+    const custom = `custom:${'a'.repeat(32)}`;
+    expect(stored(playmat, custom)).toBe(custom);
+    expect(stored(playmat, '#abc')).toBeUndefined();
+    expect(stored(playmat, 'custom:not-an-id')).toBeUndefined();
+    expect(stored(playmat, 'https://example.com/a.jpg')).toBeUndefined();
+  });
   // Fails if a number outside a slider's range is used as it is
   it("keeps a slider's value inside its range", () => {
     const slider = ofType('slider') as SettingDef & { type: 'slider' };
