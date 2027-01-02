@@ -243,6 +243,9 @@ public class SettingsPage extends TabPage<SettingsScreen> {
         lstSettings.addItem(new BooleanSetting(FPref.LEGACY_MANABURN,
             Forge.getLocalizer().getMessage("cbManaBurn"),
             Forge.getLocalizer().getMessage("nlManaBurn")), 1);
+        lstSettings.addItem(new BooleanSetting(FPref.LEGACY_COMBAT_DAMAGE_ON_STACK,
+            Forge.getLocalizer().getMessage("cbCombatDamageOnStack"),
+            Forge.getLocalizer().getMessage("nlCombatDamageOnStack")), 1);
         lstSettings.addItem(new BooleanSetting(FPref.LEGACY_ORDER_COMBATANTS,
             Forge.getLocalizer().getMessage("cbOrderCombatants"),
             Forge.getLocalizer().getMessage("nlOrderCombatants")), 1);

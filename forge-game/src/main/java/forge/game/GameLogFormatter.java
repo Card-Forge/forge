@@ -86,6 +86,9 @@ public class GameLogFormatter implements IGameEventVisitor<GameLogEntry> {
 
     @Override
     public GameLogEntry visit(GameEventSpellAbilityCast event) {
+        if (event.si() != null && event.si().isCombatDamage()) {
+            return new GameLogEntry(GameLogEntryType.STACK_ADD, localizer.getMessage("lblLogCombatDamageOnStack"));
+        }
         String player = event.si().getActivatingPlayer().getName();
         String action = event.sa().isSpell() ? localizer.getMessage("lblCast")
                 : event.si().isTrigger() ? localizer.getMessage("lblTriggered")

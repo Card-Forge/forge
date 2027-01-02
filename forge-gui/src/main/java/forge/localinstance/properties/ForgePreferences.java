@@ -239,6 +239,7 @@ public class ForgePreferences extends AbstractPreferences<ForgePreferences.FPref
         UI_ANTE_INCLUDE_BASIC_LANDS ("false"),
 
         LEGACY_MANABURN("false"),
+        LEGACY_COMBAT_DAMAGE_ON_STACK("false"),
         LEGACY_ORDER_COMBATANTS("false"),
 
         DEV_MODE_ENABLED ("false"),

@@ -1625,6 +1625,11 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
         return false;
     }
 
+    // combat damage on the stack (rules before Magic 2010), which is not a spell or ability
+    public boolean isCombatDamage() {
+        return false;
+    }
+
     public List<String> getPipsToReduce() {
         return pipsToReduce.get();
     }
@@ -2248,6 +2253,10 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
     // Takes one argument like Permanent.Blue+withFlying
     @Override
     public final boolean isValid(final String restriction, final Player sourceController, final Card source, CardTraitBase spellAbility) {
+        // CR 310.3 (May 2009): combat damage on the stack isn't a spell or ability
+        if (isCombatDamage()) {
+            return false;
+        }
         // Inclusive restrictions are Card types
         final String[] incR = restriction.split("\\.", 2);
         SpellAbility root = getRootAbility();

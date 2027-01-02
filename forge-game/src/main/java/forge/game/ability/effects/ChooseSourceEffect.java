@@ -9,6 +9,7 @@ import forge.game.card.Card;
 import forge.game.card.CardCollection;
 import forge.game.card.CardCollectionView;
 import forge.game.card.CardLists;
+import forge.game.combat.CombatDamageAbility;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
 import forge.game.spellability.SpellAbilityStackInstance;
@@ -53,6 +54,16 @@ public class ChooseSourceEffect extends SpellAbilityEffect {
 
         // Get the list of cards that produce effects on the stack
         for (SpellAbilityStackInstance stackinst : game.getStack()) {
+            if (stackinst.getSpellAbility() instanceof CombatDamageAbility damage) {
+                // 419.8a (May 2009): a creature that assigned combat damage, even if it has left
+                for (Card c : damage.getAssigned().rowKeySet()) {
+                    final Card source = damage.source(game, c);
+                    referencedSources.add(source);
+                    // the list holds one card per id, so it replaces the creature it came back as
+                    permanentSources = CardLists.filter(permanentSources, p -> p == source || !p.equals(source));
+                }
+                continue;
+            }
             stackSources.add(stackinst.getSourceCard());
 
             // Get the list of cards that are referenced by effects on the stack

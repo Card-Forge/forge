@@ -18,6 +18,7 @@ import forge.game.ability.AbilityUtils;
 import forge.game.combat.AttackRequirement;
 import forge.game.combat.AttackingBand;
 import forge.game.combat.Combat;
+import forge.game.combat.CombatDamageAbility;
 import forge.game.combat.CombatUtil;
 import forge.game.mana.Mana;
 import forge.game.player.Player;
@@ -25,6 +26,7 @@ import forge.game.staticability.StaticAbilityCantBeBeamedUp;
 import forge.game.spellability.OptionalCost;
 import forge.game.spellability.SpellAbility;
 import forge.game.spellability.SpellAbilityStackInstance;
+import forge.game.trigger.Trigger;
 import forge.game.zone.Zone;
 import forge.game.zone.ZoneType;
 import forge.item.PaperCard;
@@ -39,6 +41,19 @@ import org.apache.commons.lang3.tuple.Pair;
 import java.util.*;
 
 public class CardProperty {
+
+    // combat damage on the stack can come from a creature that has since left and come back
+    private static boolean isSameCard(Card card, Card source) {
+        return card.equals(source) && (card.equalsWithGameTimestamp(source)
+                || !(card.getGame().getStack().getResolvingAbility() instanceof CombatDamageAbility));
+    }
+
+    // nothing is attached to that creature any more, even if its last known information says so
+    private static boolean leftAttachment(Card card, Card attachment, CardTraitBase trait) {
+        return card.getGame().getStack().getResolvingAbility() instanceof CombatDamageAbility
+                && !(trait instanceof Trigger t && t.looksBackInTime())
+                && !(attachment.getEntityAttachedTo() instanceof Card c && c.equalsWithGameTimestamp(card));
+    }
 
     public static boolean cardHasProperty(Card card, String property, Player sourceController, Card source, CardTraitBase spellAbility) {
         final Game game = card.getGame();
@@ -353,7 +368,7 @@ public class CardProperty {
                 return false;
             }
         } else if (property.startsWith("Other")) {
-            if (card.equals(source)) {
+            if (isSameCard(card, source)) {
                 return false;
             }
         } else if (property.startsWith("StrictlySelf")) {
@@ -361,7 +376,7 @@ public class CardProperty {
                 return false;
             }
         } else if (property.startsWith("Self")) {
-            if (!card.equals(source)) {
+            if (!isSameCard(card, source)) {
                 return false;
             }
         } else if (property.startsWith("ExiledByYou")) {
@@ -459,7 +474,7 @@ public class CardProperty {
             }
         } else if (property.startsWith("EnchantedBy")) {
             if (property.equals("EnchantedBy")) {
-                if (!card.isEnchantedBy(source) && !card.equals(source.getEntityAttachedTo())) {
+                if (!card.isEnchantedBy(source) && !card.equals(source.getEntityAttachedTo()) || leftAttachment(card, source, spellAbility)) {
                     return false;
                 }
             } else {
@@ -530,7 +545,7 @@ public class CardProperty {
                 if (!found) {
                     return false;
                 }
-            } else if (!card.hasCardAttachment(source)) {
+            } else if (!card.hasCardAttachment(source) || leftAttachment(card, source, spellAbility)) {
                 return false;
             }
         } else if (property.startsWith("FortifiedBy")) {

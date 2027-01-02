@@ -537,7 +537,7 @@ public class YieldController {
     @Subscribe
     public void receiveGameEvent(final GameEvent ev) {
         if (ev instanceof GameEventSpellAbilityCast cast) {
-            if (!shouldEvaluateInterrupts()) return;
+            if (!shouldEvaluateInterrupts() || cast.si().isCombatDamage()) return;
             for (SpellAbilityStackInstance si : owner.getGame().getStack()) {
                 if (si.getId() == cast.si().getId()) {
                     onSpellAbilityCast(si);

@@ -176,6 +176,7 @@ public class ConquestController {
         final GameRules rules = new GameRules(GameType.PlanarConquest);
         rules.setGamesPerMatch(battle.gamesPerMatch());
         rules.setManaBurn(FModel.getPreferences().getPrefBoolean(FPref.LEGACY_MANABURN));
+        rules.setCombatDamageOnStack(FModel.getPreferences().getPrefBoolean(FPref.LEGACY_COMBAT_DAMAGE_ON_STACK));
         rules.setOrderCombatants(FModel.getPreferences().getPrefBoolean(FPref.LEGACY_ORDER_COMBATANTS));
         activeBattle = battle;
         return new PreparedMatch(rules, variants, starter, humanStart);

@@ -16,6 +16,7 @@ import forge.game.ability.effects.DetachedCardEffect;
 import forge.game.card.*;
 import forge.game.card.token.TokenInfo;
 import forge.game.combat.Combat;
+import forge.game.combat.CombatDamageAbility;
 import forge.game.keyword.KeywordsChange;
 import forge.game.mana.Mana;
 import forge.game.spellability.AbilityManaPart;
@@ -443,6 +444,16 @@ public class GameCopier {
         Collections.reverse(entries);
         for (SpellAbilityStackInstance origEntry : entries) {
             SpellAbility origSa = origEntry.getSpellAbility();
+            if (origSa instanceof CombatDamageAbility damage) {
+                // a source that left play is the card it became, or what it was if the game no longer has it (a token)
+                newGame.getStack().add(damage.copyTo(new CopiedGameObjectMap(newGame) {
+                    @Override
+                    public GameObject map(final GameObject o) {
+                        return o instanceof Card c ? mapOrDetach(c, this, newGame) : super.map(o);
+                    }
+                }));
+                continue;
+            }
             SpellAbility newSa = null;
             if (origSa.isSpell()) {
                 try {

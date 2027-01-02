@@ -984,6 +984,25 @@ public class Combat {
         game.copyLastState();
     }
 
+    /** The assigned damage goes on the stack as one item, as before Magic 2010. */
+    public void putAssignedDamageOnStack() {
+        final Game game = playerWhoAttacks.getGame();
+        CardDamageTable assigned = new CardDamageTable(damageMap.get());
+        damageMap.get().clear();
+        // e.g. a blocked attacker whose blocker is gone, a 0-power creature, an attacked planeswalker that has left
+        assigned.cellSet().removeIf(cell -> cell.getValue() <= 0 || cell.getColumnKey() instanceof Card c && !c.isInPlay());
+        if (assigned.isEmpty()) {
+            return;
+        }
+        for (GameEntity ge : assigned.columnKeySet()) {
+            if (ge instanceof Card c) {
+                c.clearAssignedDamage();
+            }
+        }
+        CombatDamageAbility item = new CombatDamageAbility(game, playerWhoAttacks, assigned);
+        game.getStack().add(item);
+    }
+
     public final boolean isUnblocked(final Card att) {
         AttackingBand band = getBandOfAttacker(att);
         return band != null && Boolean.FALSE.equals(band.isBlocked());

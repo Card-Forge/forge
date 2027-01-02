@@ -287,7 +287,7 @@ public class MagicStack /* extends MyObservable */ implements Iterable<SpellAbil
             }
         }
 
-        if (sp.isAbility() && !sp.isCopied() && !sp.isTrigger()) {
+        if (sp.isAbility() && !sp.isCopied() && !sp.isTrigger() && !sp.isCombatDamage()) {
             addAbilityActivatedThisTurn(sp);
         }
 
@@ -308,7 +308,7 @@ public class MagicStack /* extends MyObservable */ implements Iterable<SpellAbil
         for (SpellAbilityStackInstance s : stack) {
             if (s.isSpell()) {
                 distinctSources++;
-            } else {
+            } else if (!s.getSpellAbility().isCombatDamage()) {
                 sources.add(s.getSourceCard().getId());
             }
         }
@@ -343,7 +343,9 @@ public class MagicStack /* extends MyObservable */ implements Iterable<SpellAbil
         game.updateStackForView();
         game.fireEvent(new GameEventSpellAbilityCast(sp, si, stack.size() - 1));
 
-        if (!sp.isCopied()) {
+        if (sp.isCombatDamage()) {
+            // combat damage on the stack isn't cast, activated or copied
+        } else if (!sp.isCopied()) {
             // Run SpellAbilityCast triggers
             game.getTriggerHandler().runTrigger(TriggerType.SpellAbilityCast, runParams, true);
 
@@ -834,6 +836,11 @@ public class MagicStack /* extends MyObservable */ implements Iterable<SpellAbil
     public final void removeInstancesControlledBy(final Player p) {
         for (SpellAbilityStackInstance si : stack) {
             if (si.getActivatingPlayer().equals(p)) {
+                if (si.getSpellAbility().isCombatDamage()) {
+                    // 600.4a (May 2009): combat damage stays on the stack
+                    si.setActivatingPlayer(game.getNextPlayerAfter(p));
+                    continue;
+                }
                 remove(si);
             }
         }

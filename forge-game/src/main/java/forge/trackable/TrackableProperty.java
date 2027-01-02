@@ -231,6 +231,7 @@ public enum TrackableProperty {
     Ability(TrackableTypes.BooleanType),
     OptionalTrigger(TrackableTypes.BooleanType),
     OptionalCosts(TrackableTypes.StringType),
+    CombatDamage(TrackableTypes.BooleanType),
 
     //Combat
     CombatView(TrackableTypes.CombatViewType, FreezeMode.IgnoresFreeze),
