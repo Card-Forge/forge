@@ -14,8 +14,14 @@
 	"RGBA_0_216_255_255": {
 		"hex": "00d8ffff"
 	},
+	"RGBA_154_152_173_255": {
+		"hex": "9a98adff"
+	},
 	"RGBA_204_200_200_255": {
 		"hex": "ccc8c8ff"
+	},
+	"RGBA_255_215_0_255": {
+		"hex": "ffd700ff"
 	},
 	"RGBA_255_255_255_255": {
 		"hex": "ffffffff"
@@ -115,6 +121,46 @@
 	},
 	"windowMain10Patch": {
 		"region": "windowMain",
+		"horizontalStretchAreas": [ 6, 41 ],
+		"verticalStretchAreas": [ 6, 41 ],
+		"tiling": true,
+		"minWidth": 48,
+		"minHeight": 48,
+		"rightWidth": 7,
+		"leftWidth": 7,
+		"bottomHeight": 7,
+		"topHeight": 7,
+		"offsetX": 0,
+		"offsetY": 0,
+		"offsetXspeed": 0,
+		"offsetYspeed": 0,
+		"frameDuration": 0.03,
+		"regions": [],
+		"playMode": 2,
+		"crushMode": 0
+	},
+	"tab10Patch": {
+		"region": "tab",
+		"horizontalStretchAreas": [ 6, 41 ],
+		"verticalStretchAreas": [ 5, 37 ],
+		"tiling": true,
+		"minWidth": 48,
+		"minHeight": 48,
+		"rightWidth": 7,
+		"leftWidth": 7,
+		"bottomHeight": 7,
+		"topHeight": 7,
+		"offsetX": 0,
+		"offsetY": 0,
+		"offsetXspeed": 0,
+		"offsetYspeed": 0,
+		"frameDuration": 0.03,
+		"regions": [],
+		"playMode": 2,
+		"crushMode": 0
+	},
+	"tab-inactive10Patch": {
+		"region": "tab-inactive",
 		"horizontalStretchAreas": [ 6, 41 ],
 		"verticalStretchAreas": [ 6, 41 ],
 		"tiling": true,
@@ -625,6 +671,18 @@
 		"down": "button_down_10patch",
 		"over": "button_hover_10Patch",
 		"pressedOffsetY": -2
+	},
+	"tab": {
+		"font": "default",
+		"fontColor": "RGBA_255_215_0_255",
+		"up": "tab10Patch"
+	},
+	"tab-inactive": {
+		"font": "default",
+		"fontColor": "RGBA_154_152_173_255",
+		"overFontColor": "RGBA_255_255_255_255",
+		"up": "tab-inactive10Patch",
+		"over": "windowMain10Patch"
 	}
 },
 "TextFieldStyle": {

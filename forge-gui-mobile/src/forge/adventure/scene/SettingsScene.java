@@ -118,9 +118,6 @@ public class SettingsScene extends UIScene {
             rebuildOnEnter = true;
             Forge.switchScene(GeneralSettingsScene.instance());
         });
-        TextraButton general = ui.findActor("general");
-        general.getTextraLabel().setWrap(true);
-        general.getTextraLabel().setAlignment(Align.center);
 
         scrollPane = ui.findActor("settings");
         scrollPane.setActor(settingGroup);
@@ -241,6 +238,9 @@ public class SettingsScene extends UIScene {
         Cell<TextraLabel> backgroundUrlLabelCell = addLabel(localizer.getMessage("lblBattleBackgroundIndexUrl"));
         TextraLabel backgroundUrlLabel = backgroundUrlLabelCell.getActor();
         Cell<TextField> backgroundUrlCell = settingGroup.add(backgroundSourceUrl).align(Align.right).pad(2);
+        // the hidden field still counts towards the list's width, and its default width is too wide for portrait
+        if (!Forge.isLandscapeMode())
+            backgroundUrlCell.width(120);
         Runnable updateBackgroundUrlVisibility = () -> {
             boolean custom = customSource.equals(backgroundSource.getSelected());
             backgroundUrlLabel.setVisible(custom);
