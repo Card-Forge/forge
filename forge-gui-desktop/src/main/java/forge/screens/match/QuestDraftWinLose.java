@@ -21,14 +21,7 @@ import java.awt.event.ActionListener;
 import com.google.common.collect.ImmutableList;
 
 import forge.game.GameView;
-import forge.game.player.PlayerView;
-import forge.gamemodes.match.NextGameDecision;
-import forge.gamemodes.quest.QuestController;
-import forge.gamemodes.quest.QuestDraftUtils;
 import forge.localinstance.skin.FSkinProp;
-import forge.model.FModel;
-import forge.screens.home.quest.CSubmenuQuestDraft;
-import forge.screens.home.quest.VSubmenuQuestDraft;
 import forge.toolbox.FOptionPane;
 import forge.toolbox.FSkin;
 
@@ -63,19 +56,9 @@ public class QuestDraftWinLose extends ControlWinLose {
      */
     @Override
     public final boolean populateCustomPanel() {
-        final QuestController quest = FModel.getQuest();
-        final boolean gameHadHumanPlayer = matchUI.hasLocalPlayers();
-
-        if (lastGame.isMatchOver()) {
-            final String winner = lastGame.getWinningPlayerName();
-            quest.getAchievements().getCurrentDraft().setWinner(winner);
-            quest.save();
-            VSubmenuQuestDraft.SINGLETON_INSTANCE.populate();
-        }
-
-        if (!gameHadHumanPlayer) {
-            QuestDraftUtils.matchInProgress = false;
-            QuestDraftUtils.update(matchUI);
+        if (!matchUI.hasLocalPlayers()) {
+            // A watched match closes by itself, and the bracket shows its result
+            matchUI.disableOverlay();
             return false;
         }
 
@@ -83,53 +66,18 @@ public class QuestDraftWinLose extends ControlWinLose {
         view.getBtnRestart().setVisible(false);
 
         final boolean isMatchOver = lastGame.isMatchOver();
-        final String quitString, warningString, warningCaption;
-        if (isMatchOver) {
-            quitString = "Continue Tournament";
-            warningString = null;
-            warningCaption = null;
-        } else {
-            quitString = "Forfeit Tournament";
-            warningString = "Quitting the match now will forfeit the tournament!\n\nReally quit?";
-            warningCaption = "Really Quit Tournament?";
-        }
         view.getBtnQuit().setEnabled(true);
         view.getBtnContinue().setEnabled(!isMatchOver);
-        view.getBtnQuit().setText(quitString);
+        view.getBtnQuit().setText(isMatchOver ? "Continue Tournament" : "Forfeit Tournament");
         for (final ActionListener listener : view.getBtnQuit().getActionListeners()) {
             view.getBtnQuit().removeActionListener(listener);
         }
         view.getBtnQuit().addActionListener(e -> {
-            if (warningString == null ||
-                    FOptionPane.showOptionDialog(warningString, warningCaption, FSkin.getImage(FSkinProp.ICO_WARNING).scale(2), ImmutableList.of("Yes", "No"), 1) == 0) {
-                if (warningString != null) {
-                    PlayerView humanPlayer = null;
-                    for (PlayerView playerView : matchUI.getLocalPlayers()) {
-                        humanPlayer = playerView;
-                    }
-                    for (PlayerView playerView : lastGame.getPlayers()) {
-                        if (humanPlayer == null) {
-                            throw new IllegalStateException("Forfeit tournament button was pressed in a match without human players.");
-                        }
-                        if (playerView != humanPlayer) {
-                            quest.getAchievements().getCurrentDraft().setWinner(playerView.getName());
-                            quest.save();
-                            CSubmenuQuestDraft.SINGLETON_INSTANCE.update();
-                            VSubmenuQuestDraft.SINGLETON_INSTANCE.populate();
-                        }
-                    }
-                    //The player is probably not interested in watching more AI matches.
-                    QuestDraftUtils.cancelFurtherMatches();
-                } else {
-                    matchUI.getGameController().nextGameDecision(NextGameDecision.QUIT);
-                    QuestDraftUtils.matchInProgress = false;
-                    QuestDraftUtils.continueMatches(matchUI);
-                }
+            if (isMatchOver || FOptionPane.showOptionDialog("Quitting the match now will forfeit the tournament!\n\nReally quit?", "Really Quit Tournament?",
+                    FSkin.getImage(FSkinProp.ICO_WARNING).scale(2), ImmutableList.of("Yes", "No"), 1) == 0) {
+                actionOnQuit();
             }
         });
-
-        CSubmenuQuestDraft.SINGLETON_INSTANCE.update();
-        VSubmenuQuestDraft.SINGLETON_INSTANCE.populate();
 
         return false; //We're not awarding anything, so never display the custom panel.
     }

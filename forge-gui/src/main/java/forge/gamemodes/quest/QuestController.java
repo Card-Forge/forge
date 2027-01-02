@@ -18,6 +18,7 @@
 package forge.gamemodes.quest;
 
 import java.io.File;
+import java.io.IOException;
 import java.util.*;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -48,12 +49,14 @@ import forge.gamemodes.quest.data.QuestPreferences.DifficultyPrefs;
 import forge.gamemodes.quest.data.QuestPreferences.QPref;
 import forge.gamemodes.quest.data.StarRating;
 import forge.gamemodes.quest.io.QuestChallengeReader;
+import forge.gamemodes.quest.io.QuestDataIO;
 import forge.item.PaperCard;
 import forge.item.PaperCardPredicates;
 import forge.item.PreconDeck;
 import forge.localinstance.properties.ForgeConstants;
 import forge.model.FModel;
 import forge.player.GamePlayerUtil;
+import forge.util.Localizer;
 import forge.util.storage.IStorage;
 import forge.util.storage.StorageBase;
 
@@ -62,6 +65,8 @@ import forge.util.storage.StorageBase;
  *
  */
 public class QuestController {
+    /** Sets too powerful to choose for a new quest. They can be unlocked later for a high price. */
+    public static final List<String> UNSELECTABLE_SETS = List.of("LEA", "LEB", "MBP", "VAN", "PMOA", "ARC", "PC2");
 
     private Game activeGame;
     private QuestData model;
@@ -289,6 +294,11 @@ public class QuestController {
         return Iterables.concat(getPrecons(), getCommanderShopPrecons());
     }
 
+    /** The precons a new quest can start with. */
+    public static Iterable<PreconDeck> getStartingPrecons() {
+        return Iterables.filter(getAllShopPrecons(), deck -> getPreconDeals(deck).getMinWins() <= 0);
+    }
+
     public static PreconDeck getShopPrecon(final String name) {
         final PreconDeck precon = getPrecons().get(name);
         if (precon != null) {
@@ -306,6 +316,11 @@ public class QuestController {
     private final static Map<PreconDeck, SellRules> preconDeals = new IdentityHashMap<>();
     public static SellRules getPreconDeals(PreconDeck deck) {
         return preconDeals.get(deck);
+    }
+
+    /** The quest that is loaded, or null. */
+    public QuestData getLoadedQuest() {
+        return model;
     }
 
     /**
@@ -328,6 +343,25 @@ public class QuestController {
         this.getDuelsManager().randomizeOpponents();
     }
 
+    /** Reads every saved quest that can be read, by file name. */
+    public Map<String, QuestData> readSaves() {
+        final Map<String, QuestData> saves = new HashMap<>();
+        for (final File file : new File(ForgeConstants.QUEST_SAVE_DIR).listFiles((dir, name) -> name.endsWith(".dat"))) {
+            // A match being played reports to the loaded quest, so a fresh copy from its file must not replace it
+            if (this.model != null && file.getName().equals(this.model.getName() + ".dat")) {
+                saves.put(file.getName(), this.model);
+                continue;
+            }
+            try {
+                saves.put(file.getName(), QuestDataIO.loadData(file));
+            } catch (final IOException ex) {
+                ex.printStackTrace();
+                System.err.printf("Error loading quest data (%s).. skipping for now..%n", file.getName());
+            }
+        }
+        return saves;
+    }
+
     /**
      * TODO: Write javadoc for this method.
      */
@@ -338,12 +372,14 @@ public class QuestController {
     }
 
     /**
-     * New game.
+     * Starts a quest, saves it and makes it the current one. A world with a format of its own starts from that format, not the chosen pool.
      *
      * @param name the name
      * @param difficulty
      *      the difficulty
      * @param mode the mode
+     * @param prizesFromPool
+     *      whether the starting pool's sets are the prizes; formatPrizes is then ignored
      * @param formatPrizes
      *          prize boosters format
      * @param allowSetUnlocks
@@ -359,25 +395,40 @@ public class QuestController {
      * @return whether the player's exclusions left cards out of the starting deck, for the caller to say so
      */
     public boolean newGame(final String name, final int difficulty, final QuestMode mode,
-            final GameFormat formatPrizes, final boolean allowSetUnlocks,
+            final boolean prizesFromPool, final GameFormat formatPrizes, final boolean allowSetUnlocks,
             final Deck startingCards, final GameFormat formatStartingPool,
             final String startingWorld, final StartingPoolPreferences userPrefs,
             DeckConstructionRules dcr) {
-        this.load(new QuestData(name, difficulty, mode, formatPrizes, allowSetUnlocks, startingWorld, dcr)); // pass awards and unlocks here
+        final QuestWorld world = FModel.getWorlds().get(startingWorld);
+        final GameFormat worldFormat = world == null ? null : world.getFormat();
+        final Deck startingDeck = worldFormat == null ? startingCards : null;
+        final GameFormat startingFormat = worldFormat == null ? formatStartingPool : worldFormat;
+        final GameFormat poolFormat = startingDeck == null ? startingFormat : getFormatOf(startingDeck);
+        this.load(new QuestData(name, difficulty, mode, prizesFromPool ? poolFormat : formatPrizes, allowSetUnlocks, startingWorld, dcr)); // pass awards and unlocks here
 
         boolean startingDeckChanged = false;
-        if (startingCards != null) {
-            startingDeckChanged = QuestUtilCards.hasHiddenCards(startingCards);
-            this.myCards.addDeck(startingCards);
+        if (startingDeck != null) {
+            startingDeckChanged = QuestUtilCards.hasHiddenCards(startingDeck);
+            this.myCards.addDeck(startingDeck);
         } else {
-            this.myCards.setupNewGameCardPool(formatStartingPool, difficulty, userPrefs);
+            this.myCards.setupNewGameCardPool(startingFormat, difficulty, userPrefs);
         }
 
         this.getAssets().setCredits(FModel.getQuestPreferences().getPrefInt(DifficultyPrefs.STARTING_CREDITS, difficulty));
 
         // Reset starting cards here.
         this.myCards.resetNewList();
+        save();
+        this.model.setAsCurrent();
         return startingDeckChanged;
+    }
+
+    private static GameFormat getFormatOf(final Deck deck) {
+        final Set<String> sets = new HashSet<>();
+        for (final Map.Entry<PaperCard, Integer> entry : deck.getAllCardsInASinglePool()) {
+            sets.add(entry.getKey().getEdition());
+        }
+        return new GameFormat(Localizer.getInstance().getMessage("lblFromDeck"), sets, null);
     }
 
     /**
@@ -615,6 +666,24 @@ public class QuestController {
         return unlocksAvaliable > unlocksSpent ? Math.min(unlocksAvaliable - unlocksSpent, cntLocked) : 0;
     }
 
+    /** Whether the player may unlock a set now. A world with a format of its own has none to unlock. */
+    public boolean canUnlockSets() {
+        return getUnlocksTokens() > 0 && getWorldFormat() == null;
+    }
+
+    /** The match lengths the player may choose: best of 3, and those that charms add. */
+    public List<Integer> getMatchLengths() {
+        final List<Integer> lengths = new ArrayList<>();
+        if (getAssets().hasItem(QuestItemType.CHARM_VIM)) {
+            lengths.add(1);
+        }
+        lengths.add(3);
+        if (getAssets().hasItem(QuestItemType.CHARM)) {
+            lengths.add(5);
+        }
+        return lengths;
+    }
+
     public void setActiveGame(Game game) {
         this.activeGame = game;
     }
@@ -645,6 +714,24 @@ public class QuestController {
         return Math.max(turns, 1);
     }
 
+    /** How many challenges may be on offer at once. */
+    public int getMaxChallenges() {
+        return Math.min(5, getAchievements().getWin() / getTurnsToUnlockChallenge() - getAchievements().getChallengesPlayed());
+    }
+
+    /** Whether the zeppelin was launched since the last match. The end of a match resets it. */
+    public boolean isZeppelinLaunched() {
+        return getAssets().getItemLevel(QuestItemType.ZEPPELIN) == 2;
+    }
+
+    /** Clears the challenges on offer, so that new ones are drawn. It works once between two matches. */
+    public void launchZeppelin() {
+        if (getAssets().hasItem(QuestItemType.ZEPPELIN) && !isZeppelinLaunched()) {
+            getAchievements().setCurrentChallenges(null);
+            getAssets().setItemLevel(QuestItemType.ZEPPELIN, 2);
+        }
+    }
+
     public final void regenerateChallenges() {
         final QuestAchievements achievements = model.getAchievements();
         final List<String> unlockedChallengeIds = new ArrayList<>();
@@ -660,10 +747,7 @@ public class QuestController {
         }
         availableChallengeIds.removeAll(nonExistentIds);
 
-        int maxChallenges = achievements.getWin() / getTurnsToUnlockChallenge() - achievements.getChallengesPlayed();
-        if (maxChallenges > 5) {
-            maxChallenges = 5;
-        }
+        int maxChallenges = getMaxChallenges();
 
         // Generate IDs as needed.
         if (achievements.getCurrentChallenges().size() < maxChallenges) {

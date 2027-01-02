@@ -66,7 +66,7 @@ public class GameEventForwarder implements Observer {
     }
 
     /**
-     * Called when an InputQueue changes (setInput/removeInput/clearInputs).
+     * Called when an InputQueue changes (setInput/removeInput).
      * Flushes any pending events on the game thread before it blocks for input.
      */
     @Override

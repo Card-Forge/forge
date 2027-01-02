@@ -331,12 +331,12 @@ button.team-tab:hover, button.team-tab[aria-expanded="true"] { border-color: var
 .menu-list button[aria-checked="true"] { background: var(--accent-soft); color: var(--accent-2); }
 
 
-.random-deck { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border-color: var(--accent-2); background: var(--accent-soft); color: var(--accent-2); }
+.random-deck { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; }
 .dice { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; flex: none; }
 .dice circle { fill: currentColor; stroke: none; }
 .deck-line { display: flex; gap: 6px; align-items: center; }
 .deck-line .deck-row { flex: 1; min-width: 0; }
-.random-row { justify-content: center; gap: 8px; color: var(--accent-2); border-color: var(--accent-2); background: var(--accent-soft); font-weight: 600; }
+.random-row { justify-content: center; gap: 8px; }
 .deck-row { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; }
 /* A long deck name wraps instead of being cut off, so the full name can be read in the seat */
 .deck-row .deck-name { flex: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere; line-height: 1.3; }
@@ -418,7 +418,7 @@ html:not([data-form="portrait"]) .finder:has(.rail) :is(.dk-chosen, .finder-foot
 .net-empty h3 { margin: 0; color: var(--text); font-size: 16px; }
 .net-empty p { margin: 0; max-width: 380px; }
 .find { background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; color: var(--text); font: inherit; }
-.random { display: flex; align-items: center; gap: 7px; border-color: var(--accent-2); background: var(--accent-soft); color: var(--accent-2); font-weight: 600; white-space: nowrap; }
+.random { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
 .random svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; }
 .random svg circle { fill: currentColor; stroke: none; }
 .dk-hits { overflow: auto; display: grid; align-content: start; }
@@ -460,6 +460,19 @@ html:not([data-form="portrait"]) .finder:has(.rail) :is(.dk-chosen, .finder-foot
 .dk-chosen-title h3 { margin: 0; min-width: 0; }
 .dk-chosen-title .seg { flex: none; }
 .dk-chosen-title .seg button { padding: 2px 9px; font-size: 11.5px; }
+.dk-banner { display: flex; align-items: center; gap: 18px; }
+.dk-banner-text { flex: 1; min-width: 0; }
+/* A deck box drawn in CSS (deckfinder.tsx). The cover card's art covers the front, and the deck's tint colours the side and lid */
+.dk-box { position: relative; flex: none; width: 80px; height: 110px; margin: 10px 14px 4px 0; }
+.dk-box i { position: absolute; display: block; }
+.dk-box .front { inset: 0; border-radius: 3px; background: var(--art) center / cover no-repeat, var(--surface-3); box-shadow: inset 0 0 0 1px #ffffff30, 0 6px 14px #0009; }
+.dk-box .front::before { content: ''; position: absolute; inset: 0; border-radius: 3px; background: linear-gradient(115deg, #ffffff26 0%, transparent 30%, transparent 64%, #00000059 100%); }
+.dk-box .front::after { content: ''; position: absolute; left: 0; right: 0; top: 24%; height: 1px; background: #0000008c; box-shadow: 0 1px 0 #ffffff2a; }
+.dk-box .side { top: 0; bottom: 0; left: 100%; width: 15px; transform: skewY(-28deg); transform-origin: left top; border-radius: 0 2px 2px 0; box-shadow: inset 0 0 0 1px #ffffff14;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--tint-b, var(--line-bright)) 60%, #0c0e12), color-mix(in srgb, var(--tint-a, var(--line)) 40%, #050608)); }
+.dk-box .side::after { content: ''; position: absolute; left: 0; right: 0; top: 24%; height: 1px; background: #00000080; }
+.dk-box .lid { left: 0; right: 0; top: -8px; height: 8px; transform: skewX(-62deg); transform-origin: left bottom;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--tint-a, var(--line-bright)) 60%, #1a1d24), color-mix(in srgb, var(--tint-b, var(--line)) 50%, #14171d)); }
 .verdict { margin: 0; font-size: 13px; }
 .verdict.yes { color: var(--muted); }
 
@@ -834,6 +847,21 @@ html[data-motion="reduced"] .dock-new { animation: none; }
 
 .match-bar { margin-bottom: 14px; width: min(100%, 960px); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
 .match-bar .fields { display: flex; flex-wrap: wrap; }
+/* A field the table's tournament does not use */
+.match-bar .field.off { opacity: .45; }
+/* What the table plays, over its settings. The heading is the menu that changes it */
+.play-head { display: flex; align-items: center; gap: 14px; width: min(100%, 960px); margin: 0 0 14px; }
+.play-head::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+/* The margin takes back the padding, so the icon lines up with the bars under it */
+.play-kind { display: inline-flex; align-items: center; gap: 10px; margin: 0 -10px; padding: 4px 10px; border: 0; background: none; font-size: 17px; font-weight: 700; }
+.play-kind:hover, .play-kind[aria-expanded="true"] { background: var(--surface-2); }
+.play-kind svg { flex: none; width: 19px; height: 19px; fill: none; stroke: var(--accent-2); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.play-kind .chevron { width: 16px; height: 16px; margin-left: -3px; stroke: var(--muted); stroke-width: 2; }
+.play-head .kind-menu button { font-size: 14px; font-weight: 600; }
+.play-head .count { font-weight: 400; }
+.table-saves { width: min(100%, 960px); }
+.table-saves h4 { margin: 0 0 12px; font-size: 15px; }
+.table-saves section + section { margin-top: 30px; }
 /* The event header of a Draft or Sealed table. It replaces the match bar at the top of the table. */
 .event-head { margin-bottom: 14px; width: min(100%, 960px); background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
 .eh-main { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 190px; gap: 10px 24px; padding: 16px 22px 16px;
@@ -900,11 +928,11 @@ html[data-motion="reduced"] .dock-new { animation: none; }
 .plate.leaving { opacity: .38; border-style: dashed; }
 
 .popup-anchor { position: relative; }
-.popup.wide { width: min(560px, calc(100vw - 32px)); }
+.popup.wide { width: min(600px, calc(100vw - 32px)); }
 .popup { position: absolute; z-index: 30; top: calc(100% + 10px); left: -14px; padding: 12px; background: var(--surface); border: 1px solid var(--line-bright);
   border-radius: 10px; box-shadow: 0 12px 32px #000a; min-width: 240px; }
 .page-head .popup { left: auto; right: 0; }
-.game-menu-list { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 16px; min-height: 300px; }
+.game-menu-list { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 16px; min-height: 300px; }
 .game-choices { display: grid; gap: 10px; align-content: start; max-height: min(70vh, 620px); overflow-y: auto; padding-right: 12px; }
 .game-group { display: grid; gap: 2px; }
 .game-group-name { font-size: 10px; letter-spacing: .09em; text-transform: uppercase; color: var(--faint); margin-bottom: 2px; }
@@ -915,6 +943,11 @@ html[data-motion="reduced"] .dock-new { animation: none; }
 .game-name { flex: 1; }
 .game-size { font-size: 11.5px; color: var(--faint); font-weight: 400; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .game-choice[aria-pressed="true"] .game-size { color: color-mix(in srgb, var(--accent-2) 70%, var(--muted)); }
+/* How the open deck fares in each format. A mark goes with the colour, so the colour is never the only sign. */
+.game-status { font-size: 11.5px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.game-status.ok { color: var(--muted); }
+.game-status.no { color: var(--danger); }
+.game-card .format-status { margin: 0; border-top: 1px solid var(--line); padding-top: 10px; font-size: 12.5px; line-height: 1.45; color: var(--danger); }
 .game-choice:hover:not(:disabled), .game-choice:focus-visible { background: var(--surface-2); }
 .game-choice[aria-pressed="true"] { color: var(--accent-2); font-weight: 700; }
 .game-card { display: grid; gap: 10px; align-content: start; border-left: 1px solid var(--line); padding: 4px 0 4px 16px; }
@@ -922,7 +955,8 @@ html[data-motion="reduced"] .dock-new { animation: none; }
 .game-card .desc { margin: 0; font-size: 13px; line-height: 1.5; color: var(--muted); }
 .game-card .fact { font-size: 12px; padding: 2px 9px; }
 .variant-menu { width: min(300px, calc(100vw - 32px)); }
-.variant-menu button:disabled { opacity: .55; }
+.variant-menu button:disabled { margin-top: 4px; opacity: 1; color: var(--muted); background: repeating-linear-gradient(135deg, transparent 0 7px, #ffffff09 7px 9px), var(--bg); }
+.variant-menu button:disabled svg { color: var(--faint); }
 /* On a phone the card would sit below the whole list, so only the deck size beside each name is shown */
 @media (max-width: 560px) { .game-menu-list { grid-template-columns: 1fr; min-height: 0; } .game-card { display: none; } }
 
@@ -930,9 +964,35 @@ html[data-motion="reduced"] .dock-new { animation: none; }
 .host-pictures { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; max-height: 62vh; overflow: auto; padding: 4px; }
 .host-picture { position: relative; display: grid; justify-items: center; gap: 6px; padding: 8px; border-radius: 10px; background: var(--surface-2); font-size: 12.5px; font-weight: 600; }
 .host-picture img { width: 100%; border-radius: 6px; }
-.host-choice.card .host-picture span { display: none; }
-.host-choice.card .host-picture img[hidden] + span { display: block; min-height: 60px; }
-.host-choice.pack .host-picture img { width: 72px; }
+.host-choice.of-card .host-picture img { aspect-ratio: 5 / 7; }
+.host-choice.of-card .host-picture span { display: none; }
+.host-choice.of-card .host-picture img[hidden] + span { display: block; min-height: 60px; }
+.host-choice.of-pack .host-picture img { width: 72px; }
 .host-picture[aria-pressed="true"] { border-color: var(--accent-2); box-shadow: 0 0 0 2px var(--accent-2); color: var(--accent-2); }
 .host-picture[aria-pressed="true"]::after { content: '\2713'; position: absolute; top: 4px; right: 6px; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: var(--accent-2); color: #1a1405; font-weight: 800; }
 .host-choice footer { gap: 8px; }
+.host-head { display: flex; align-items: center; gap: 12px; }
+.host-head h2 { flex: 1; }
+.host-head input { width: 220px; }
+.of-world .host-head h2 { font-size: 20px; }
+.of-world .host-pictures { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: max-content; gap: 8px; height: min(480px, 56vh); }
+.host-world { display: grid; gap: 2px; align-content: start; padding: 0 0 9px; overflow: hidden; border-radius: 9px; background: var(--bg); text-align: left; }
+.host-world .a { height: 78px; margin-bottom: 6px; background: #111; }
+.host-world img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center 35%; }
+.host-world b { padding: 0 10px; font-size: 13.5px; }
+.host-world .l { padding: 0 10px; font-size: 11.5px; color: var(--muted); }
+.host-world .qu-gen { margin-left: 2px; padding: 0 5px; font-size: 9px; line-height: 14px; }
+.host-world[aria-pressed="true"] { border-color: var(--accent-2); box-shadow: 0 0 0 1px var(--accent-2); }
+.of-world footer { align-items: center; }
+.host-picked { flex: 1; min-width: 0; margin: 0; max-height: 3em; overflow-y: auto; font-size: 13px; line-height: 1.5; color: var(--muted); }
+.host-picked b { color: var(--text); }
+.of-format .host-pictures { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.host-format { gap: 3px; align-content: start; padding: 16px 10px 14px; }
+.host-format b { margin-top: 10px; font-size: 16px; color: var(--text); }
+.host-format .l { font-weight: 400; color: var(--muted); }
+/* The newest pack stands in front of the other two */
+.host-fan { position: relative; width: 170px; height: 134px; }
+.host-fan img { position: absolute; top: 6px; left: 50%; width: auto; height: 120px; border-radius: 4px; filter: drop-shadow(0 3px 6px #0009); }
+.host-fan img:nth-child(1) { transform: translateX(-104%) rotate(-9deg); }
+.host-fan img:nth-child(2) { transform: translateX(4%) rotate(9deg); }
+.host-fan img:nth-child(3) { top: 0; height: 128px; transform: translateX(-50%); }

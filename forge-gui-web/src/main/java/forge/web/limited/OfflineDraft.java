@@ -8,6 +8,7 @@ import forge.deck.DeckSection;
 import forge.gamemodes.limited.BoosterDraft;
 import forge.gamemodes.limited.LimitedPlayer;
 import forge.gamemodes.limited.LimitedPlayerAI;
+import forge.gamemodes.tournament.Tournament.Settings;
 import forge.item.PaperCard;
 import forge.util.Localizer;
 import forge.web.protocol.ToBrowser.DraftCard;
@@ -30,6 +31,7 @@ public final class OfflineDraft implements Draft {
     private final String playerName;
     private final Consumer<DraftState> publish;
     private final Consumer<String> fail;
+    private final Settings tourney;
     private final List<DraftCard> picks = new ArrayList<>();
     /** The cards behind picks, in the same order. They are used to move a card between the deck's sections. */
     private final List<PaperCard> picked = new ArrayList<>();
@@ -42,9 +44,11 @@ public final class OfflineDraft implements Draft {
     private int roundPicks;
     private final DraftView view = new DraftView();
 
-    /** make builds the draft on the draft's thread, because importing a cube waits for a web site. fail receives the reason when the draft cannot start. */
+    /** make builds the draft and deals its packs, on the draft's thread because importing a cube waits for a web site. fail receives the reason when the draft cannot start.
+     *  tourney is the tournament to play with the drafted decks, or null. */
     public OfflineDraft(final Supplier<BoosterDraft> make, final String playerName, final Consumer<DraftState> publish,
-            final Consumer<String> fail) {
+            final Consumer<String> fail, final Settings tourney) {
+        this.tourney = tourney;
         this.playerName = playerName;
         this.publish = publish;
         this.fail = fail;
@@ -52,12 +56,15 @@ public final class OfflineDraft implements Draft {
             try {
                 draft = make.get();
                 product = draft.getProductName() == null ? Localizer.getInstance().getMessage("lblLimitedPoolFull") : draft.getProductName();
-                draft.initializeBoosters();
                 advance(false);
             } catch (final RuntimeException e) {
                 fail.accept(e.getMessage() == null ? Localizer.getInstance().getMessage("lblWebLobbyDraftSetUpFailed") : e.getMessage());
             }
         });
+    }
+
+    Settings tourney() {
+        return tourney;
     }
 
     @Override
@@ -154,6 +161,6 @@ public final class OfflineDraft implements Draft {
         // Offline, all packs are passed at the same time, so a pass moves every seat's pack
         final List<Integer> moved = passed ? IntStream.range(0, seats.size()).boxed().toList() : List.of();
         publish.accept(view.state(newPack, step -> new DraftState(step, product, round, draft.getNumRounds(), pick, packSize,
-                DraftView.passDirection(round), seats, cards, List.copyOf(picks), moved, 0, 0, List.of(), done)));
+                DraftView.passDirection(round), seats, cards, List.copyOf(picks), moved, 0, 0, List.of(), done, DraftView.boosterImageOf(pack))));
     }
 }

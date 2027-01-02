@@ -6,13 +6,14 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { AvatarPicker } from './avatarpicker';
 import { changeUi, eased, ui } from './ui';
 import { avatarUrl } from './avatarsleeves';
-import { artUrl } from './images';
+import { decorArtUrl } from './images';
 import { BackButton, HeadControls, PageHeader, PhoneHead, SetupHead, WAY_NAMES, Wordmark } from './header';
 import { isPortrait } from './form';
 import type { Actions } from './actions';
 import type { Model } from './model';
 import { t } from './text';
 import { rememberAvatar, rememberedAvatar, rememberedSleeve } from './identity';
+import { CampaignMenu } from './campaigns';
 
 /** Matches the server's limit (WebSession.MAX_NAME_LENGTH), so the field stops before the server would refuse the name. */
 const MAX_NAME_LENGTH = 24;
@@ -71,26 +72,33 @@ function Chooser({ who, model, actions, back }: { who: 'play' | 'friends'; model
   return (
     <div class="chooser">
       <SetupHead trail={[{ label: t('lblStart'), go: back }, { label: WAY_NAMES[who] }]} title={t('lblWebMenuWhatMode')} />
+      {computer && <h3 class="chooser-more">{t('lblWebConstructedLimited')}</h3>}
       <div class="chooser-kinds">
         <Kind id="constructed" name={t('lblConstructed')} onClick={() => actions.openLobby(!computer)}
           blurb={t('lblWebMenuConstructedBlurb')} />
-        <Kind id="draft" name={t('lblDraft')} onClick={() => (computer ? actions.limitedOpen('BOOSTER_DRAFT', false) : actions.openLimitedTable('BOOSTER_DRAFT'))}
-          blurb={t('lblWebMenuDraftBlurb')}
-          resume={computer && model.draftPools > 0 ? () => actions.limitedOpen('BOOSTER_DRAFT', true) : undefined} />
-        <Kind id="sealed" name={t('lblSealed')} onClick={() => (computer ? actions.limitedOpen('SEALED', false) : actions.openLimitedTable('SEALED'))}
-          blurb={t('lblWebMenuSealedBlurb')}
-          resume={computer && model.sealedPools > 0 ? () => actions.limitedOpen('SEALED', true) : undefined} />
+        <Kind id="draft" name={t('lblDraft')} onClick={() => (computer ? actions.limitedOpen('BOOSTER_DRAFT') : actions.openLimitedTable('BOOSTER_DRAFT'))}
+          blurb={t('lblWebMenuDraftBlurb')} />
+        <Kind id="sealed" name={t('lblSealed')} onClick={() => (computer ? actions.limitedOpen('SEALED') : actions.openLimitedTable('SEALED'))}
+          blurb={t('lblWebMenuSealedBlurb')} />
       </div>
+      {computer && <CampaignMenu model={model} actions={actions} />}
+      {computer && <h3 class="chooser-more">{t('lblChallenges')}</h3>}
+      {computer && (
+        <div class="chooser-kinds">
+          <Kind id="puzzles" name={t('lblPuzzles')} blurb={t('lblWebMenuPuzzlesBlurb')} onClick={() => actions.puzzlesOpen()} />
+        </div>
+      )}
     </div>
   );
 }
 
-// A fanned deck for Constructed. Two packs passing between players for Draft. An opened pack with cards rising out for Sealed
+// A fanned deck for Constructed. Two packs passing between players for Draft. An opened pack with cards rising out for Sealed. A jigsaw piece for Puzzles
 const KIND_ICONS: Record<string, ComponentChildren> = {
   constructed: <><rect x="16" y="11" width="21" height="29" rx="3" /><path d="M12 15v21M8 19v13" /></>,
   draft: <><rect x="7" y="16" width="14" height="22" rx="2" /><rect x="27" y="16" width="14" height="22" rx="2" /><path d="M17 9h13l-3-3M31 45H18l3 3" /></>,
   sealed: <><path d="M13 22v19h22V22" /><path d="M13 22l2.75-2.5 2.75 2.5 2.75-2.5 2.75 2.5 2.75-2.5 2.75 2.5 2.75-2.5 2.75 2.5" />
     <rect x="16" y="6" width="10" height="15" rx="1.5" transform="rotate(-12 21 13.5)" /><rect x="23" y="5" width="10" height="15" rx="1.5" transform="rotate(10 28 12.5)" /></>,
+  puzzles: <path d="M9 17h9.5a5.5 5.5 0 1 1 9 0H37v9.5a5.5 5.5 0 1 0 0 9V41H9z" />,
 };
 
 // The card art behind each tile, pinned to one printing so the picture does not change
@@ -101,14 +109,13 @@ const MENU_ART: Record<string, string> = {
   constructed: 'c:Jace, the Mind Sculptor|WWK|1',
   draft: 'c:Cogwork Librarian|CNS|1',
   sealed: 'c:Booster Tutor|UND|1',
+  puzzles: "c:Teferi's Puzzle Box|J22|1",
 };
 
 /** A tile's art once it has loaded, as a CSS url. The tile keeps its drawn look until then, and for good when the server has no art. */
-function useArt(id: string): string | null {
-  const key = MENU_ART[id];
+function useArt(key: string | undefined): string | null {
   const [loaded, setLoaded] = useState<string | null>(null);
-  // auto marks the download as the page's own idea, so the server skips it when online image fetching is off
-  const src = key ? `${artUrl(key)}&auto=1` : '';
+  const src = key ? decorArtUrl(key) : '';
   useEffect(() => {
     if (!src) return;
     const img = new Image();
@@ -119,14 +126,14 @@ function useArt(id: string): string | null {
   return loaded;
 }
 
-/** A kind of game, drawn as a plaque like the start page's. It holds two buttons because a button cannot contain another. It is greyed when onClick is missing. icon replaces the kind's own icon. */
-export function Kind({ id, icon, name, blurb, resume, resumeLabel, onClick }: {
-  id: string; icon?: ComponentChildren; name: string; blurb: string; resume?: () => void; resumeLabel?: string; onClick?: () => void;
+/** A kind of game, drawn as a plaque like the start page's. It is greyed when onClick is missing. icon and artKey replace the kind's own icon and art. */
+export function Kind({ id, icon, artKey, name, blurb, onClick }: {
+  id: string; icon?: ComponentChildren; artKey?: string; name: string; blurb: string; onClick?: () => void;
 }) {
-  const art = useArt(id);
+  const art = useArt(artKey ?? MENU_ART[id]);
   const drawn = <svg viewBox="0 0 48 48">{icon ?? KIND_ICONS[id]}</svg>;
   return (
-    <div class={`kind-card plaque${art ? ' has-art' : ''}${resume ? ' has-resume' : ''}`} style={art ? { '--art': art } : undefined}>
+    <div class={`kind-card plaque${art ? ' has-art' : ''}`} style={art ? { '--art': art } : undefined}>
       <span class="plaque-rim" aria-hidden="true" />
       <span class="plaque-mark" aria-hidden="true">{drawn}</span>
       <button class="kind-main" data-kind={id} disabled={!onClick} onClick={onClick}>
@@ -136,12 +143,6 @@ export function Kind({ id, icon, name, blurb, resume, resumeLabel, onClick }: {
           <span class="mode-blurb">{blurb}</span>
         </span>
       </button>
-      {resume && (
-        <button class="kind-resume" onClick={resume}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7" /><path d="M3 4v5h5" /><path d="M10 9l5 3-5 3z" /></svg>
-          {resumeLabel ?? t('lblWebMenuResumeLastEvent')}
-        </button>
-      )}
     </div>
   );
 }
@@ -157,7 +158,7 @@ const MODE_ICONS: Record<string, ComponentChildren> = {
 function Mode({ id, name, blurb, onClick }: {
   id: string; name: string; blurb: string; onClick?: () => void;
 }) {
-  const art = useArt(id);
+  const art = useArt(MENU_ART[id]);
   return (
     <button class={art ? 'mode plaque has-art' : 'mode plaque'} data-mode={id} disabled={!onClick} onClick={onClick} style={art ? { '--art': art } : undefined}>
       <span class="plaque-rim" aria-hidden="true" />

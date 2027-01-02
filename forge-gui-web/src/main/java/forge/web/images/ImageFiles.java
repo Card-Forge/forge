@@ -23,9 +23,10 @@ public final class ImageFiles {
         return !PARENT.matcher(key).find();
     }
 
+    /** Forge saves a pack's picture without an extension. */
     private static boolean isImage(final File file) {
         final String name = file.getName().toLowerCase(Locale.ROOT);
-        return name.endsWith(".jpg") || name.endsWith(".jpeg") || name.endsWith(".png");
+        return name.endsWith(".jpg") || name.endsWith(".jpeg") || name.endsWith(".png") || name.endsWith(".webp") || !name.contains(".");
     }
 
     /** The saved picture for a key, or null when it has not been downloaded. */
@@ -64,11 +65,15 @@ public final class ImageFiles {
 
     /** The art crop the shared fetcher has cached for a card, or null when it has not been downloaded yet. */
     public static File sleeveArt(final String imageKey) {
-        final File f = new File(ForgeConstants.CACHE_SLEEVE_PICS_DIR, SleeveArt.cacheFileName(imageKey));
-        return f.isFile() ? f : null;
+        final File f = ImageKeys.getCachedFile(new File(ForgeConstants.CACHE_SLEEVE_PICS_DIR, SleeveArt.cacheFileName(imageKey)));
+        return f != null && f.isFile() ? f : null;
     }
 
-    public static String type(final File file) {
-        return file.getName().toLowerCase(Locale.ROOT).endsWith(".png") ? "image/png" : "image/jpeg";
+    /** Read from the bytes, because a shrunk or foil copy of a WebP is a JPEG, and a pack's picture has no extension. */
+    public static String type(final byte[] image) {
+        if (ImageUtil.isWebp(image)) {
+            return "image/webp";
+        }
+        return image.length > 1 && image[0] == (byte) 0x89 && image[1] == 'P' ? "image/png" : "image/jpeg";
     }
 }

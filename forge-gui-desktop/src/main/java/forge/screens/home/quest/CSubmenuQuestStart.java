@@ -1,10 +1,8 @@
 package forge.screens.home.quest;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 import forge.deck.Deck;
@@ -17,11 +15,8 @@ import forge.gamemodes.quest.StartingPoolPreferences;
 import forge.gamemodes.quest.StartingPoolType;
 import forge.gamemodes.quest.data.DeckConstructionRules;
 import forge.gamemodes.quest.data.GameFormatQuest;
-import forge.gamemodes.quest.data.QuestData;
-import forge.gamemodes.quest.data.QuestPreferences;
 import forge.gui.UiCommand;
 import forge.gui.framework.ICDoc;
-import forge.item.PaperCard;
 import forge.model.FModel;
 import forge.screens.home.CHomeUI;
 import forge.toolbox.FOptionPane;
@@ -36,8 +31,6 @@ import forge.util.Localizer;
 @SuppressWarnings("serial")
 public enum CSubmenuQuestStart implements ICDoc {
     SINGLETON_INSTANCE;
-
-    private final Map<String, QuestData> arrQuests = new HashMap<>();
 
     private final VSubmenuQuestStart view = VSubmenuQuestStart.SINGLETON_INSTANCE;
     private final List<String> customFormatCodes = new ArrayList<>();
@@ -59,18 +52,8 @@ public enum CSubmenuQuestStart implements ICDoc {
     public void initialize() {
         view.getBtnEmbark().setCommand((UiCommand) this::newQuest);
 
-        // disable the very powerful sets -- they can be unlocked later for a high price
-        final List<String> unselectableSets = new ArrayList<>();
-        unselectableSets.add("LEA");
-        unselectableSets.add("LEB");
-        unselectableSets.add("MBP");
-        unselectableSets.add("VAN");
-        unselectableSets.add("PMOA");
-        unselectableSets.add("ARC");
-        unselectableSets.add("PC2");
-
         view.getBtnCustomFormat().setCommand((UiCommand) () -> {
-            final DialogChooseSets dialog = new DialogChooseSets(customFormatCodes, unselectableSets, false);
+            final DialogChooseSets dialog = new DialogChooseSets(customFormatCodes, QuestController.UNSELECTABLE_SETS, false);
             dialog.setOkCallback(() -> {
                 customFormatCodes.clear();
                 customFormatCodes.addAll(dialog.getSelectedSets());
@@ -90,7 +73,7 @@ public enum CSubmenuQuestStart implements ICDoc {
         });
 
         view.getBtnPrizeCustomFormat().setCommand((UiCommand) () -> {
-            final DialogChooseSets dialog = new DialogChooseSets(customPrizeFormatCodes, unselectableSets, false);
+            final DialogChooseSets dialog = new DialogChooseSets(customPrizeFormatCodes, QuestController.UNSELECTABLE_SETS, false);
             dialog.setOkCallback(() -> {
                 customPrizeFormatCodes.clear();
                 customPrizeFormatCodes.addAll(dialog.getSelectedSets());
@@ -141,9 +124,7 @@ public enum CSubmenuQuestStart implements ICDoc {
         GameFormat fmtStartPool = null;
         final QuestWorld startWorld = FModel.getWorlds().get(view.getStartingWorldName());
 
-        final GameFormat worldFormat = (startWorld == null ? null : startWorld.getFormat());
-
-        if (worldFormat == null) {
+        if (startWorld == null || startWorld.getFormat() == null) {
             switch(view.getStartingPoolType()) {
                 case Sanctioned:
                     fmtStartPool = view.getRotatingFormat();
@@ -179,28 +160,13 @@ public enum CSubmenuQuestStart implements ICDoc {
                     break;
             }
         }
-        else {
-            fmtStartPool = worldFormat;
-        }
 
-        GameFormat fmtPrizes;
+        GameFormat fmtPrizes = null;
 
         final StartingPoolType prizedPoolType = view.getPrizedPoolType();
-        if (null == prizedPoolType) {
-            fmtPrizes = fmtStartPool;
-            if (null == fmtPrizes && dckStartPool != null) { // build it form deck
-                final Set<String> sets = new HashSet<>();
-
-                for(Map.Entry<PaperCard, Integer> entry : dckStartPool.getAllCardsInASinglePool()) {
-                    sets.add(entry.getKey().getEdition());
-                }
-                fmtPrizes = new GameFormat(localizer.getMessage("lblFromDeck"), sets, null);
-            }
-        }
-        else {
+        if (prizedPoolType != null) {
             switch(prizedPoolType) {
                 case Complete:
-                    fmtPrizes = null;
                     break;
                 case Casual:
                 case CustomFormat:
@@ -228,12 +194,9 @@ public enum CSubmenuQuestStart implements ICDoc {
 
             questName = QuestUtil.cleanString(questName);
 
-            if (questName.isEmpty()) {
-                FOptionPane.showMessageDialog(localizer.getMessage("lblQuestNameEmpty"));
-                continue;
-            }
-            if (getAllQuests().get(questName + ".dat") != null) {
-                FOptionPane.showMessageDialog(localizer.getMessage("lblQuestExists"));
+            final String problem = QuestUtil.getNameProblem(questName);
+            if (problem != null) {
+                FOptionPane.showMessageDialog(problem);
                 continue;
             }
             break;
@@ -246,24 +209,13 @@ public enum CSubmenuQuestStart implements ICDoc {
             dcr = DeckConstructionRules.Commander;
         }
 
-        final QuestController qc = FModel.getQuest();
-
-        boolean startingDeckChanged = qc.newGame(questName, difficulty, mode, fmtPrizes, view.isUnlockSetsAllowed(), dckStartPool, fmtStartPool, view.getStartingWorldName(), userPrefs, dcr);
-        FModel.getQuest().save();
-
-        // Save in preferences.
-        FModel.getQuestPreferences().setPref(QuestPreferences.QPref.CURRENT_QUEST, questName + ".dat");
-        FModel.getQuestPreferences().save();
+        boolean startingDeckChanged = FModel.getQuest().newGame(questName, difficulty, mode, prizedPoolType == null, fmtPrizes, view.isUnlockSetsAllowed(), dckStartPool, fmtStartPool, view.getStartingWorldName(), userPrefs, dcr);
 
         // Change to QuestDecks screen
         CHomeUI.SINGLETON_INSTANCE.itemClick(VSubmenuQuestDecks.SINGLETON_INSTANCE.getDocumentID());
         if (startingDeckChanged)
             FOptionPane.showMessageDialog(Localizer.getInstance().getMessage("lblStarterDeckChangedByExclusions"),
                     Localizer.getInstance().getMessage("lblExcludedSets"));
-    }
-
-    private Map<String, QuestData> getAllQuests() {
-        return arrQuests;
     }
 
 }

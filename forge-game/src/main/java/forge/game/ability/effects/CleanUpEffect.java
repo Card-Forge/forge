@@ -4,10 +4,11 @@ import com.google.common.collect.Lists;
 
 import forge.game.Game;
 import forge.game.GameEntity;
+import forge.game.GameLogEntryType;
 import forge.game.ability.AbilityUtils;
 import forge.game.ability.SpellAbilityEffect;
 import forge.game.card.Card;
-import forge.game.event.GameEventRandomLog;
+import forge.game.event.GameEventAddLog;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
 import forge.util.Localizer;
@@ -68,7 +69,7 @@ public class CleanUpEffect extends SpellAbilityEffect {
             source.setNamedCards(Lists.newArrayList());
         }
         if (sa.hasParam("Log")) {
-            source.getController().getGame().fireEvent(new GameEventRandomLog(logMessage));
+            source.getController().getGame().fireEvent(new GameEventAddLog(GameLogEntryType.STACK_RESOLVE, logMessage));
         }
     }
 

@@ -1,14 +1,17 @@
 /* The hand is placed low, so the bottom of each card is below the screen edge. A hovered card rises fully into view. */
+/* The 56px on the left keeps the cog clear of your piles (hand.ts) */
 /* The room above the hand holds the cards' costs, which are drawn above their top edge, so they stay clear of the battlefield */
 #match { --hand-room: calc(var(--hand-w) * .12); }
-#hand { display: flex; justify-content: center; align-items: flex-start; align-self: end; height: calc(var(--hand-h) * .8); margin-top: var(--hand-room); padding-left: var(--line-w, 0px); }
+#hand { display: flex; justify-content: center; align-items: flex-start; align-self: end; height: calc(var(--hand-h) * .8); margin-top: var(--hand-room); padding-left: calc(var(--line-w, 0px) + 56px); }
 /* When the log panel is folded, the hand uses the full width. It leaves space on the right for the prompt console. */
 #match.side-folded #hand { padding-right: calc(var(--prompt-w) + 16px); }
+/* With three others in quadrants the prompt is over the quarter beside yours */
+#match.quads[data-opponents="3"] #hand { padding-right: 0; }
 #hand .card { width: var(--hand-w); height: var(--hand-h); }
 /* A dark gradient behind the hand runs up from the bottom of the window. The cards are drawn against it, not against the playmat. */
 #hand::before { content: ''; position: fixed; left: 0; right: 0; bottom: 0; height: calc(var(--hand-h) * 1.05); z-index: -1; pointer-events: none;
   background: linear-gradient(180deg, transparent 0%, color-mix(in srgb, var(--bg-deep) 55%, transparent) 55%, color-mix(in srgb, var(--bg-deep) 88%, transparent) 100%); }
-/* Each card overlaps the edge of the card before it. --step is set from the hand size (hand.ts). */
+/* Each card is placed --step from the card before it, overlapping it when --step is negative. --step is set from the hand size (hand.ts). */
 #hand .card + .card { margin-left: var(--step, 0px); }
 /* Each card casts a shadow on the card it overlaps, so the edges of two dark cards stay distinct. Glow states include this shadow through --lift. */
 #hand .card { --lift: 0 3px 12px #0009; }
@@ -32,7 +35,23 @@
   background: var(--owner-tint); color: #0b0e14; font-size: calc(var(--hand-w) * 0.09); font-weight: 800; text-align: center;
   line-height: 1.15; overflow-wrap: anywhere; box-shadow: 0 1px 4px #000a; }
 #hand .card.foreign .owned-by small { display: block; font-size: .78em; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; opacity: .8; }
-#hand .card { flex: none; transform: translateY(var(--drop, 0px)) rotate(var(--tilt, 0deg)); transform-origin: 50% 100%; transition: transform .2s cubic-bezier(.2, .8, .2, 1), filter .3s ease; }
+#hand .card { flex: none; transform: translateY(var(--drop, 0px)) rotate(var(--tilt, 0deg)); transform-origin: 50% 100%;
+  transition: transform .2s cubic-bezier(.2, .8, .2, 1), translate .2s cubic-bezier(.2, .8, .2, 1), filter .3s ease; }
+/* Flat cards with a gap between them cast no shadow onto the card before */
+#hand.apart .card + .card { --lift: 0 3px 12px #0009; }
+/* A card dragged to be played follows the pointer at once. It lights up once letting go would play it (hand.ts) */
+#match #hand .card.dragged { z-index: 5; transition: filter .3s ease; --lift: 0 18px 30px #000c; }
+#match #hand .card.dragged.releasing { filter: brightness(1.12); --lift: 0 0 0 2px var(--playable, #66ccff), 0 0 22px var(--playable, #66ccff), 0 18px 30px #000c; }
+/* The cog that opens the hand's settings. It shows while the pointer is anywhere in the hand's row, which includes the cog's place */
+#hand-cog { position: fixed; z-index: 31; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border-radius: 50%;
+  background: color-mix(in srgb, var(--surface-2) 25%, transparent); color: color-mix(in srgb, var(--text) 25%, transparent); box-shadow: 0 2px 8px #0008;
+  visibility: hidden; opacity: 0; transition: opacity .15s .3s, visibility 0s .45s; }
+#hand-cog svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#hand:hover ~ #hand-cog, #hand-cog:is(:hover, :focus-visible, [aria-expanded="true"]) { visibility: visible; opacity: 1; transition-delay: 0s; }
+#hand-cog:is(:hover, [aria-expanded="true"]) { background: var(--surface-3); color: #fff; border-color: var(--line-bright); }
+/* Without a mouse there is no hover to show it */
+@media (hover: none) { #hand-cog { visibility: visible; opacity: 1; } }
+:is(#match.opening, body.dragging-card) #hand-cog { display: none; }
 /* The opening hand is laid out large and flat over the middle of the board, in the opening panel's middle row (opening.ts, board.css) */
 #match { --open-w: min(120px, calc((100vw - var(--side-w) - 160px) / 8)); }
 #match.opening #hand { position: fixed; z-index: 69; left: 0; right: calc(var(--side-w) + 16px); top: 50%; translate: 0 -50%; height: auto; margin: 0; padding: 0; gap: 12px;
@@ -56,8 +75,8 @@ body:has(#zoom.over-hand.placed:not([hidden], .settling)) #hand .card:hover { op
 /* These cards come first in the hand, and a gap sets them apart from the cards in it */
 #hand .card.elsewhere + .card:not(.elsewhere) { margin-left: calc(var(--step, 0px) + 28px); }
 /* Light rising from an edge just outside the card (index.html's rise filters). The box reaches past the card, because the light stops at the box */
-#hand .card.elsewhere .halo { inset: -30px; filter: url(#rise-a); }
-#hand .card.elsewhere .halo::before { content: ''; position: absolute; inset: 28.5px; border: 1.5px solid color-mix(in srgb, var(--rise) 65%, #fff);
+.rise, #hand .card.elsewhere .halo { inset: -30px; filter: url(#rise-a); }
+.rise::before, #hand .card.elsewhere .halo::before { content: ''; position: absolute; inset: 28.5px; border: 1.5px solid color-mix(in srgb, var(--rise) 65%, #fff);
   border-radius: calc(var(--radius, 6px) + 1.5px); }
 /* Three copies of the filter start at different points in the loop, so neighbouring cards never move in step */
 #hand .card.elsewhere:nth-child(3n+2) .halo { filter: url(#rise-b); }

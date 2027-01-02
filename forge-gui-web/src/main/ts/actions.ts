@@ -2,13 +2,14 @@
 
 import type {
   AutoDecisionAction, CatalogueQuery, DeckOp, DeckQuery, DevAction, DeviceDeckText, EditorEdit, EventSetup, ImportCommit, PhaseType, SealedCreate, DraftStart, Send, SetSeat,
-  EventFormat, GameType, PoolPlayMode, YieldAction,
+  EventFormat, GameType, MatchAction, PoolPlayMode, Settings, TableTourney, YieldAction,
 } from './protocol';
 import { openedDeck } from './route';
 
 /** The seat fields its owner can change. */
 type SeatChange = Omit<SetSeat, 't' | 'index'>;
 
+/** The actions of the shared pages. campaign/register.tsx and each mode's register.tsx add the campaign actions to Actions. */
 export interface PageActions {
   /** A click on a card. menu means a right-click, which asks for all the card's options. x and y position that menu. */
   selectCard(key: number, menu: boolean, x: number, y: number): void;
@@ -32,8 +33,8 @@ export interface PageActions {
   dev(action: DevAction, text?: string): void;
   nextGame(): void;
   quitMatch(): void;
-  /** Leaves a finished match for the start page. */
-  leave(): void;
+  /** Leaves the match. choice is the campaign result's button that was pressed, when it has an action of its own. */
+  leave(choice?: string): void;
   answer(requestId: number, value: unknown): void;
   toggleStop(phase: PhaseType, mine: boolean): void;
   /** Sets all the stops of one row at once. Phases not listed are turned off. With no phases, the row gets Forge's default stops. */
@@ -59,7 +60,7 @@ export interface PageActions {
   /** Tries again to take a seat after a join found no free seat. */
   join(): void;
 
-  limitedOpen(kind: EventFormat, resume: boolean): void;
+  limitedOpen(kind: EventFormat): void;
   draftStart(d: Omit<DraftStart, 't'>): void;
   /** Picks the card at index from the pack shown in draft state step. */
   draftPick(step: number, index: number, sideboard: boolean): void;
@@ -73,10 +74,30 @@ export interface PageActions {
   poolClose(): void;
   poolEdit(name: string): void;
   poolDelete(name: string): void;
-  /** Plays a pool. mode is one, several or gauntlet. opponent counts from 0. count is the number of opponents for several. */
+  /** Plays a pool. mode is one or several. opponent counts from 0. count is the number of opponents for several. */
   poolPlay(name: string, mode: PoolPlayMode, opponent: number, count: number, games: number): void;
-  gauntletNext(): void;
-  gauntletRestart(): void;
+  /** Chooses the tournament a pool will play, or none. */
+  poolTourney(name: string, tourney?: Settings): void;
+  tourneyStart(pool: string): void;
+  tourneyReady(): void;
+  /** Leaves the finished match for the player's next one. */
+  tourneyNext(): void;
+  tourneyEdit(): void;
+  tourneyWeighted(): void;
+  tourneySimulateAll(): void;
+  tourneyMatch(round: number, match: number, action: MatchAction): void;
+  tourneyEnd(): void;
+  tourneySaves(): void;
+  tourneyLoad(id: string): void;
+  tourneyRename(id: string, name: string): void;
+  tourneyDelete(id: string): void;
+
+  puzzlesOpen(): void;
+  puzzlesLeave(): void;
+  puzzleStart(id: string): void;
+
+  /** Starts a finished match again from its first game. */
+  restartGame(): void;
 
   /** Opens a table others can join by link, then makes it a draft or sealed table. */
   openLimitedTable(kind: EventFormat): void;
@@ -96,11 +117,16 @@ export interface PageActions {
   setCardPool(cardPool: string | null): void;
   /** Requests every edition for the catalogue's set filter. The list arrives later in the model. */
   askCardSets(): void;
+  /** Requests the host's Excluded Sets list. It arrives later in the model. */
+  askExcludedSets(): void;
+  setExcludedSets(ticked: string[], partly: string[], tags: string[]): void;
   /** Sets the host's deck generator options: one copy of each card, and no artifacts. */
   setDeckGen(singletons: boolean, noArtifacts: boolean): void;
   setVariant(variant: GameType, on: boolean): void;
   setArchenemy(index: number): void;
   setTeams(count: number): void;
+  /** Makes the table play a tournament between its seats, or with null, one match. */
+  setTableTourney(tourney: TableTourney | null): void;
   setTeam(index: number, team: number): void;
   setSeatExtra(index: number, section: string, choice: string): void;
   askExtraChoices(index: number, section: string): void;
@@ -154,7 +180,10 @@ export interface PageActions {
 /** The numbers of the newest catalogue and import queries. An answer to an older query has a lower number and is dropped. */
 export const asked = { catalogue: 0, import: 0 };
 
-export interface Actions extends PageActions {}
+export interface Actions extends PageActions {
+  /** Clears the error the page shows. */
+  dismissError(): void;
+}
 
 export function createActions(send: Send): PageActions {
   return {
@@ -175,7 +204,7 @@ export function createActions(send: Send): PageActions {
     dev: (action, text) => send({ t: 'dev', action, text }),
     nextGame: () => send({ t: 'nextGame', decision: 'CONTINUE' }),
     quitMatch: () => send({ t: 'nextGame', decision: 'QUIT' }),
-    leave: () => send({ t: 'leave' }),
+    leave: choice => send({ t: 'leave', choice }),
     answer: (id, value) => send({ t: 'reply', id, value }),
     toggleStop: (phase, mine) => send({ t: 'toggleStop', phase, mine }),
     setStops: (mine, phases) => send({ t: 'setStops', mine, phases }),
@@ -204,7 +233,7 @@ export function createActions(send: Send): PageActions {
     eventDecksOnly: on => send({ t: 'eventDecksOnly', on }),
     sitOut: (index, sittingOut) => send({ t: 'sitOut', index, sittingOut }),
     ready: on => send({ t: 'ready', ready: on }),
-    limitedOpen: (kind, resume) => send({ t: 'limitedOpen', kind, resume }),
+    limitedOpen: kind => send({ t: 'limitedOpen', kind }),
     draftStart: d => send({ t: 'draftStart', ...d }),
     draftPick: (step, index, sideboard) => send({ t: 'draftPick', step, index, sideboard }),
     draftMove: (index, sideboard) => send({ t: 'draftMove', index, sideboard }),
@@ -217,17 +246,35 @@ export function createActions(send: Send): PageActions {
     poolEdit: name => send({ t: 'poolEdit', name }),
     poolDelete: name => send({ t: 'poolDelete', name }),
     poolPlay: (name, mode, opponent, count, games) => send({ t: 'poolPlay', name, mode, opponent, count, games }),
-    gauntletNext: () => send({ t: 'gauntletNext' }),
-    gauntletRestart: () => send({ t: 'gauntletRestart' }),
+    poolTourney: (name, tourney) => send({ t: 'poolTourney', name, tourney }),
+    tourneyStart: pool => send({ t: 'tourneyStart', pool }),
+    tourneyReady: () => send({ t: 'tourneyReady' }),
+    tourneyNext: () => send({ t: 'tourneyNext' }),
+    tourneyEdit: () => send({ t: 'tourneyEdit' }),
+    tourneyWeighted: () => send({ t: 'tourneyWeighted' }),
+    tourneySimulateAll: () => send({ t: 'tourneySimulateAll' }),
+    tourneyMatch: (round, match, action) => send({ t: 'tourneyMatch', round, match, action }),
+    tourneyEnd: () => send({ t: 'tourneyEnd' }),
+    tourneySaves: () => send({ t: 'tourneySaves' }),
+    tourneyLoad: id => send({ t: 'tourneyLoad', id }),
+    tourneyRename: (id, name) => send({ t: 'tourneyRename', id, name }),
+    tourneyDelete: id => send({ t: 'tourneyDelete', id }),
+    puzzlesOpen: () => send({ t: 'puzzlesOpen' }),
+    puzzlesLeave: () => send({ t: 'puzzlesLeave' }),
+    puzzleStart: id => send({ t: 'puzzleStart', id }),
+    restartGame: () => send({ t: 'nextGame', decision: 'NEW' }),
     setFormat: format => send({ t: 'setFormat', format }),
     setVariant: (variant, on) => send({ t: 'setVariant', variant, on }),
     setArchenemy: index => send({ t: 'setArchenemy', index }),
     setTeams: count => send({ t: 'setTeams', count }),
+    setTableTourney: tourney => send({ t: 'setTableTourney', tourney: tourney ?? undefined }),
     setTeam: (index, team) => send({ t: 'setTeam', index, team }),
     setSeatExtra: (index, section, choice) => send({ t: 'setSeatExtra', index, section, choice }),
     askExtraChoices: (index, section) => send({ t: 'extraChoices', index, section }),
     setCardPool: cardPool => send(cardPool ? { t: 'setCardPool', cardPool } : { t: 'setCardPool' }),
     askCardSets: () => send({ t: 'cardSets' }),
+    askExcludedSets: () => send({ t: 'excludedSets' }),
+    setExcludedSets: (ticked, partly, tags) => send({ t: 'setExcludedSets', ticked, partly, tags }),
     setDeckGen: (singletons, noArtifacts) => send({ t: 'setDeckGen', singletons, noArtifacts }),
     setPlayerCount: count => send({ t: 'setPlayerCount', count }),
     setMatchLength: games => send({ t: 'setMatchLength', games }),

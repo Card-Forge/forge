@@ -16,10 +16,12 @@ import java.awt.Desktop;
 import java.awt.Font;
 import java.awt.SplashScreen;
 import java.awt.image.BufferedImage;
+import java.awt.image.DataBufferByte;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.ByteBuffer;
 import java.nio.file.FileVisitOption;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
@@ -33,6 +35,7 @@ import java.util.EnumSet;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
+import java.util.function.BiFunction;
 
 public class Main {
     private static final String versionString = BuildInfo.getVersionString();
@@ -169,6 +172,31 @@ public class Main {
         }
 
         @Override
+        public void decodeWebp(File file, BiFunction<Integer, Integer, ByteBuffer> rgba) throws IOException {
+            BufferedImage image = ImageIO.read(file);
+            if (image == null)
+                throw new IOException("Not a WebP image");
+            int w = image.getWidth(), h = image.getHeight();
+            byte[] pixels = new byte[w * h * 4];
+            if (image.getType() == BufferedImage.TYPE_3BYTE_BGR) {
+                // getRGB converts each pixel through the colour model, which costs more than this copy
+                byte[] bgr = ((DataBufferByte) image.getRaster().getDataBuffer()).getData();
+                for (int i = 0, j = 0; j < bgr.length; i += 4, j += 3) {
+                    pixels[i] = bgr[j + 2];
+                    pixels[i + 1] = bgr[j + 1];
+                    pixels[i + 2] = bgr[j];
+                    pixels[i + 3] = (byte) 0xFF;
+                }
+            } else {
+                int[] argb = image.getRGB(0, 0, w, h, null, 0, w);
+                for (int i = 0; i < argb.length; i++)
+                    argb[i] = argb[i] << 8 | argb[i] >>> 24;
+                ByteBuffer.wrap(pixels).asIntBuffer().put(argb);
+            }
+            rgba.apply(w, h).put(pixels);
+        }
+
+        @Override
         public Pair<Integer, Integer> getRealScreenSize(boolean real) {
             return Pair.of(Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
         }
@@ -185,16 +213,6 @@ public class Main {
         }
 
         @Override
-        public boolean needFileAccess() {
-            return false;
-        }
-
-        @Override
-        public void requestFileAcces() {
-
-        }
-
-        @Override
         public void setMouseConfined(boolean confined) {
             if (!(Gdx.graphics instanceof Lwjgl3Graphics)) {
                 return;
@@ -202,6 +220,16 @@ public class Main {
             long handle = ((Lwjgl3Graphics) Gdx.graphics).getWindow().getWindowHandle();
             GLFW.glfwSetInputMode(handle, GLFW.GLFW_CURSOR,
                     confined ? GLFW.GLFW_CURSOR_CAPTURED : GLFW.GLFW_CURSOR_NORMAL);
+        }
+
+        @Override
+        public void setAutoIconify(boolean autoIconify) {
+            if (!(Gdx.graphics instanceof Lwjgl3Graphics)) {
+                return;
+            }
+            long handle = ((Lwjgl3Graphics) Gdx.graphics).getWindow().getWindowHandle();
+            GLFW.glfwSetWindowAttrib(handle, GLFW.GLFW_AUTO_ICONIFY,
+                    autoIconify ? GLFW.GLFW_TRUE : GLFW.GLFW_FALSE);
         }
 
         @Override

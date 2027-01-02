@@ -177,11 +177,6 @@ final class TutorialGameController implements IGameController {
     }
 
     @Override
-    public void reorderHand(final CardView card, final int index) {
-        real.reorderHand(card, index);
-    }
-
-    @Override
     public void requestResync() {
         real.requestResync();
     }

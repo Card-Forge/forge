@@ -1,6 +1,6 @@
 // A form that asks one question at a time. Each answer decides which questions come next. A ticket beside it sums up the answers
 
-import type { JSX } from 'preact';
+import type { ComponentChildren, JSX } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { reducedMotion } from './dom';
 import { t } from './text';
@@ -21,9 +21,13 @@ export interface Step<V> {
   short?: string;
   /** A short description of the question, shown while the step is still to come. */
   hint: string;
-  /** The answers this step owns. They are cleared when an earlier step is answered, or when this or an earlier step is reopened. */
+  /** The answers this step owns. They are cleared when an earlier step is answered, unless they still fit. */
   fields: (keyof V)[];
   applies?(v: V): boolean;
+  /** Answers the step when it is reached, so it is asked only if the player edits it. */
+  preset?(v: V): Partial<V>;
+  /** Whether the answer given for was still fits v, in which an earlier step has a new answer. By default it does while the preset is the same. */
+  keep?(v: V, was: V): boolean;
   /** The answer as shown on the folded line, or null while unanswered. */
   answer(v: V): string | null;
   render(v: V, set: (patch: Partial<V>) => void): JSX.Element;
@@ -36,21 +40,19 @@ function openStep<V>(steps: Step<V>[], v: V): string | null {
   return steps.find(s => applies(s, v) && s.answer(v) === null)?.id ?? null;
 }
 
-/** Answers a step. The answers of every later step are dropped because they may no longer fit. Then the patch is applied. */
-export function choose<V>(steps: Step<V>[], v: V, id: string, patch: Partial<V>): V {
-  const next = { ...v };
-  const at = steps.findIndex(s => s.id === id);
-  for (const step of steps.slice(at + 1)) {
-    for (const field of step.fields) delete next[field];
-  }
-  return { ...next, ...patch };
-}
+const holds = <V,>(v: Partial<V>, patch: Partial<V>) => (Object.keys(patch) as (keyof V)[]).every(field => v[field] === patch[field]);
 
-/** Reopens a step. Its answer and the answers of every later step are dropped. */
-function reopen<V>(steps: Step<V>[], v: V, id: string): V {
-  const next = { ...v };
-  for (const step of steps.slice(steps.findIndex(s => s.id === id))) {
-    for (const field of step.fields) delete next[field];
+const keeps = <V,>(step: Step<V>, v: V, was: V) => step.keep?.(v, was) ?? (!!step.preset && holds(step.preset(was), step.preset(v)));
+
+/** Answers a step. In order, each later step then loses an answer that no longer fits, and gets its preset if it is reached without one. */
+export function choose<V>(steps: Step<V>[], v: V, id: string, patch: Partial<V>): V {
+  if (holds(v, patch)) return v;
+  let next = { ...v, ...patch };
+  for (const step of steps.slice(steps.findIndex(s => s.id === id) + 1)) {
+    if (!keeps(step, next, v)) {
+      for (const field of step.fields) if (!(field in patch)) delete next[field];
+    }
+    if (step.preset && step.id === openStep(steps, next)) next = { ...next, ...step.preset(next) };
   }
   return next;
 }
@@ -62,23 +64,33 @@ export interface Ticket<V> {
   title: string | ((v: V) => string);
   /** A picture of the choices so far, between the title and the rows. */
   picture?: (v: V) => JSX.Element | null;
-  rows: (v: V) => [string, string | null][];
+  /** Each row's name and answer, and anything shown after the answer, such as a badge. */
+  rows: (v: V) => [string, string | null, ComponentChildren?][];
   /** A note under the button that says what it does. */
   note: string;
   /** Controls under the note, such as a button that opens the mode's preferences. */
   extra?: JSX.Element;
 }
 
-/** ready, when given, lets the form be sent while its last step is still open, such as a name typed but not yet entered. */
+/**
+ * ready, when given, lets the form be sent while its last step is still open, such as a name typed but not yet entered.
+ * A problem with its own button to send the form is a function, given whether the form can be sent.
+ */
 export function StepForm<V>({ title, steps, value, onChange, sentence, action, submit, problem, busy, ticket, ready }: {
   title?: string; steps: Step<V>[]; value: V; onChange: (v: V) => void; sentence?: (v: V) => string;
-  action: string | ((v: V) => string); submit: () => void; problem?: JSX.Element | null; busy?: boolean; ticket?: Ticket<V>;
+  action: string | ((v: V) => string); submit: () => void; problem?: JSX.Element | null | ((sendable: boolean) => JSX.Element | null); busy?: boolean; ticket?: Ticket<V>;
   ready?: boolean;
 }) {
-  const open = openStep(steps, value);
+  // An edited step keeps its answer until another is given. Any new value ends the edit
+  const [editing, setEditing] = useState<{ id: string; of: V } | null>(null);
+  const edited = editing?.of === value ? editing.id : null;
+  const open = edited ?? openStep(steps, value);
   const label = typeof action === 'string' ? action : action(value);
-  const button = <button class={ticket ? 'primary big' : 'primary'} disabled={busy || !(ready ?? open === null)} onClick={submit}>{busy ? t('lblWebSetupOpening') : label}</button>;
-  const questions = <Questions steps={steps} value={value} onChange={onChange} title={title} />;
+  const sendable = !busy && edited === null && (ready ?? open === null);
+  const trouble = typeof problem === 'function' ? problem(sendable) : problem;
+  const button = <button class={ticket ? 'primary big' : 'primary'} disabled={!sendable} onClick={submit}>{busy ? t('lblWebSetupOpening') : label}</button>;
+  const questions = <Questions steps={steps} value={value} open={open} edited={edited !== null} edit={id => setEditing(id === null ? null : { id, of: value })}
+    onChange={onChange} title={title} />;
   const ticketEl = useRef<HTMLElement>(null);
   const rows = ticket?.rows(value) ?? [];
   const shownRows = useRef<(string | null)[] | null>(null);
@@ -122,12 +134,12 @@ export function StepForm<V>({ title, steps, value, onChange, sentence, action, s
           </div>
           {ticket.picture?.(value)}
           <dl>
-            {rows.map(([name, v]) => <>
-              <dt key={name}>{name}</dt><dd class={v === null ? 'pending' : undefined}>{v ?? t('lblWebSetupNotChosenYet')}</dd>
+            {rows.map(([name, v, after]) => <>
+              <dt key={name}>{name}</dt><dd class={v === null ? 'pending' : undefined}>{v ?? t('lblWebSetupNotChosenYet')}{v !== null && after}</dd>
             </>)}
           </dl>
           <div class="ticket-foot">
-            {problem}
+            {trouble}
             {button}
             {ticket.note && <small>{ticket.note}</small>}
             {ticket.extra}
@@ -141,7 +153,7 @@ export function StepForm<V>({ title, steps, value, onChange, sentence, action, s
       {questions}
       {open === null && (
         <div class="wfoot">
-          {problem ?? <span class="sentence">{sentence?.(value)}</span>}
+          {trouble ?? <span class="sentence">{sentence?.(value)}</span>}
           {button}
         </div>
       )}
@@ -150,8 +162,9 @@ export function StepForm<V>({ title, steps, value, onChange, sentence, action, s
 }
 
 /** The questions. Answered ones are folded to a line, then comes the open one, then those still to come. */
-function Questions<V>({ steps, value, onChange, title }: { steps: Step<V>[]; value: V; onChange: (v: V) => void; title?: string }) {
-  const open = openStep(steps, value);
+function Questions<V>({ steps, value, open, edited, edit, onChange, title }: {
+  steps: Step<V>[]; value: V; open: string | null; edited: boolean; edit: (id: string | null) => void; onChange: (v: V) => void; title?: string;
+}) {
   const shown = steps.filter(s => applies(s, value));
   const openAt = open === null ? shown.length : shown.findIndex(s => s.id === open);
   const root = useRef<HTMLDivElement>(null);
@@ -162,19 +175,28 @@ function Questions<V>({ steps, value, onChange, title }: { steps: Step<V>[]; val
   const answer = (id: string, patch: Partial<V>) => {
     const next = choose(steps, value, id, patch);
     const panel = root.current?.querySelector<HTMLElement>('.stp-open');
-    if (!panel || reducedMotion()) {
+    const settle = () => {
+      edit(null);
       onChange(next);
+    };
+    if (!panel || reducedMotion()) {
+      settle();
       return;
     }
     if (panel.classList.contains('choosing')) return;
     folding.current = { id, height: panel.offsetHeight };
     panel.classList.add('choosing');
     clicked.current?.classList.add('picked');
-    setTimeout(() => onChange(next), PICKED_MS);
+    setTimeout(settle, PICKED_MS);
   };
-  const edit = (id: string) => {
+  const reopen = (id: string) => {
     if (!reducedMotion()) folding.current = { id: null, height: 0 };
-    onChange(reopen(steps, value, id));
+    edit(id);
+  };
+  const cancel = (id: string) => {
+    const panel = root.current?.querySelector<HTMLElement>('.stp-open');
+    if (panel && !reducedMotion()) folding.current = { id, height: panel.offsetHeight };
+    edit(null);
   };
   // The folding step keeps its element, because the open step and its folded line share a key
   useLayoutEffect(() => {
@@ -195,22 +217,22 @@ function Questions<V>({ steps, value, onChange, title }: { steps: Step<V>[]; val
             <div key={step.id} class="stp done" data-step={step.id}>
               <span class="num" aria-hidden="true">✓</span>
               <span class="lab">{step.short ?? step.label}</span>
-              <span class="val">{step.answer(value)}</span>
-              <button class="link" onClick={() => edit(step.id)}>{t('lblEdit')}</button>
+              <span class="val">{step.answer(value)}{step.preset && holds(value, step.preset(value)) && <span class="muted"> · {t('lblDefault')}</span>}</span>
+              <button class="link" onClick={() => reopen(step.id)}>{t('lblEdit')}</button>
             </div>
           );
         }
         if (i === openAt) {
           return (
             <div key={step.id} class="stp-open" onClickCapture={e => { clicked.current = (e.target as Element).closest('button'); }}>
-              <div class="q"><span class="num">{i + 1}</span><b>{step.label}</b></div>
+              <div class="q"><span class="num">{i + 1}</span><b>{step.label}</b>{edited && <button class="link" onClick={() => cancel(step.id)}>{t('lblCancel')}</button>}</div>
               {step.render(value, patch => answer(step.id, patch))}
             </div>
           );
         }
         return (
           <div key={step.id} class="stp todo">
-            <span class="num">{i + 1}</span><span class="lab">{step.short ?? step.label}</span><span class="val">{step.hint}</span>
+            <span class="num">{i + 1}</span><span class="lab">{step.short ?? step.label}</span><span class="val">{step.answer(value) ?? step.hint}</span>
           </div>
         );
       })}
@@ -242,15 +264,15 @@ function unfold(panel: HTMLElement): void {
   [...panel.querySelectorAll('button')].slice(0, 12).forEach((b, i) => fadeIn(b, 200, 100 + i * 14));
 }
 
-/** A list to choose from, filtered by the typed text. */
-export function Pick({ items, placeholder, pick }: { items: [string, string][]; placeholder: string; pick: (id: string) => void }) {
+/** A list to choose from, filtered by the typed text. An item's third part is drawn after its label and is not searched. */
+export function Pick({ items, placeholder, pick }: { items: [string, string, ComponentChildren?][]; placeholder: string; pick: (id: string) => void }) {
   const [filter, setFilter] = useState('');
   const shown = items.filter(([, label]) => normalize(label).includes(normalize(filter.trim())));
   return (
     <div class="pick">
       <input type="search" placeholder={placeholder} value={filter} onInput={e => setFilter(e.currentTarget.value)} />
       <div class="pick-list">
-        {shown.map(([id, label]) => <button key={id} onClick={() => pick(id)}>{label}</button>)}
+        {shown.map(([id, label, after]) => <button key={id} onClick={() => pick(id)}>{label}{after}</button>)}
         {shown.length === 0 && <p class="hint">{t('lblWebSetupNothingMatches')}</p>}
       </div>
     </div>

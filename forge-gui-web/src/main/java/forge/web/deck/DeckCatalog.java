@@ -19,6 +19,7 @@ import forge.deck.io.DeckPreferences;
 import forge.game.GameFormat;
 import forge.game.GameType;
 import forge.gamemodes.quest.QuestController;
+import forge.item.PaperCard;
 import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.model.FModel;
 import forge.util.Localizer;
@@ -224,6 +225,12 @@ public final class DeckCatalog {
         }
     }
 
+    /** The main deck of a deck that a campaign holds, for the panel its page shows. */
+    public static DeckDetails campaignDeck(final String key, final String name, final String problem, final String colors, final Deck deck) {
+        return new DeckDetails(key, name, problem, colors, DeckFacts.stats(deck), CardCatalog.groups(deck.getMain(), NO_FLAGS), List.of(),
+                null, 0, null, null, null);
+    }
+
     /** The chosen deck's card list, grouped as a decklist is read, for the panel next to the results. */
     public DeckDetails details(final String key, final GameType format) {
         synchronized (DECKS) {
@@ -235,8 +242,15 @@ public final class DeckCatalog {
                     CardCatalog.groups(deck.getMain(), NO_FLAGS), CardCatalog.cards(deck.get(DeckSection.Sideboard), NO_FLAGS),
                     deck.getSleeveArtKey(),
                     deck.getSleeveArtOffset(),
-                    format == GameType.Commander ? CommanderBracketCalculator.calculate(deck) : null, DeckFacts.aiSkipNames(deck));
+                    format == GameType.Commander ? CommanderBracketCalculator.calculate(deck) : null, DeckFacts.aiSkipNames(deck), coverKey(key));
         }
+    }
+
+    /** The image key of the card the deck box shows, picked as desktop picks a deck's cover. A generated deck has none. */
+    private String coverKey(final String key) {
+        final Entry e = byKey.get(key);
+        final PaperCard cover = e == null || e.proxy() == null ? null : e.proxy().getCoverCard();
+        return cover == null ? null : cover.getImageKey(false);
     }
 
     /** The keys of listed decks that hold a matching card. A card matches by name outside or inside the sideboard, or by set code or set name. */

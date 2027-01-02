@@ -19,6 +19,7 @@ import forge.gamemodes.match.Selection;
 import forge.gamemodes.match.YieldUpdate;
 import forge.gamemodes.match.input.InputConfirm;
 import forge.gamemodes.net.DeltaPacket;
+import forge.gui.FThreads;
 import forge.gui.GuiBase;
 import forge.gui.control.PlaybackSpeed;
 import forge.interfaces.IGameController;
@@ -53,6 +54,8 @@ public interface IGuiGame {
     default boolean isLibgdxPort() {
         return GuiBase.getInterface().isLibgdxPort();
     }
+
+    boolean isLocalPlayer(PlayerView player);
 
     /**
      * Set the game view with a sequence number for delta sync baseline.
@@ -105,9 +108,6 @@ public interface IGuiGame {
     default void updateTurn(PlayerView player) {}
 
     default void updatePlayerControl() {}
-
-    default void enableOverlay() {}
-    default void disableOverlay() {}
 
     void finishGame();
 
@@ -343,6 +343,18 @@ public interface IGuiGame {
      * @param packet the delta packet containing changes
      */
     default void applyDelta(DeltaPacket packet) {}
+
+    /**
+     * Runs input work on the thread that takes this player's answers, so a redraw and an
+     * answer never run at the same time: the EDT, or a remote player's own input thread.
+     */
+    default void invokeInInputThread(final Runnable proc) {
+        FThreads.invokeInEdtLater(proc);
+    }
+
+    default void invokeInInputThreadNowOrLater(final Runnable proc) {
+        FThreads.invokeInEdtNowOrLater(proc);
+    }
 
     /**
      * Blocks the game thread until a synchronized input is done. Answers normally arrive on

@@ -13,6 +13,7 @@ import forge.card.mana.ManaCost;
 import forge.card.mana.ManaCostShard;
 import forge.game.*;
 import forge.game.ability.AbilityFactory.AbilityRecordType;
+import forge.game.ability.effects.CharmEffect;
 import forge.game.card.*;
 import forge.game.card.sticker.AppliedSticker;
 import forge.game.card.sticker.Sticker;
@@ -700,7 +701,7 @@ public class AbilityUtils implements IHasForgeParams {
                 else if (calcX[0].startsWith("TriggerObjects")) {
                     final SpellAbility root = sa.getRootAbility();
                     list = IterableUtil.filter((Iterable<?>) root.getTriggeringObjects().getOrDefault(
-                            (AbilityKey.fromString(calcX[0].substring(14))), new CardCollection()), Card.class);
+                            (AbilityKey.fromString(calcX[0].substring(14))), CardCollection.EMPTY), Card.class);
                 }
                 // CardTriggered<AbilityKey> used to bypass AbilityKeys that could also be Player above
                 else if (calcX[0].startsWith("Triggered") || (calcX[0].startsWith("CardTriggered"))) {
@@ -714,6 +715,9 @@ public class AbilityUtils implements IHasForgeParams {
                 }
                 else {
                     list = getPaidCards(sa, calcX[0]);
+                    if (list == null) {
+                        list = CardCollection.EMPTY;
+                    }
                 }
                 if (list != null) {
                     // there could be null inside!
@@ -929,9 +933,9 @@ public class AbilityUtils implements IHasForgeParams {
         String defined = incR[0];
 
         if (defined.equals("Self") || defined.equals("TargetedCard") || defined.equals("ThisTargetedCard")
-                || defined.equals("Convoked")
-                || defined.startsWith("Valid") || getPaidCards(sa, incR[0]) != null || defined.equals("TargetedSource")
-                || defined.startsWith("CardUID_")) {
+                || defined.equals("Convoked") || defined.equals("TargetedSource")
+                || defined.startsWith("Valid") || defined.startsWith("CardUID_") || defined.startsWith("AttachedBy")
+                || getPaidCards(sa, incR[0]) != null) {
             // defined syntax indicates cards only, so don't include any players
         } else if (defined.equals("TargetedOrController")) {
             players.addAll(getDefinedPlayers(card, "Targeted", sa));
@@ -996,6 +1000,9 @@ public class AbilityUtils implements IHasForgeParams {
             addPlayer(card.getRemembered(), defined, players);
         } else if (defined.startsWith("Imprinted")) {
             addPlayer(card.getImprintedCards(), defined, players);
+        } else if (defined.startsWith("ExiledWith")) {
+            // only the cards still in exile (CR 607.2a)
+            addPlayer(CardLists.getValidCards(game.getCardsIn(ZoneType.Exile), "Card.ExiledWithSource", player, card, sa), defined, players);
         } else if (defined.startsWith("EffectSource")) {
             Card root = findEffectRoot(card);
             if (root == null) {
@@ -1441,6 +1448,9 @@ public class AbilityUtils implements IHasForgeParams {
                 String halfup = Integer.toString(Math.max(0,(int) Math.ceil(payer.getLife() / 2.0)));
                 cost = new Cost("PayLife<" + halfup + ">", true);
             }
+            if (!game.getUndoManager().isOwner(payer)) {
+                game.getUndoManager().barrier("Opponent acted");
+            }
             alreadyPaid |= payer.getController().payCostToPreventEffect(cost, sa, alreadyPaid, allPayers);
         }
 
@@ -1795,12 +1805,7 @@ public class AbilityUtils implements IHasForgeParams {
                 }
                 // Count$NumTimesChoseMode
                 if (sq[0].startsWith("NumTimesChoseMode")) {
-                    int amount = 0;
-                    SpellAbility tail = sa.getTailAbility();
-                    if (tail.hasSVar("CharmOrder")) {
-                        amount = tail.getSVarInt("CharmOrder");
-                    }
-                    return doXMath(amount, expr, c, ctb);
+                    return doXMath(CharmEffect.countChosenModes(sa), expr, c, ctb);
                 }
                 // Count$ManaColorsPaid
                 if (sq[0].equals("ManaColorsPaid")) {
@@ -3176,32 +3181,24 @@ public class AbilityUtils implements IHasForgeParams {
     }
 
     private static void addPlayer(Iterable<?> objects, final String def, FCollection<Player> players) {
-        addPlayer(objects, def, players, false);
-    }
-
-    private static void addPlayer(Iterable<?> objects, final String def, FCollection<Player> players, boolean skipRemembered) {
         for (Object o : objects) {
-            if (o instanceof Player) {
-                final Player p = (Player) o;
+            if (o instanceof Player p) {
                 if (def.endsWith("Opponents")) {
                     players.addAll(p.getOpponents());
                 } else {
                     players.add(p);
                 }
-            } else if (o instanceof Card) {
-                final Card c = (Card) o;
+            } else if (o instanceof Card c) {
                 if (def.endsWith("Controller")) {
                     players.add(c.getController());
                 } else if (def.endsWith("Owner")) {
                     players.add(c.getOwner());
-                } else if (def.endsWith("Remembered") && !skipRemembered) {
-                    //fixme recursive call to skip so it will not cause StackOverflow, ie Riveteers Overlook
-                    addPlayer(c.getRemembered(), def, players, true);
+                } else if (def.length() > 10 && def.endsWith("Remembered")) {
+                    players.addAll(IterableUtil.filter(c.getRemembered(), Player.class));
                 }
-            } else if (o instanceof SpellAbility) {
-                final SpellAbility c = (SpellAbility) o;
+            } else if (o instanceof SpellAbility s) {
                 if (def.endsWith("Controller")) {
-                    players.add(c.getHostCard().getController());
+                    players.add(s.getHostCard().getController());
                 }
             }
         }
@@ -3980,12 +3977,11 @@ public class AbilityUtils implements IHasForgeParams {
     }
 
     private static CardCollection getPaidCards(CardTraitBase sa, String defined) {
-        CardCollection list = null;
         if (sa instanceof SpellAbility) {
             SpellAbility root = ((SpellAbility)sa).getRootAbility();
-            list = root.getPaidList(defined, true);
+            return root.getPaidList(defined, true);
         }
-        return list;
+        return null;
     }
 
     public static int countCardTypesFromList(final Iterable<Card> list, boolean permanentTypes) {

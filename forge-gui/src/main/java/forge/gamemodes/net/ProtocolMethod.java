@@ -43,8 +43,6 @@ public enum ProtocolMethod implements IHasForgeLog {
     updateButtons       (Mode.SERVER, Void.TYPE, PlayerView.class, String.class, String.class, Boolean.TYPE, Boolean.TYPE, Boolean.TYPE),
     flashIncorrectAction(Mode.SERVER, Void.TYPE),
     alertUser           (Mode.SERVER, Void.TYPE),
-    enableOverlay       (Mode.SERVER, Void.TYPE),
-    disableOverlay      (Mode.SERVER, Void.TYPE),
     finishGame          (Mode.SERVER, Void.TYPE),
     showManaPool        (Mode.SERVER, Void.TYPE, PlayerView.class),
     hideManaPool        (Mode.SERVER, Void.TYPE, PlayerView.class),
@@ -96,7 +94,6 @@ public enum ProtocolMethod implements IHasForgeLog {
     concede                   (Mode.CLIENT, Void.TYPE),
     drawOfferAction           (Mode.CLIENT, Void.TYPE, DrawOfferMessage.Action.class),
     alphaStrike               (Mode.CLIENT, Void.TYPE),
-    reorderHand               (Mode.CLIENT, Void.TYPE, CardView.class, Integer.TYPE),
     requestResync             (Mode.CLIENT, Void.TYPE),
     sendYieldUpdate           (Mode.CLIENT, Void.TYPE, YieldUpdate.class),
     repeatRememberedActions   (Mode.MACRO, Void.TYPE);

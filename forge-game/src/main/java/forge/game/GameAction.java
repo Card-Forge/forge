@@ -111,7 +111,7 @@ public class GameAction {
             zoneTo.add(c, position, CardCopyService.getLKICopy(c));
             checkStaticAbilities();
             game.getTriggerHandler().registerActiveTrigger(c, true);
-            game.fireEvent(new GameEventCardChangeZone(c, zoneFrom, zoneTo));
+            game.fireEvent(new GameEventCardChangeZone(c, zoneFrom, zoneTo, null));
             return c;
         }
 
@@ -601,7 +601,7 @@ public class GameAction {
         }
 
         // play the change zone sound
-        game.fireEvent(new GameEventCardChangeZone(c, zoneFrom, zoneTo));
+        game.fireEvent(new GameEventCardChangeZone(c, zoneFrom, zoneTo, zoneTo.is(ZoneType.Stack) ? copied.getController() : null));
 
         game.getTriggerHandler().clearActiveTriggers(copied, null);
         game.getTriggerHandler().registerActiveTrigger(copied, false);
@@ -2363,6 +2363,10 @@ public class GameAction {
             value = TextUtil.fastReplace(value, "CARDNAME", name);
             value = TextUtil.fastReplace(value, "NICKNAME", Lang.getInstance().getNickName(name));
         }
+        // playerExcept is the player who made the choice
+        if (playerExcept != null && !game.getUndoManager().isOwner(playerExcept)) {
+            game.getUndoManager().barrier("Opponent acted");
+        }
         for (Player p : game.getPlayers()) {
             if (playerExcept == p) continue;
             p.getController().notifyOfValue(saSource, relatedTarget, value);
@@ -2838,6 +2842,10 @@ public class GameAction {
             // CR 702.15e
             if (sum > 0 && sourceLKI.hasKeyword(Keyword.LIFELINK)) {
                 sourceLKI.getController().gainLife(sum, sourceLKI, cause);
+            }
+
+            if (sum > 0 && isCombat && sourceLKI.isDiving() && sourceLKI.isAttacking()) {
+                et.getKey().resetDiving();
             }
         }
 

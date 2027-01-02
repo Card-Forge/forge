@@ -16,12 +16,17 @@ import forge.trackable.TrackableTypes.TrackableType;
 import forge.util.Localizer;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.RecordComponent;
 import java.lang.reflect.Type;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HexFormat;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -30,6 +35,11 @@ import java.util.StringJoiner;
 
 /** Writes protocol.gen.ts. It holds the TypeScript for the protocol's records, and for the game objects' properties as {@link PropertyJson} encodes them. */
 public final class ProtocolTypes {
+    /** Raised by hand when a change breaks clients built for the last one. The hash after it changes with every change by itself. */
+    private static final int EPOCH = 1;
+    private static final String FINGERPRINT_RESOURCE = "/forge/web/protocol.fingerprint";
+    private static final String FINGERPRINT = readFingerprint();
+
     private final StringBuilder out = new StringBuilder();
     private final Map<Class<?>, String> declared = new LinkedHashMap<>();
     private final List<Class<?>> pending = new ArrayList<>();
@@ -39,13 +49,30 @@ public final class ProtocolTypes {
 
     /**
      * Writes protocol.gen.ts, then the page's language keys through PageTextKeys. args[0] is the file to write. args[1] is Forge's languages
-     * folder, which the Localizer needs because some enums read localized text when their class loads. args[2] is the compiled classes' folder, where the page's key list goes.
+     * folder, which the Localizer needs because some enums read localized text when their class loads. args[2] is the compiled classes' folder,
+     * where the page's key list and the protocol's fingerprint go.
      */
-    public static void main(final String[] args) throws IOException {
+    public static void main(final String[] args) throws IOException, NoSuchAlgorithmException {
         Localizer.getInstance().initialize("en-US", args[1]);
         final Path file = Path.of(args[0]);
-        PageTextKeys.writeIfChanged(file, new ProtocolTypes().write());
+        final String types = new ProtocolTypes().write();
+        PageTextKeys.writeIfChanged(file, types);
         PageTextKeys.write(file.getParent(), Path.of(args[1]), Path.of(args[2]));
+        final byte[] hash = MessageDigest.getInstance("SHA-256").digest(types.getBytes(StandardCharsets.UTF_8));
+        PageTextKeys.writeIfChanged(Path.of(args[2]).resolve(FINGERPRINT_RESOURCE.substring(1)), "v" + EPOCH + "-" + HexFormat.of().formatHex(hash, 0, 8));
+    }
+
+    /** The epoch and a hash of protocol.gen.ts, as v1-0123456789abcdef. Neither follows Forge's version. Null for a server run from classes Maven did not build. */
+    public static String fingerprint() {
+        return FINGERPRINT;
+    }
+
+    private static String readFingerprint() {
+        try (InputStream in = ProtocolTypes.class.getResourceAsStream(FINGERPRINT_RESOURCE)) {
+            return in == null ? null : new String(in.readAllBytes(), StandardCharsets.UTF_8).trim();
+        } catch (final IOException e) {
+            return null;
+        }
     }
 
     private String write() {

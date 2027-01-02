@@ -99,8 +99,8 @@ public class TileMapScene extends HudScene {
         float camX = stage.getCamera().position.x;
         float camY = stage.getCamera().position.y;
         float zoom = ((OrthographicCamera) stage.getCamera()).zoom;
-        float viewWidth = Scene.getIntendedWidth() * zoom;
-        float viewHeight = Scene.getIntendedHeight() * zoom;
+        float viewWidth = Scene.getViewWidth() * zoom;
+        float viewHeight = Scene.getViewHeight() * zoom;
 
         getTiledMapRenderer().setView(stage.getCamera().combined, camX - viewWidth / 2.0f, camY - viewHeight / 2.0f, viewWidth, viewHeight);
         if (!Forge.isLandscapeMode()) {

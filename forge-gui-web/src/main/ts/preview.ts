@@ -89,7 +89,8 @@ function afterRest(show: () => void): void {
 // el has data-key and data-zoom, which is empty when the viewer may not see the card. data-from marks a hand card that is in another zone
 export function hoverCard(el: HTMLElement | null): void {
   if (ui.inspect) return;
-  if (!el || !previewSrc(el)) {
+  // An item with no picture previews when it carries its own text
+  if (!el || (!previewSrc(el) && !itemFace(el))) {
     clearTimeout(opening);
     byId('zoom').classList.remove('settling');
     changeUi(u => { u.hover = null; u.faceIndex = 0; });
@@ -292,6 +293,10 @@ function listOf(item: HTMLElement): HTMLElement[] {
   const list = item.closest('[data-list]');
   return list ? [...list.querySelectorAll<HTMLElement>('[data-image]')].filter(c => c.offsetParent !== null) : [item];
 }
+
+/** The data attributes that give a menu item its own card text, which the preview shows when the card has no picture. */
+export const textData = (card: { name?: string | null; cost: string; type: string; text: string; pt?: string | null }) =>
+  ({ 'data-card': card.name ?? '', 'data-cost': card.cost, 'data-type': card.type, 'data-text': card.text, 'data-pt': card.pt ?? '' });
 
 /** A menu item's own card text. A draft card carries it so that a card with no picture can still be read. */
 function itemFace(el: HTMLElement | null | undefined): CardFace | undefined {

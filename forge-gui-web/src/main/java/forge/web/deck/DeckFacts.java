@@ -2,6 +2,7 @@ package forge.web.deck;
 
 import com.google.common.collect.MapMaker;
 import com.google.common.primitives.Ints;
+import forge.StaticData;
 import forge.deck.CardPool;
 import forge.deck.CommanderBracketCalculator;
 import forge.deck.Deck;
@@ -67,7 +68,7 @@ public final class DeckFacts {
     /** The same verdict as problem, cached for each deck until it is saved. */
     public static String problemAt(final Deck deck, final GameType format, final GameFormat pool) {
         final String table = format.name() + "|" + (pool == null ? "" : pool.getName()) + "|"
-                + Legality.enforced();
+                + Legality.enforced() + "|" + StaticData.instance().allowCustomCardsInDecksConformance();
         return VERDICTS.computeIfAbsent(deck, d -> new ConcurrentHashMap<>())
                 .computeIfAbsent(table, t -> Optional.ofNullable(problem(deck, format, pool))).orElse(null);
     }

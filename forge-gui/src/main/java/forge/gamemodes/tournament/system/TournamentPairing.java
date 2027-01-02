@@ -1,6 +1,7 @@
 package forge.gamemodes.tournament.system;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import forge.game.GameOutcome;
@@ -12,7 +13,7 @@ public class TournamentPairing {
     private final List<GameOutcome> outcomes = new ArrayList<>();
     private TournamentPlayer winner;
     /** Games each paired player won, in the order of pairedPlayers. */
-    private int[] gamesWon;
+    private List<Integer> gamesWon;
 
     public TournamentPairing(int rnd, List<TournamentPlayer> plyrs) {
         pairedPlayers.addAll(plyrs);
@@ -36,12 +37,12 @@ public class TournamentPairing {
 
     public void setWinner(TournamentPlayer winner) { this.winner = winner; }
 
-    public void setResult(TournamentPlayer winner, int[] gamesWon) {
+    public void setResult(TournamentPlayer winner, List<Integer> gamesWon) {
         this.winner = winner;
-        this.gamesWon = gamesWon.clone();
+        this.gamesWon = gamesWon;
     }
 
-    public int[] getGamesWon() { return gamesWon == null ? new int[pairedPlayers.size()] : gamesWon.clone(); }
+    public List<Integer> getGamesWon() { return gamesWon == null ? Collections.nCopies(pairedPlayers.size(), 0) : gamesWon; }
 
     public String outputHeader() {
         StringBuilder sb = new StringBuilder();

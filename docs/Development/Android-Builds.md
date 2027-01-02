@@ -3,7 +3,7 @@ Forge's Android app is built with Maven, so Android Studio cannot build it. Buil
 ## Prerequisites
 
 1. JDK 17.
-2. Android SDK with Platform 35, Build-Tools 35.0.0 and Platform-Tools (`adb`).
+2. Android SDK with Platform 36, Build-Tools 36.0.0 and Platform-Tools (`adb`).
 
 ## Release builds
 

@@ -12,6 +12,7 @@ import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.model.FModel;
 import forge.player.PlayerControllerHuman;
 import org.testng.Assert;
+import org.testng.SkipException;
 
 import java.util.HashSet;
 import java.util.Map;
@@ -69,6 +70,13 @@ public final class WebTestSupport {
                 "keys only in incremental " + onlyIncremental + ", only in fresh " + onlyFresh);
         for (final Map.Entry<Integer, JsonObject> e : fresh.entrySet()) {
             Assert.assertEquals(incremental.get(e.getKey()), e.getValue(), "object " + e.getKey());
+        }
+    }
+
+    /** Skips a slow test unless -Drun.stress.tests=true is set. Forge's other network tests use the same switch. */
+    static void skipUnlessStress() {
+        if (!"true".equalsIgnoreCase(System.getProperty("run.stress.tests"))) {
+            throw new SkipException("Slow test skipped. Use -Drun.stress.tests=true to run.");
         }
     }
 }
