@@ -2817,17 +2817,13 @@ public class GameSimulationTest extends SimulationTest {
 
         AssertJUnit.assertTrue(creature.isPhasedOut());
         AssertJUnit.assertTrue(aura.isPhasedOut());
-        Card effect = game.getCardsIn(ZoneType.Command).stream()
-                .filter(card -> card.isRemembered(creature))
-                .findFirst().orElseThrow();
 
         GameCopier copier = new GameCopier(game);
         Game copy = copier.makeCopy();
         Card creatureCopy = (Card) copier.find(creature);
         Card auraCopy = (Card) copier.find(aura);
-        Card effectCopy = (Card) copier.find(effect);
 
-        AssertJUnit.assertSame(creatureCopy, effectCopy.getRemembered().iterator().next());
+        AssertJUnit.assertTrue(creatureCopy.isWontPhaseInNormal());
         AssertJUnit.assertSame(auraCopy, creatureCopy.getRemembered().iterator().next());
         AssertJUnit.assertSame(copy.getPlayer(opponent.getId()), creatureCopy.getPhasedOut());
         AssertJUnit.assertSame(creatureCopy.getPhasedOut(), auraCopy.getPhasedOut());
