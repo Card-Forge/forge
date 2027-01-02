@@ -305,6 +305,12 @@ Cards prefixed with (P) are playtest cards. Cards prefixed with (Uk) were exclus
 1. Squirrel-Powered Scheme
 1. Socketed Sprocketer
 1. GO TO JAIL
+1. Earl of Squirrel
+1. Nearby Planet
+1. (Uk) Phyrexian Esthetician
+1. (Uk) Hound of Urabrask
+1. (Uk) Urza's Hot Dog Stand
+1. (P) Innocuous Insect
 
 
 #### Functional Variants
@@ -469,11 +475,7 @@ Cards prefixed with (P) are playtest cards. Cards prefixed with (Uk) were exclus
 
 #### Keyword or Mechanic Recreated via Card Script
 (These cards have unique un-keywords or mechanics which haven't been implemented within the engine, but have been scripted such that they should work the same way for the most part. Edge case interactions may exist however, and a "keyword-matters" un-effect wouldn't be able to include them.)
-1. Earl of Squirrel - Squirrellink; Uses a static trigger instead.
-1. Nearby Planet - Rangeling; Uses a continuous "is all basic land types and all non-basic land types" ability.
 1. Rainbow Dash - Player Coolness; Creates "Coolness Badge" effects to represent every 20% of coolness.
-1. (Uk) Phyrexian Esthetician - Oil Scavenge
-1. (Uk) Hound of Urabrask - "Oildying" (Undying but oil counters.)
 1. (Uk) Incubob - "Incubate Dark Confidant 1"
 
 

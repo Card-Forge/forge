@@ -53,7 +53,7 @@ public class KeywordCollection implements ICardTraitChanges, Iterable<KeywordInt
         return null;
     }
     public boolean insert(KeywordInterface inst) {
-        Keyword keyword = inst.getKeyword();
+        Keyword keyword = inst.isVariant() ? inst.getVariantOf() : inst.getKeyword();
         Collection<KeywordInterface> list = map.get(keyword);
         if (list.isEmpty() || !inst.redundant(list)) {
             list.add(inst);
@@ -90,11 +90,17 @@ public class KeywordCollection implements ICardTraitChanges, Iterable<KeywordInt
             }
         }
 
+        KeywordInterface inst = Keyword.getInstance(keyword);
+        if (remove(inst)) {
+            result = true;
+        }
+
         return result;
     }
 
     public boolean remove(KeywordInterface keyword) {
-        return map.remove(keyword.getKeyword(), keyword);
+        Keyword k = keyword.isVariant() ? keyword.getVariantOf() : keyword.getKeyword();
+        return map.remove(k, keyword);
     }
 
     public boolean removeAll(Keyword kenum) {
@@ -113,8 +119,9 @@ public class KeywordCollection implements ICardTraitChanges, Iterable<KeywordInt
 
     public boolean removeInstances(Iterable<KeywordInterface> keywords) {
         boolean result = false;
-        for (KeywordInterface k : keywords) {
-            if (map.remove(k.getKeyword(), k)) {
+        for (KeywordInterface keyword : keywords) {
+            Keyword k = keyword.isVariant() ? keyword.getVariantOf() : keyword.getKeyword();
+            if (map.remove(k, keyword)) {
                 result = true;
             }
         }

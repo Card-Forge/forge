@@ -1,0 +1,11 @@
+Name:Urza's Hot Dog Stand
+ManaCost:no cost
+Types:Artifact Land — Urza's Vehicle
+PT:3/3
+K:Hexproof:Red
+K:Food Crew:2
+A:AB$ Mana | Cost$ T | Produced$ C | SpellDescription$ Add {C}.
+A:AB$ Token | Cost$ 7 T | TokenScript$ c_a_hot_dog_sac | TokenAmount$ 2 | TokenOwner$ You | SpellDescription$ Create two Food tokens named Hot Dog
+T:Mode$ Sacrificed | ValidPlayer$ You | ValidCard$ Permanent.namedHot Dog | Execute$ DBTreasure | TriggerDescription$ Whenever you sacrifice a Hot Dog, create a Treasure token.
+SVar:DBTreasure:DB$ Token | TokenScript$ c_a_treasure_sac | TokenOwner$ You
+Oracle:Hexproof from red\n{T}: Add {C}.\n{7}, {T}: Create two Food tokens named Hot Dog.\nWhenever you sacrifice a Hot Dog, create a Treasure token.\nFood Crew 2 (Tap two Foods you control: This Vehicle becomes an artifact creature until end of turn.)

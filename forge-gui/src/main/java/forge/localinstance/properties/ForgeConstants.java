@@ -98,6 +98,7 @@ public final class ForgeConstants {
     public static final String SEALED_DIR                   = RES_DIR + "sealed" + PATH_SEPARATOR;
     public static final String CARD_DATA_DIR                = RES_DIR + "cardsfolder" + PATH_SEPARATOR;
     public static final String TOKEN_DATA_DIR               = RES_DIR + "tokenscripts" + PATH_SEPARATOR;
+    public static final String KEYWORD_DATA_DIR             = RES_DIR + "keywords" + PATH_SEPARATOR;
     public static final String EDITIONS_DIR                 = RES_DIR + "editions" + PATH_SEPARATOR;
     public static final String BLOCK_DATA_DIR               = RES_DIR + "blockdata" + PATH_SEPARATOR;
     public static final String FORMATS_DATA_DIR             = RES_DIR + "formats" + PATH_SEPARATOR;

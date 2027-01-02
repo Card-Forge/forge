@@ -232,7 +232,7 @@ public class TokenInfo {
         List<String> toAdd = Lists.newArrayList();
         for (final KeywordInterface k : result.getCurrentState().getIntrinsicKeywords()) {
             final String o = k.getOriginal();
-            String r = AbilityUtils.applyKeywordTextChangeEffects(o, colorMap, typeMap);
+            String r = AbilityUtils.applyKeywordTextChangeEffects(o, colorMap, typeMap, k);
             if (!r.equals(o)) {
                 toRemove.add(k);
                 toAdd.add(r);
@@ -310,7 +310,7 @@ public class TokenInfo {
             String types = sa.getParam("TokenTypes");
             types = types.replace("ChosenType", host.getChosenType());
             result.addType(types);
-            result.setName(types);
+            result.setName(types + " Token");
         }
 
         if (sa.hasParam("TokenColors")) {

@@ -1,0 +1,7 @@
+Name:Food Crew
+Type:KeywordWithAmount
+IsMultipleRedundant:False
+ListKeyword:False
+VariantOf:Crew
+A:AB$ Animate | Cost$ tapXType<KEYWORDAMOUNT/Card.Food+Other> | PrecostDesc$ KEYWORDNAME | CostDesc$ (Tap KEYWORDAMOUNTWORD Foods you control: | Defined$ Self | Types$ Artifact,Creature | IsCrew$ True | SpellDescription$ CARDNAME becomes an artifact creature until end of turn.)
+ReminderText:Tap %1$d Foods you control: This Vehicle becomes an artifact creature until end of turn.
