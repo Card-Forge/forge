@@ -11,6 +11,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.IntFunction;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import forge.LobbyPlayer;
@@ -92,13 +93,22 @@ public final class TournamentField {
 
     /** A new tournament between a pool's human deck and its AI decks. mode is Draft or Sealed. */
     public static TournamentField enterPool(final DeckGroup pool, final GameType mode, final PlayerIdentity human, final Settings settings) {
+        return enterPool(pool, mode, human, settings, IntStream.range(0, pool.getAiDecks().size()).boxed().collect(Collectors.toList()));
+    }
+
+    /** As above, but only against the AI decks at these places in the pool. */
+    public static TournamentField enterPool(final DeckGroup pool, final GameType mode, final PlayerIdentity human, final Settings settings,
+            final List<Integer> opponents) {
         final GameType type = LimitedMatch.resolveGameType(mode, pool.getHumanDeck());
         final List<PlayerIdentity> players = new ArrayList<>();
         players.add(human);
-        players.addAll(GamePlayerUtil.poolOpponents(pool.getName(), pool.getAiDecks().size()));
+        final List<PlayerIdentity> identities = GamePlayerUtil.poolOpponents(pool.getName(), pool.getAiDecks().size());
         final List<Deck> decks = new ArrayList<>();
         decks.add(pool.getHumanDeck());
-        decks.addAll(pool.getAiDecks());
+        for (final int i : opponents) {
+            players.add(identities.get(i));
+            decks.add(pool.getAiDecks().get(i));
+        }
         return enter(pool.getName(), settings, players, type, type == GameType.CommanderDraft ? Set.of(GameType.Commander) : Set.of(), null, decks);
     }
 
@@ -124,7 +134,7 @@ public final class TournamentField {
         return Arrays.asList(String.join("\n", DeckSerializer.serializeDeck(deck)).split("\r?\n"));
     }
 
-    Tournament tournament() {
+    public Tournament tournament() {
         return tournament;
     }
 

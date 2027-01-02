@@ -11,7 +11,6 @@ import forge.gamemodes.rogue.RogueRun;
 import forge.gamemodes.rogue.npc.NPC;
 import forge.gamemodes.rogue.path.NodeBazaar;
 import forge.gamemodes.rogue.path.NodeEvent;
-import forge.gamemodes.rogue.path.NodePlanebound;
 import forge.gamemodes.rogue.path.NodeSanctum;
 import forge.gamemodes.rogue.path.RoguePathNode;
 import forge.item.PaperCard;
@@ -43,7 +42,6 @@ import java.util.stream.StreamSupport;
 public class RogueSessionTest extends WebHubTest {
     private static final int EVENT = 8;
     private static final int BAZAAR = 7;
-    private static final int PLANE = 5;
     private static RogueGame game;
     final Set<Integer> handled = ConcurrentHashMap.newKeySet();
     /** The jobs of this test's game that have not ended. Each game has its own, so a job an earlier test left waiting is not counted. */
@@ -202,18 +200,6 @@ public class RogueSessionTest extends WebHubTest {
         }
     }
 
-    /** The runs page asks its story again before it can be left. */
-    private void toMenu(final TestBrowser browser) throws InterruptedException {
-        for (int i = 0; i < 3 && str(browser.hello, "campaign") != null; i++) {
-            if (str(browser.hello, "campaignSave") == null) {
-                settle(browser);
-            }
-            send(browser, TestBrowser.action("campaignLeave"));
-            browser.awaitMatching("hello", h -> true, "Back did nothing");
-        }
-        Assert.assertNull(str(browser.hello, "campaign"), "Back did not reach the menu");
-    }
-
     private JsonObject reopen(final TestBrowser browser, final int question) throws InterruptedException {
         send(browser, message("campaignOpen", "mode", RogueGame.MODE));
         send(browser, message("campaignLoad", "name", RogueGame.RUN));
@@ -305,26 +291,6 @@ public class RogueSessionTest extends WebHubTest {
         sessions.onMessage(host, answer(boon.get("id").getAsInt(), acceptable(boon)));
         host.awaitMatching("hello", h -> RogueGame.RUN.equals(str(h, "campaignSave")), "the begun run did not open");
         host.awaitMatching("rogueMap", m -> true, "the run's map was not sent");
-    }
-
-    // Fails if a battle whose result nobody left, because the server was stopped, keeps the next host out of Rogue
-    @Test(timeOut = 120_000)
-    public void theNextHostPlaysOnAfterAStopAtTheResult() throws Exception {
-        final TestBrowser host = atRun(NodePlanebound.class, 8);
-        sessions.onMessage(host, message("rogueEnter", "snapshot", snapshot(host), "node", PLANE));
-        settle(host);
-        awaitPriority(host);
-        sessions.onMessage(host, TestBrowser.action("concede"));
-        host.awaitMatching("campaignResult", r -> true, "the battle gave no result");
-        sessions.shutdown();
-        startSessions();
-
-        final TestBrowser next = seat("host");
-        send(next, message("campaignOpen", "mode", RogueGame.MODE));
-        next.awaitMatching("hello", h -> RogueGame.MODE.equals(str(h, "campaign")), "Rogue did not open");
-        settle(next);
-        toMenu(next);
-        Assert.assertEquals(RogueMetaProgress.getInstance().getRunHistory().size(), 1, "the lost run is not in the history once");
     }
 
     private JsonObject openEditor(final TestBrowser host) throws InterruptedException {

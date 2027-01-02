@@ -63,5 +63,6 @@ jobs:
 
       - name: Run tests
         run: |
-          # -am builds the modules the web module needs. The filter runs only the web module's tests, which the main jobs do not run
-          mvn -U -B -Pweb -pl forge-gui-web -am test -Dtest='forge.web.**' -Dsurefire.failIfNoSpecifiedTests=false
+          # -am builds the modules the web module needs. The filter runs only the web module's tests, which the main jobs do not run.
+          # -Dcheckstyle.skip leaves out the other modules, which the main jobs check. The web module is still checked
+          mvn -U -B -Pweb -pl forge-gui-web -am test -Dcheckstyle.skip -Dtest='forge.web.**' -Dsurefire.failIfNoSpecifiedTests=false

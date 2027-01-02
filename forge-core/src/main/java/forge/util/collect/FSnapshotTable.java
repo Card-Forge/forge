@@ -521,6 +521,10 @@ public final class FSnapshotTable<R, C, V> implements Table<R, C, V>, Serializab
     // table
     // ======================================================================================================
 
+    // shared by newly created tables only: every write publishes its own snapshot, so version() tokens are never reused
+    private static final Snap<?, ?, ?> EMPTY_TREE = new SortedSnap<>(SortedSnap.NO_DATA, 0);
+    private static final Snap<?, ?, ?> EMPTY_HASH = new HashSnap<>(HashBasedTable.create());
+
     private final boolean sorted;
     private transient volatile Snap<R, C, V> snap;
 
@@ -531,7 +535,7 @@ public final class FSnapshotTable<R, C, V> implements Table<R, C, V>, Serializab
 
     /** Replacement for TreeBasedTable.create() */
     public static <R extends Comparable, C extends Comparable, V> FSnapshotTable<R, C, V> createTree() {
-        return new FSnapshotTable<R, C, V>(true, new SortedSnap<R, C, V>(SortedSnap.NO_DATA, 0));
+        return new FSnapshotTable<R, C, V>(true, (SortedSnap<R, C, V>) EMPTY_TREE);
     }
 
     /** Replacement for TreeBasedTable.create(table) */
@@ -543,7 +547,7 @@ public final class FSnapshotTable<R, C, V> implements Table<R, C, V>, Serializab
 
     /** Replacement for HashBasedTable.create() */
     public static <R, C, V> FSnapshotTable<R, C, V> createHash() {
-        return new FSnapshotTable<R, C, V>(false, new HashSnap<R, C, V>(HashBasedTable.<R, C, V>create()));
+        return new FSnapshotTable<R, C, V>(false, (HashSnap<R, C, V>) EMPTY_HASH);
     }
 
     /** Replacement for HashBasedTable.create(table) */

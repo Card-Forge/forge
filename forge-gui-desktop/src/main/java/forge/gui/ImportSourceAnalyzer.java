@@ -30,6 +30,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import forge.card.CardEdition;
+import forge.gamemodes.gauntlet.GauntletIO;
 import forge.item.PaperCard;
 import forge.localinstance.properties.ForgeConstants;
 import forge.model.FModel;
@@ -91,7 +92,7 @@ public class ImportSourceAnalyzer {
         else if ("scheme".equalsIgnoreCase(dirname))       { analyzeSchemeDeckDir(root);      }
         else if ("sealed".equalsIgnoreCase(dirname))       { analyzeSealedDeckDir(root);      }
         else if (StringUtils.containsIgnoreCase(dirname, "deck")) { analyzeDecksDir(root);    }
-        else if ("gauntlet".equalsIgnoreCase(dirname))     { analyzeGauntletDataDir(root);    }
+        else if ("gauntlet".equalsIgnoreCase(dirname))     { analyzeGauntletDataDir(root, false); }
         else if ("layouts".equalsIgnoreCase(dirname))      { analyzeLayoutsDir(root);         }
         else if ("pics".equalsIgnoreCase(dirname))         { analyzeCardPicsDir(root);        }
         else if ("pics_product".equalsIgnoreCase(dirname)) { analyzeProductPicsDir(root);     }
@@ -139,7 +140,7 @@ public class ImportSourceAnalyzer {
                 if ("decks".equalsIgnoreCase(dirname)) {
                     analyzeDecksDir(dir);
                 } else if ("gauntlet".equalsIgnoreCase(dirname)) {
-                    analyzeGauntletDataDir(dir);
+                    analyzeGauntletDataDir(dir, true);
                 } else if ("layouts".equalsIgnoreCase(dirname)) {
                     analyzeLayoutsDir(dir);
                 } else if ("pics".equalsIgnoreCase(dirname)) {
@@ -243,18 +244,37 @@ public class ImportSourceAnalyzer {
     // gauntlet
     //
 
-    private void analyzeGauntletDataDir(final File root) {
+    private void analyzeGauntletDataDir(final File root, final boolean shipped) {
+        final File parent = root.getAbsoluteFile().getParentFile();
+        final File targetDir = new File(parent != null && "custom".equalsIgnoreCase(parent.getName())
+                ? ForgeConstants.USER_CUSTOM_GAUNTLET_DIR : ForgeConstants.USER_GAUNTLET_DIR);
         analyzeDir(root, new Analyzer() {
             @Override
             void onFile(final File file) {
                 // find *.dat files, but exclude LOCKED_*
                 final String filename = file.getName();
                 if (StringUtils.endsWithIgnoreCase(filename, ".dat") && !filename.startsWith("LOCKED_")) {
-                    final File targetFile = new File(ForgeConstants.GAUNTLET_DIR.userPrefLoc, lcaseExt(filename));
+                    final File targetFile = new File(ForgeConstants.USER_GAUNTLET_DIR, lcaseExt(filename));
                     if (!file.equals(targetFile)) {
                         cb.addOp(OpType.GAUNTLET_DATA, file, targetFile);
                     }
                 }
+            }
+
+            @Override
+            boolean onDir(final File dir) {
+                if (shipped || dir.getName().startsWith(".") || dir.equals(new File(targetDir, dir.getName()))) {
+                    return false;
+                }
+                // The decks of two gauntlets with the same name must not end up in one folder
+                final File target = new File(targetDir, GauntletIO.freeName(targetDir, dir.getName()));
+                analyzeDir(dir, new Analyzer() {
+                    @Override
+                    void onFile(final File file) {
+                        cb.addOp(OpType.GAUNTLET_DATA, file, new File(target, file.getName()));
+                    }
+                });
+                return true;
             }
         });
     }

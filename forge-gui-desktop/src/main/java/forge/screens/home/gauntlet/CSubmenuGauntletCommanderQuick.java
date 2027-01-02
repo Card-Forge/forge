@@ -6,13 +6,14 @@ import java.util.List;
 
 import javax.swing.SwingUtilities;
 
+import forge.deck.Deck;
 import forge.deck.DeckType;
 import forge.game.player.RegisteredPlayer;
-import forge.gamemodes.gauntlet.GauntletData;
+import forge.gamemodes.gauntlet.GauntletIO;
+import forge.gamemodes.gauntlet.GauntletRun;
 import forge.gamemodes.gauntlet.GauntletUtil;
 import forge.gui.SOverlayUtils;
 import forge.gui.framework.ICDoc;
-import forge.player.GamePlayerUtil;
 
 /**
  * Controls the "commander gauntlet" submenu in the home UI.
@@ -55,6 +56,9 @@ public enum CSubmenuGauntletCommanderQuick implements ICDoc {
         if (player == null) { // no deck selected
             return;
         }
+        if (!GauntletRun.canStart()) {
+            return;
+        }
 
         // Start game overlay
         SwingUtilities.invokeLater(() -> {
@@ -62,20 +66,13 @@ public enum CSubmenuGauntletCommanderQuick implements ICDoc {
             SOverlayUtils.showOverlay();
         });
 
-        // Find appropriate filename for new save, create and set new save file.
         final List<DeckType> allowedDeckTypes = new ArrayList<>();
         if (view.getBoxRandomCommanderDecks().isSelected()) { allowedDeckTypes.add(DeckType.RANDOM_COMMANDER_DECK); }
         if (view.getBoxPreconCommanderDecks().isSelected()) { allowedDeckTypes.add(DeckType.PRECON_COMMANDER_DECK); }
         if (view.getBoxCommanderDecks().isSelected()) { allowedDeckTypes.add(DeckType.COMMANDER_DECK); }
 
-        final GauntletData gd = GauntletUtil.createCommanderGauntlet(player.getDeck(), view.getSliOpponents().getValue(), allowedDeckTypes, null);
-
-        final List<RegisteredPlayer> starter = new ArrayList<>();
-        final RegisteredPlayer human = RegisteredPlayer.forCommander(player.getDeck()).setPlayer(GamePlayerUtil.getGuiPlayer());
-        starter.add(human);
-        starter.add(RegisteredPlayer.forCommander(gd.getDecks().get(gd.getCompleted())).setPlayer(GamePlayerUtil.createAiPlayer()));
-
-        gd.startRound(starter, human);
+        final List<Deck> decks = GauntletUtil.commanderDecks(view.getSliOpponents().getValue(), allowedDeckTypes);
+        GauntletRun.start(GauntletIO.create(GauntletIO.nextName(GauntletIO.PREFIX_COMMANDER), decks, true, player.getDeck()));
 
         SwingUtilities.invokeLater(SOverlayUtils::hideOverlay);
     }

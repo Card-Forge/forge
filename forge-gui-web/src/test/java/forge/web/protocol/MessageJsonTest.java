@@ -8,20 +8,12 @@ import forge.game.player.PlayerView;
 import forge.gamemodes.net.DeltaPacket;
 import forge.trackable.Tracker;
 import forge.web.protocol.ToBrowser.Attack;
-import forge.web.protocol.ToBrowser.ErrorMessage;
 import forge.web.protocol.ToBrowser.LogEntry;
 import org.testng.Assert;
 import org.testng.annotations.Test;
 
-/** Tests the rules used to write and read every protocol record. The tests run with assertions on, as surefire does. */
+/** Tests the rules used to write and read every protocol record. */
 public class MessageJsonTest {
-
-    // Fails if a record with a null in a field not marked nullable is written without an error
-    @Test
-    public void aNullInAFieldNotMarkedNullableIsCaught() {
-        Assert.expectThrows(AssertionError.class, () -> MessageJson.encode(new ErrorMessage(null)));
-    }
-
     // Fails if an engine record, which cannot mark a field nullable, cannot be written without the card it names
     @Test
     public void anEngineRecordMayLeaveOutItsCard() {

@@ -10,22 +10,42 @@
       "height": 270
     },
     {
+      "type": "TextButton",
+      "name": "general",
+      "style": "tab-inactive",
+      "text": "tr(lblGeneralSettings)",
+      "width": 130,
+      "height": 30,
+      "x": 149,
+      "y": 12
+    },
+    {
       "type": "Scroll",
       "name": "settings",
       "x": 15,
-      "y": 18,
-      "width": 382,
-      "height": 235
+      "y": 38,
+      "width": 450,
+      "height": 217
+    },
+    {
+      "type": "TextButton",
+      "name": "adventure",
+      "style": "tab",
+      "text": "tr(lblAdventureSettings)",
+      "width": 130,
+      "height": 31,
+      "x": 15,
+      "y": 12
     },
     {
       "type": "TextButton",
       "name": "return",
       "text": "tr(lblBack)",
       "binding": "Back",
-      "width": 52,
-      "height": 30,
-      "x": 415,
-      "y": 120
+      "width": 60,
+      "height": 24,
+      "x": 405,
+      "y": 10
     }
   ]
 }

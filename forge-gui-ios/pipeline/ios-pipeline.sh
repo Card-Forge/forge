@@ -108,6 +108,8 @@ if [ ! -f "$PROPS" ]; then
     sed "s/@APP_ID@/$APP_ID/" "$ROOT/forge-gui-ios/robovm.properties.template" > "$PROPS"
     echo "generated $PROPS for $APP_ID"
 fi
+# -i.bak is the in-place form that GNU and BSD sed share
+sed -i.bak "s/^app\.version=.*/app.version=$(sed -n 's|.*<versionCode>\(.*\)</versionCode>.*|\1|p' "$ROOT/pom.xml")/" "$PROPS" && rm "$PROPS.bak"
 APP_ID="${APP_ID:-$(sed -n 's/^app\.id=//p' "$PROPS")}"
 APP_EXEC="${APP_EXEC:-$(sed -n 's/^app\.executable=//p' "$PROPS")}"
 

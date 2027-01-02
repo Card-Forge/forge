@@ -148,7 +148,7 @@ public final class TournamentSession implements IHasForgeLog {
         @Override
         public synchronized void save() {
             if (!deleted) {
-                TournamentSaves.write(file, new SaveFile(runner.tournament().save(), runner.field().save()));
+                TournamentSaves.write(file, runner.field());
             }
         }
 
@@ -324,7 +324,7 @@ public final class TournamentSession implements IHasForgeLog {
             return;
         }
         final File save = TournamentSaves.save(id);
-        final TournamentField field = saved(save);
+        final TournamentField field = TournamentSaves.load(save);
         if (field == null) {
             channel.send(WebSession.error(Localizer.getInstance().getMessage("lblWebTourneyLoadFailed")));
             return;
@@ -350,24 +350,13 @@ public final class TournamentSession implements IHasForgeLog {
             if (run(save) == null) {
                 return;
             }
-            final TournamentField field = saved(save);
+            final TournamentField field = TournamentSaves.load(save);
             if (field == null) {
                 channel.send(WebSession.error(Localizer.getInstance().getMessage("lblWebTourneyLoadFailed")));
             } else {
                 begin(new Open(field, e, TournamentSaves.newId(), save));
             }
         });
-    }
-
-    /** A saved tournament ready to go on with, or null if it cannot be read. */
-    private static TournamentField saved(final File save) {
-        final SaveFile file = TournamentSaves.read(save);
-        try {
-            return file == null ? null : TournamentField.fromSaved(Tournament.fromSaved(file.tournament()), file.field());
-        } catch (final RuntimeException ex) {
-            netLog.error(ex, "A saved tournament could not be loaded");
-            return null;
-        }
     }
 
     /** Opens a tournament in place of the open one, which stays saved. */

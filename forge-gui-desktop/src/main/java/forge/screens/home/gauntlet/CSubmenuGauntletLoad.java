@@ -1,9 +1,6 @@
 package forge.screens.home.gauntlet;
 
 import java.awt.event.ActionListener;
-import java.io.File;
-import java.util.ArrayList;
-import java.util.List;
 
 import javax.swing.JButton;
 import javax.swing.SwingUtilities;
@@ -11,14 +8,12 @@ import javax.swing.SwingUtilities;
 import forge.deck.Deck;
 import forge.deck.DeckType;
 import forge.deckchooser.FDeckChooser;
-import forge.game.player.RegisteredPlayer;
-import forge.gamemodes.gauntlet.GauntletData;
+import forge.gamemodes.gauntlet.Gauntlet;
 import forge.gamemodes.gauntlet.GauntletIO;
+import forge.gamemodes.gauntlet.GauntletRun;
 import forge.gui.SOverlayUtils;
 import forge.gui.UiCommand;
 import forge.gui.framework.ICDoc;
-import forge.model.FModel;
-import forge.player.GamePlayerUtil;
 
 /**
  * Controls the "quick gauntlet" submenu in the home UI.
@@ -69,21 +64,11 @@ public enum CSubmenuGauntletLoad implements ICDoc {
     }
 
     private void updateData() {
-        final File[] files = GauntletIO.getGauntletFilesUnlocked(null);
-        final List<GauntletData> data = new ArrayList<>();
-
-        for (final File f : files) {
-            final GauntletData gd = GauntletIO.loadGauntlet(f);
-            if (gd != null) {
-                data.add(gd);
-            }
-        }
-
-        view.getGauntletLister().setGauntlets(data);
+        view.getGauntletLister().setGauntlets(GauntletIO.list());
     }
 
     private void enableStartButton() {
-        if (view.getGauntletLister().getSelectedGauntletFile() == null) {
+        if (view.getGauntletLister().getSelectedGauntlet() == null) {
             view.getBtnStart().setEnabled(false);
         }
         else {
@@ -92,20 +77,23 @@ public enum CSubmenuGauntletLoad implements ICDoc {
     }
 
     private void startGame() {
-        final GauntletData gd = GauntletIO.loadGauntlet(view.getGauntletLister().getSelectedGauntletFile());
-        if (gd == null) { return; }
+        final Gauntlet selected = view.getGauntletLister().getSelectedGauntlet();
+        if (selected == null || !GauntletRun.canStart()) { return; }
 
-        FModel.setGauntletData(gd);
-        final Deck aiDeck = gd.getDecks().get(gd.getCompleted());
-        Deck userDeck = gd.getUserDeck();
-        if (userDeck == null) {
+        // Leaving the last match can have changed the run
+        final Gauntlet gauntlet = GauntletIO.read(selected.getFolder());
+        if (gauntlet == null) {
+            updateData();
+            enableStartButton();
+            return;
+        }
+        if (gauntlet.getRun() == null) {
             //give user a chance to select a deck if none saved with gauntlet
-            userDeck = FDeckChooser.promptForDeck(null, "Select a deck to play for this gauntlet", gd.isCommanderGauntlet()
+            final Deck userDeck = FDeckChooser.promptForDeck(null, "Select a deck to play for this gauntlet", gauntlet.isCommander()
                     ? DeckType.COMMANDER_DECK : DeckType.CUSTOM_DECK, false);
             if (userDeck == null) { return; } //prevent crash if user doesn't select a deck
-            gd.setUserDeck(userDeck);
-            GauntletIO.saveGauntlet(gd);
-            view.getGauntletLister().refresh();
+            gauntlet.newRun(userDeck, 0);
+            updateData();
         }
 
         // Start game
@@ -114,16 +102,7 @@ public enum CSubmenuGauntletLoad implements ICDoc {
             SOverlayUtils.showOverlay();
         });
 
-        final List<RegisteredPlayer> starter = new ArrayList<>();
-        final RegisteredPlayer human = gd.isCommanderGauntlet()
-                ? RegisteredPlayer.forCommander(userDeck).setPlayer(GamePlayerUtil.getGuiPlayer())
-                : new RegisteredPlayer(userDeck).setPlayer(GamePlayerUtil.getGuiPlayer());
-        starter.add(human);
-        starter.add(gd.isCommanderGauntlet()
-                ? RegisteredPlayer.forCommander(aiDeck).setPlayer(GamePlayerUtil.createAiPlayer())
-                : new RegisteredPlayer(aiDeck).setPlayer(GamePlayerUtil.createAiPlayer()));
-
-        gd.startRound(starter, human);
+        GauntletRun.start(gauntlet);
 
         SwingUtilities.invokeLater(SOverlayUtils::hideOverlay);
     }

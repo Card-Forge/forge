@@ -1,6 +1,5 @@
 package forge.screens.gauntlet;
 
-import java.io.File;
 import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -13,17 +12,13 @@ import forge.Graphics;
 import forge.assets.FSkinColor;
 import forge.assets.FSkinColor.Colors;
 import forge.assets.FSkinFont;
-import forge.deck.Deck;
 import forge.deck.FDeckChooser;
 import forge.game.GameType;
-import forge.game.player.RegisteredPlayer;
-import forge.gamemodes.gauntlet.GauntletData;
+import forge.gamemodes.gauntlet.Gauntlet;
 import forge.gamemodes.gauntlet.GauntletIO;
-import forge.gamemodes.quest.QuestUtil;
+import forge.gamemodes.gauntlet.GauntletRun;
 import forge.gui.FThreads;
 import forge.gui.util.SOptionPane;
-import forge.model.FModel;
-import forge.player.GamePlayerUtil;
 import forge.screens.LaunchScreen;
 import forge.screens.LoadingOverlay;
 import forge.screens.home.LoadGameMenu;
@@ -57,17 +52,7 @@ public class LoadGauntletScreen extends LaunchScreen {
     }
 
     public void onActivate() {
-        final File[] files = GauntletIO.getGauntletFilesUnlocked(null);
-        final List<GauntletData> data = new ArrayList<>();
-
-        for (final File f : files) {
-            GauntletData gd = GauntletIO.loadGauntlet(f);
-            if (gd != null) {
-                data.add(gd);
-            }
-        }
-
-        lstGauntlets.setGauntlets(data);
+        lstGauntlets.setGauntlets(GauntletIO.list());
     }
 
     private void updateButtons() {
@@ -96,41 +81,35 @@ public class LoadGauntletScreen extends LaunchScreen {
 
     @Override
     protected void startMatch() {
-        final GauntletData gauntlet = lstGauntlets.getSelectedGauntlet();
-        if (gauntlet == null) {
+        final Gauntlet selected = lstGauntlets.getSelectedGauntlet();
+        if (selected == null) {
             FOptionPane.showMessageDialog(Forge.getLocalizer().getMessage("lblYouMustCreateAndSelectGauntlet"));
             return;
         }
-        FModel.setGauntletData(gauntlet);
-        Deck userDeck = gauntlet.getUserDeck();
-        if (userDeck == null) {
+        if (!GauntletRun.canStart()) { return; }
+
+        // Leaving the last match can have changed the run
+        final Gauntlet gauntlet = GauntletIO.read(selected.getFolder());
+        if (gauntlet == null) {
+            onActivate();
+            return;
+        }
+        if (gauntlet.getRun() == null) {
             //give user a chance to select a deck if none saved with gauntlet
-            FDeckChooser.promptForDeck(Forge.getLocalizer().getMessage("lblSelectGauntletDeck"), gauntlet.isCommanderGauntlet()
+            FDeckChooser.promptForDeck(Forge.getLocalizer().getMessage("lblSelectGauntletDeck"), gauntlet.isCommander()
                     ? GameType.CommanderGauntlet : GameType.Gauntlet, false, result -> {
                         if (result != null) {
-                            gauntlet.setUserDeck(result);
-                            GauntletIO.saveGauntlet(gauntlet);
+                            selected.newRun(result, 0);
                         }
                     });
             return;
         }
 
-        LoadingOverlay.show(Forge.getLocalizer().getMessage("lblLoadingNewGame"), true, () -> {
-            final GauntletData gauntlet1 = FModel.getGauntletData();
-            List<RegisteredPlayer> players = new ArrayList<>();
-            RegisteredPlayer humanPlayer = gauntlet1.isCommanderGauntlet()
-                    ? RegisteredPlayer.forCommander(gauntlet1.getUserDeck()).setPlayer(GamePlayerUtil.getGuiPlayer())
-                    : new RegisteredPlayer(gauntlet1.getUserDeck()).setPlayer(GamePlayerUtil.getGuiPlayer());
-            players.add(humanPlayer);
-            players.add(gauntlet1.isCommanderGauntlet()
-                    ? RegisteredPlayer.forCommander(gauntlet1.getDecks().get(gauntlet1.getCompleted())).setPlayer(GamePlayerUtil.createAiPlayer())
-                    : new RegisteredPlayer(gauntlet1.getDecks().get(gauntlet1.getCompleted())).setPlayer(GamePlayerUtil.createAiPlayer()));
-            gauntlet1.startRound(players, humanPlayer);
-        });
+        LoadingOverlay.show(Forge.getLocalizer().getMessage("lblLoadingNewGame"), true, () -> GauntletRun.start(gauntlet));
     }
 
-    private void renameGauntlet(final GauntletData gauntlet) {
-        if (gauntlet == null) { return; }
+    private void renameGauntlet(final Gauntlet gauntlet) {
+        if (gauntlet == null || GauntletRun.isPlaying(gauntlet.getName())) { return; }
 
         ThreadUtil.invokeInGameThread(() -> {
             String gauntletName;
@@ -139,7 +118,7 @@ public class LoadGauntletScreen extends LaunchScreen {
                 gauntletName = SOptionPane.showInputDialog(Forge.getLocalizer().getMessage("lblEnterNewGauntletGameName"), Forge.getLocalizer().getMessage("lblRenameGauntlet"), null, oldGauntletName);
                 if (gauntletName == null) { return; }
 
-                gauntletName = QuestUtil.cleanString(gauntletName);
+                gauntletName = GauntletIO.cleanName(gauntletName);
                 if (gauntletName.equals(oldGauntletName)) { return; } //quit if chose same name
 
                 if (gauntletName.isEmpty()) {
@@ -147,14 +126,7 @@ public class LoadGauntletScreen extends LaunchScreen {
                     continue;
                 }
 
-                boolean exists = false;
-                for (GauntletData gauntletData : lstGauntlets) {
-                    if (gauntletData.getName().equalsIgnoreCase(gauntletName)) {
-                        exists = true;
-                        break;
-                    }
-                }
-                if (exists) {
+                if (GauntletIO.isTaken(gauntletName)) {
                     SOptionPane.showMessageDialog(Forge.getLocalizer().getMessage("lblGauntletNameExistsPleasePickAnotherName"));
                     continue;
                 }
@@ -162,15 +134,15 @@ public class LoadGauntletScreen extends LaunchScreen {
             }
             final String newGauntletName = gauntletName;
             FThreads.invokeInEdtLater(() -> {
-                gauntlet.rename(newGauntletName);
+                GauntletIO.rename(gauntlet, newGauntletName);
                 lstGauntlets.refresh();
                 lstGauntlets.setSelectedGauntlet(gauntlet);
             });
         });
     }
 
-    private void deleteGauntlet(final GauntletData gauntlet) {
-        if (gauntlet == null) { return; }
+    private void deleteGauntlet(final Gauntlet gauntlet) {
+        if (gauntlet == null || GauntletRun.isPlaying(gauntlet.getName())) { return; }
 
         ThreadUtil.invokeInGameThread(() -> {
             if (!SOptionPane.showConfirmDialog(
@@ -179,20 +151,20 @@ public class LoadGauntletScreen extends LaunchScreen {
                 return;
             }
 
-            GauntletIO.getGauntletFile(gauntlet).delete();
+            GauntletIO.delete(gauntlet);
 
             lstGauntlets.removeGauntlet(gauntlet);
         });
     }
 
-    private class GauntletFileLister extends FList<GauntletData> {
+    private class GauntletFileLister extends FList<Gauntlet> {
         private int selectedIndex = 0;
-        private List<GauntletData> gauntlets;
+        private List<Gauntlet> gauntlets;
 
         private GauntletFileLister() {
-            setListItemRenderer(new ListItemRenderer<GauntletData>() {
+            setListItemRenderer(new ListItemRenderer<Gauntlet>() {
                 @Override
-                public boolean tap(Integer index, GauntletData value, float x, float y, int count) {
+                public boolean tap(Integer index, Gauntlet value, float x, float y, int count) {
                     if (count == 2) {
                         startMatch();
                     }
@@ -208,7 +180,7 @@ public class LoadGauntletScreen extends LaunchScreen {
                 }
 
                 @Override
-                public void drawValue(Graphics g, Integer index, GauntletData value, FSkinFont font, FSkinColor foreColor, FSkinColor backColor, boolean pressed, float x, float y, float w, float h) {
+                public void drawValue(Graphics g, Integer index, Gauntlet value, FSkinFont font, FSkinColor foreColor, FSkinColor backColor, boolean pressed, float x, float y, float w, float h) {
                     float offset = SettingsScreen.getInsets(w) - FList.PADDING; //increase padding for settings items
                     x += offset;
                     y += offset;
@@ -219,7 +191,7 @@ public class LoadGauntletScreen extends LaunchScreen {
                     String name = value.getName();
                     h = font.getMultiLineBounds(name).height + SettingsScreen.SETTING_PADDING;
 
-                    int completed = value.getCompleted();
+                    int completed = value.getWins();
                     int opponents = value.getDecks().size();
                     NumberFormat percent = NumberFormat.getPercentInstance();
                     String progress = completed + " / " + opponents + " (" + percent.format((double)completed / (double)opponents) + ")";
@@ -232,7 +204,7 @@ public class LoadGauntletScreen extends LaunchScreen {
                     y += h;
                     h = totalHeight - h + SettingsScreen.getInsets(w);
 
-                    String timestamp = value.getTimestamp();
+                    String timestamp = value.getLastPlayed();
                     font = FSkinFont.get(12);
                     float timestampWidth = font.getBounds(timestamp).width + SettingsScreen.SETTING_PADDING;
                     g.drawText(value.getUserDeck() == null ? "(none)" : value.getUserDeck().getName(), font, SettingsScreen.DESC_COLOR, x, y, w - timestampWidth, h, false, Align.left, false);
@@ -249,14 +221,14 @@ public class LoadGauntletScreen extends LaunchScreen {
             return null;
         }
 
-        public void setGauntlets(List<GauntletData> gauntlets0) {
+        public void setGauntlets(List<Gauntlet> gauntlets0) {
             gauntlets = gauntlets0;
             refresh();
             setSelectedIndex(0);
             updateButtons();
         }
 
-        public void removeGauntlet(GauntletData gauntlet) {
+        public void removeGauntlet(Gauntlet gauntlet) {
             if (gauntlets == null) { return; }
             removeItem(gauntlet);
             gauntlets.remove(gauntlet);
@@ -268,7 +240,7 @@ public class LoadGauntletScreen extends LaunchScreen {
         }
 
         public void refresh() {
-            List<GauntletData> sorted = new ArrayList<>(gauntlets);
+            List<Gauntlet> sorted = new ArrayList<>(gauntlets);
             sorted.sort(Comparator.comparing(x -> x.getName().toLowerCase()));
             setListData(sorted);
         }
@@ -280,12 +252,12 @@ public class LoadGauntletScreen extends LaunchScreen {
             return true;
         }
 
-        public GauntletData getSelectedGauntlet() {
+        public Gauntlet getSelectedGauntlet() {
             if (selectedIndex == -1) { return null; }
             return getItemAt(selectedIndex);
         }
 
-        public boolean setSelectedGauntlet(GauntletData gauntlet) {
+        public boolean setSelectedGauntlet(Gauntlet gauntlet) {
             for (int i = 0; i < getCount(); i++) {
                 if (getItemAt(i) == gauntlet) {
                     selectedIndex = i;

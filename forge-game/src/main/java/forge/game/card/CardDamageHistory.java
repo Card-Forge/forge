@@ -4,14 +4,18 @@ import com.google.common.collect.Lists;
 import com.google.common.collect.Sets;
 import forge.game.CardTraitBase;
 import forge.game.GameEntity;
+import forge.game.GameObject;
 import forge.game.player.Player;
 import forge.game.zone.ZoneType;
 import forge.util.collect.FCollection;
 import org.apache.commons.lang3.tuple.Pair;
 
+import java.util.Collection;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.UnaryOperator;
 
 /** 
  * TODO: Write javadoc for this type.
@@ -300,6 +304,39 @@ public class CardDamageHistory {
             }
         }
         damagedThisGame.removeAll(toRemove);
+    }
+
+    /**
+     * Takes over what the history of the same card in another game recorded. {@code map} gives the counterpart of a
+     * player or card in this game, or null when there is none (it is then left out).
+     */
+    public void copyFrom(final CardDamageHistory o, final UnaryOperator<GameObject> map) {
+        attacksThisGame = o.attacksThisGame;
+        creatureAttackedThisCombat = o.creatureAttackedThisCombat;
+        creatureBlockedThisCombat = o.creatureBlockedThisCombat;
+        creatureGotBlockedThisCombat = o.creatureGotBlockedThisCombat;
+        attackedBattleThisTurn = o.attackedBattleThisTurn;
+        hasdealtDamagetoAny.clear();
+        hasdealtDamagetoAny.addAll(o.hasdealtDamagetoAny);
+        damageDoneThisTurn = new ArrayList<>(o.damageDoneThisTurn);
+        mapInto(attackedThisTurn, o.attackedThisTurn, map);
+        mapInto(creatureAttackedLastTurnOf, o.creatureAttackedLastTurnOf, map);
+        mapInto(NotAttackedSinceLastUpkeepOf, o.NotAttackedSinceLastUpkeepOf, map);
+        mapInto(NotBlockedSinceLastUpkeepOf, o.NotBlockedSinceLastUpkeepOf, map);
+        mapInto(NotBeenBlockedSinceLastUpkeepOf, o.NotBeenBlockedSinceLastUpkeepOf, map);
+        mapInto(damagedThisCombat, o.damagedThisCombat, map);
+        mapInto(damagedThisGame, o.damagedThisGame, map);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T extends GameObject> void mapInto(final Collection<T> to, final Collection<T> from, final UnaryOperator<GameObject> map) {
+        to.clear();
+        for (final T t : from) {
+            final GameObject mapped = map.apply(t);
+            if (mapped != null) {
+                to.add((T) mapped);
+            }
+        }
     }
 
     public void endCombat() {

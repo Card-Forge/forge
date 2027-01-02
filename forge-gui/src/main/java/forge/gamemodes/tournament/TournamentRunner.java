@@ -13,9 +13,12 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import forge.game.Match;
+import forge.game.player.RegisteredPlayer;
+import forge.gamemodes.match.HostedMatch;
 import forge.gamemodes.tournament.Tournament.Decided;
 import forge.gamemodes.tournament.TournamentView.MatchState;
 import forge.gamemodes.tournament.system.TournamentPairing;
+import forge.gui.GuiBase;
 import forge.player.GamePlayerUtil;
 import forge.util.IHasForgeLog;
 
@@ -226,6 +229,36 @@ public final class TournamentRunner implements IHasForgeLog {
             release();
         }
         advance();
+    }
+
+    /**
+     * Opens a match on this computer's own GUI, with the local player as entrant 0. Call it on the GUI thread. Returns null if the match
+     * could not be opened.
+     */
+    public HostedMatch hostMatch(final TournamentPairing pairing) {
+        try {
+            final List<RegisteredPlayer> players = field.players(pairing, entrant -> entrant == 0 ? GamePlayerUtil.getGuiPlayer()
+                    : GamePlayerUtil.createAiPlayer(field.player(entrant), null));
+            final RegisteredPlayer human = tournament.hasHuman(pairing) ? players.get(Tournament.entrants(pairing).indexOf(0)) : null;
+
+            final HostedMatch match = GuiBase.getInterface().hostMatch();
+            match.setEndGameHook(() -> gameEnded(pairing, match.getMatch()));
+            match.setOnMatchOver(() -> {
+                // The player can leave the result screen before the end-game hook runs
+                gameEnded(pairing, match.getMatch());
+                if (tournament.undecided().contains(pairing)) {
+                    // A player who leaves a match early is probably not interested in watching more
+                    tournament.undecided().stream().filter(p -> p != pairing).forEach(this::stop);
+                }
+                left(pairing, 0);
+            });
+            match.startMatch(field.rules(), null, players, human, GuiBase.getInterface().getNewGuiGame());
+            return match;
+        } catch (final RuntimeException ex) {
+            guiLog.error(ex, "A tournament match could not be opened");
+            failedToOpen(pairing);
+            return null;
+        }
     }
 
     /** The match on screen, or null. */

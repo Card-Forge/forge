@@ -909,6 +909,16 @@ public class SettingsPage extends TabPage<SettingsScreen> {
             Forge.getLocalizer().getMessage("nlAfkTimeout"), 0, 60), 8);
     }
 
+    void setCaption(String caption0) {
+        caption = caption0;
+    }
+
+    @Override
+    public boolean fling(float velocityX, float velocityY) {
+        // the Left key also arrives here as a right swipe, which must not leave the screen through the Adventure tab
+        return velocityX > Math.abs(velocityY) || super.fling(velocityX, velocityY);
+    }
+
     public void refreshSkinsList() {
         settingSkins.updateOptions(FSkin.getAllSkins());
     }

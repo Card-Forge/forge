@@ -374,3 +374,17 @@ touchKnob
   orig: 72, 72
   offset: 0, 0
   index: -1
+tab
+  rotate: false
+  xy: 1, 436
+  size: 48, 43
+  orig: 48, 43
+  offset: 0, 0
+  index: -1
+tab-inactive
+  rotate: false
+  xy: 51, 436
+  size: 48, 48
+  orig: 48, 48
+  offset: 0, 0
+  index: -1
