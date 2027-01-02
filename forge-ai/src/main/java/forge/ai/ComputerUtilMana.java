@@ -1167,7 +1167,10 @@ public class ComputerUtilMana {
             if (test && floatingManaSpent != null) {
                 floatingManaSpent.addAll(manaSpentToPay);
             }
-            manapool.refundMana(manaSpentToPay);
+            // a player's open payment still counts this mana as paid
+            if (test || sa.getManaCostBeingPaid() != cost) {
+                manapool.refundMana(manaSpentToPay);
+            }
             if (test) {
                 resetPayment(paymentList);
                 // TODO should probably only record when canPlayAndPayFor
