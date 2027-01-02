@@ -897,8 +897,8 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
         if (typeWithChanges.isBattle()) flags |= 4;
         if (typeWithChanges.isSaga()) flags |= 8;
         if (rulesHost) {
-            if (type.hasSubtype("Adventure")) flags |= 16;
-            if (type.hasSubtype("Omen")) flags |= 32;
+            if (type.isAdventure()) flags |= 16;
+            if (type.isOmen()) flags |= 32;
             // Card.updateReplacementEffects
             if (card.getCounters(CounterEnumType.SHIELD) > 0) flags |= 64;
             if (card.getCounters(CounterEnumType.STUN) > 0) flags |= 128;
@@ -924,13 +924,13 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
         }
 
         // below are global rules
-        if (type.hasSubtype("Adventure")) {
+        if (type.isAdventure()) {
             if (this.adventureRep == null) {
                 adventureRep = CardFactoryUtil.setupAdventureAbility(this);
             }
             result.add(adventureRep);
         }
-        if (type.hasSubtype("Omen")) {
+        if (type.isOmen()) {
             if (this.omenRep == null) {
                 omenRep = CardFactoryUtil.setupOmenAbility(this);
             }

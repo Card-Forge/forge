@@ -564,25 +564,38 @@ public final class CardType implements Comparable<CardType>, CardTypeView {
     @Override
     public boolean isAttachment() { return isAura() || isEquipment() || isFortification(); }
     @Override
-    public boolean isAura() { return hasSubtype("Aura"); }
+    public boolean isAura() { return hasNonCreatureSubtype("Aura"); }
     @Override
-    public boolean isEquipment()  { return hasSubtype("Equipment"); }
+    public boolean isEquipment()  { return hasNonCreatureSubtype("Equipment"); }
     @Override
-    public boolean isFortification()  { return hasSubtype("Fortification"); }
+    public boolean isFortification()  { return hasNonCreatureSubtype("Fortification"); }
     public boolean isAttraction() {
-        return hasSubtype("Attraction");
+        return hasNonCreatureSubtype("Attraction");
     }
 
     public boolean isContraption() {
-        return hasSubtype("Contraption");
+        return hasNonCreatureSubtype("Contraption");
     }
 
-    public boolean isVehicle() { return hasSubtype("Vehicle"); }
-    public boolean isSpacecraft() { return hasSubtype("Spacecraft"); }
+    public boolean isVehicle() { return hasNonCreatureSubtype("Vehicle"); }
+    public boolean isSpacecraft() { return hasNonCreatureSubtype("Spacecraft"); }
 
     @Override
     public boolean isSaga() {
-        return hasSubtype("Saga");
+        return hasNonCreatureSubtype("Saga");
+    }
+
+    public boolean isAdventure() {
+        return hasNonCreatureSubtype("Adventure");
+    }
+
+    public boolean isOmen() {
+        return hasNonCreatureSubtype("Omen");
+    }
+
+    /** Only for subtypes that are not creature types: skips the creature type rules of hasSubtype. */
+    private boolean hasNonCreatureSubtype(final String subtype) {
+        return subtypes.contains(subtype);
     }
 
     @Override
