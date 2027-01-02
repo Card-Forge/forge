@@ -339,7 +339,7 @@ public class TextUtil {
      */
     public static String toSortableName(String printedName) {
         if (printedName.startsWith("\"")) printedName = printedName.substring(1);
-        return moveArticleToEnd(printedName).toLowerCase().replaceAll("[^\\s'0-9a-z]", "");
+        return moveArticleToEnd(printedName).toLowerCase(Locale.ROOT).replaceAll("[^\\s'0-9a-z]", "");
     }
 
 

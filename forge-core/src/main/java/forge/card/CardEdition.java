@@ -42,6 +42,7 @@ import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.Locale;
 
 /**
  * <p>
@@ -88,14 +89,14 @@ public final class CardEdition implements Comparable<CardEdition> {
         }
 
         public String toString(){
-            String[] names = TextUtil.splitWithParenthesis(this.name().toLowerCase(), '_');
+            String[] names = TextUtil.splitWithParenthesis(this.name().toLowerCase(Locale.ROOT), '_');
             for (int i = 0; i < names.length; i++)
                 names[i] = TextUtil.capitalize(names[i]);
             return TextUtil.join(Arrays.asList(names), " ");
         }
 
         public static Type fromString(String label){
-            List<String> names = Arrays.asList(TextUtil.splitWithParenthesis(label.toUpperCase(), ' '));
+            List<String> names = Arrays.asList(TextUtil.splitWithParenthesis(label.toUpperCase(Locale.ROOT), ' '));
             String value = TextUtil.join(names, "_");
             return Type.valueOf(value);
         }
@@ -395,9 +396,9 @@ public final class CardEdition implements Comparable<CardEdition> {
     public Date getDate()  { return date;  }
     public String getCode()  { return code;  }
     public String getCode2() { return code2; }
-    public String getScryfallCode() { return scryfallCode.toLowerCase(); }
-    public String getTokensCode() { return tokensCode.toLowerCase(); }
-    public String getCardsLangCode() { return cardsLanguage.toLowerCase(); }
+    public String getScryfallCode() { return scryfallCode.toLowerCase(Locale.ROOT); }
+    public String getTokensCode() { return tokensCode.toLowerCase(Locale.ROOT); }
+    public String getCardsLangCode() { return cardsLanguage.toLowerCase(Locale.ROOT); }
     public Type   getType()  { return type;  }
     public String getName()  { return name;  }
     public String getAlias() { return alias; }
@@ -783,7 +784,7 @@ public final class CardEdition implements Comparable<CardEdition> {
                             else {
                                 extraParams = new HashMap<>(2);
                                 do {
-                                    String k = paramMatcher.group(1).trim().toLowerCase();
+                                    String k = paramMatcher.group(1).trim().toLowerCase(Locale.ROOT);
                                     String v = paramMatcher.group(2).trim();
                                     if(k.isEmpty() || v.isEmpty())
                                         continue;
@@ -903,7 +904,7 @@ public final class CardEdition implements Comparable<CardEdition> {
                 res.fatPackExtraSlots = metadata.get("FatPackExtraSlots", "");
             }
 
-            switch (metadata.get("foil", "newstyle").toLowerCase()) {
+            switch (metadata.get("foil", "newstyle").toLowerCase(Locale.ROOT)) {
                 case "oldstyle":
                 case "classic":
                     res.foilType = FoilType.OLD_STYLE;

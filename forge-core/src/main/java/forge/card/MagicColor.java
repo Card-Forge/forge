@@ -47,7 +47,7 @@ public final class MagicColor {
         if (s.length() == 2) { //if name is two characters, check for combination of two colors
             return (byte)(fromName(s.charAt(0)) | fromName(s.charAt(1)));
         }
-        s = s.toLowerCase();
+        s = s.toLowerCase(Locale.ROOT);
         if (s.length() == 1) {
             switch (s) {
                 case "w": return MagicColor.WHITE;

@@ -39,6 +39,7 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import java.util.Locale;
 
 public final class CardDb implements ICardDatabase, IDeckGenPool {
     public final static String foilSuffix = "+";
@@ -923,7 +924,7 @@ public final class CardDb implements ICardDatabase, IDeckGenPool {
         CardRequest request = CardRequest.fromPreferredArtEntry(entry, false);
         if (request == null || request.edition == null)
             return null;
-        CardEdition edition = editions.get(request.edition.toUpperCase());
+        CardEdition edition = editions.get(request.edition.toUpperCase(Locale.ROOT));
         return this.getCardFromSet(request.cardName, edition, request.artIndex, IPaperCard.NO_COLLECTOR_NUMBER, false);
     }
 
@@ -1019,7 +1020,7 @@ public final class CardDb implements ICardDatabase, IDeckGenPool {
     }
 
     public void setCardArtPreference(String artPreference) {
-        artPreference = artPreference.toLowerCase().trim();
+        artPreference = artPreference.toLowerCase(Locale.ROOT).trim();
         boolean isLatest = artPreference.contains("latest");
         // additional check in case of unrecognised values wrt. to legacy opts
         if (!artPreference.contains("original") && !artPreference.contains("earliest"))
@@ -1083,7 +1084,7 @@ public final class CardDb implements ICardDatabase, IDeckGenPool {
             // This get is robust even against expansion aliases (e.g. TE and TMP both valid for Tempest) -
             // MOST of the extensions have two short codes, 141 out of 221 (so far)
             // ALSO: Set Code are always UpperCase
-            CardEdition edition = editions.get(reqEditionCode.toUpperCase());
+            CardEdition edition = editions.get(reqEditionCode.toUpperCase(Locale.ROOT));
 
             PaperCard cardFromSet = this.getCardFromSet(request.cardName, edition, request.artIndex, request.collectorNumber, request.isFoil);
             if(cardFromSet != null && request.flags != null)
