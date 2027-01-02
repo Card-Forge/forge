@@ -25,7 +25,6 @@ import forge.game.phase.PhaseType;
 
 import org.apache.commons.lang3.StringUtils;
 
-import com.google.common.collect.Iterables;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Multiset;
 import com.google.common.collect.Sets;
@@ -102,8 +101,8 @@ public class ReplacementHandler {
             // CR 614.12 only continuous effects that already exist apply
             Set<Card> entering = null;
             CardZoneTable table = (CardZoneTable) runParams.get(AbilityKey.InternalTriggerTable);
-            if (table != null && table.containsColumn(ZoneType.Battlefield)) {
-                entering = Sets.newHashSet(Iterables.concat(table.column(ZoneType.Battlefield).values()));
+            if (table != null) {
+                entering = table.enteredWith(affectedCard);
             }
             // the lookahead (and the reset below) is a full static check: skip both when it provably changes nothing
             lookedAhead = game.getAction().canStaticLookaheadChangeAnything(ZoneType.Battlefield, affectedLKI, affectedCard);

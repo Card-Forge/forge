@@ -620,7 +620,12 @@ public class TriggerHandler {
 
     private List<Trigger> getActiveTrigger(final TriggerWaiting wt) {
         List<Trigger> trigger = Lists.newArrayList();
+        final SpellAbility cause = wt.getParams().get(AbilityKey.Cause) instanceof SpellAbility sa ? sa : null;
         for (final Trigger t : getActiveTriggersSnapshot()) {
+            // CR 603.10a a permanent still entering wasn't there to see what left before it
+            if (cause != null && t.looksBackInTime() && CardZoneTable.isEntering(t.getHostCard(), cause)) {
+                continue;
+            }
             if (canRunTrigger(t, wt)) {
                 trigger.add(t);
             }

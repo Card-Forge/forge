@@ -453,7 +453,7 @@ public class Player extends GameEntity implements Comparable<Player> {
     }
 
     public final boolean gainLife(int lifeGain, final Card source, final SpellAbility sa) {
-        if (!canGainLife() || lifeGain <= 0) {
+        if (!canGainLife(sa) || lifeGain <= 0) {
             return false;
         }
 
@@ -517,15 +517,18 @@ public class Player extends GameEntity implements Comparable<Player> {
     }
 
     public final boolean canGainLife() {
+        return canGainLife(null);
+    }
+    public final boolean canGainLife(final SpellAbility cause) {
         // CR 810.9g, 810.9h, 810.10c: an effect that stops a player gaining or losing life, or getting poison counters, covers the shared team
-        return isInGame() && !getSharedTeam().anyMatch(StaticAbilityCantGainLosePayLife::anyCantGainLife);
+        return isInGame() && !getSharedTeam().anyMatch(p -> StaticAbilityCantGainLosePayLife.anyCantGainLife(p, cause));
     }
 
     public final int loseLife(int toLose, final boolean damage, final boolean manaBurn, final SpellAbility cause) {
         // Rule 118.4
         // this is for players being able to pay 0 life nothing to do
         // no trigger for lost no life
-        if (toLose <= 0 || !canLoseLife()) {
+        if (toLose <= 0 || !canLoseLife(cause)) {
             return 0;
         }
         int oldLife = life;
@@ -577,7 +580,10 @@ public class Player extends GameEntity implements Comparable<Player> {
     }
 
     public final boolean canLoseLife() {
-        return isInGame() && !getSharedTeam().anyMatch(StaticAbilityCantGainLosePayLife::anyCantLoseLife);
+        return canLoseLife(null);
+    }
+    public final boolean canLoseLife(final SpellAbility cause) {
+        return isInGame() && !getSharedTeam().anyMatch(p -> StaticAbilityCantGainLosePayLife.anyCantLoseLife(p, cause));
     }
 
     public final boolean canPayLife(final int lifePayment, final boolean effect, SpellAbility cause) {
@@ -585,7 +591,7 @@ public class Player extends GameEntity implements Comparable<Player> {
             return false;
         }
         return lifePayment <= 0 || !StaticAbilityCantGainLosePayLife.anyCantPayLife(this, effect, cause)
-                && !getSharedTeam().anyMatch(p -> p != this && StaticAbilityCantGainLosePayLife.anyCantLoseLife(p));
+                && !getSharedTeam().anyMatch(p -> p != this && StaticAbilityCantGainLosePayLife.anyCantLoseLife(p, cause));
     }
 
     public final boolean payLife(final int lifePayment, final SpellAbility cause, final boolean effect) {

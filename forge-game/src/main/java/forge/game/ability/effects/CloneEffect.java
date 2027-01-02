@@ -81,31 +81,7 @@ public class CloneEffect extends SpellAbilityEffect {
         Card cardToCopy = null;
 
         if (sa.hasParam("Choices")) {
-            ZoneType choiceZone = ZoneType.Battlefield;
-            if (sa.hasParam("ChoiceZone")) {
-                choiceZone = ZoneType.smartValueOf(sa.getParam("ChoiceZone"));
-            }
-            CardCollection choices = new CardCollection(game.getCardsIn(choiceZone));
-
-            // choices need to be filtered by LastState Battlefield or Graveyard
-            // if a Clone enters the field as other cards it could clone,
-            // the clone should not be able to clone them
-            // but do that only for Replacement Effects
-            CardCollectionView lastState = null;
-            if (sa.isReplacementAbility()) {
-                if (choiceZone.equals(ZoneType.Battlefield)) {
-                    lastState = sa.getLastStateBattlefield();
-                } else if (choiceZone.equals(ZoneType.Graveyard)) {
-                    lastState = sa.getLastStateGraveyard();
-                }
-            }
-
-            if (lastState == null) {
-                choices = CardLists.getValidCards(choices, sa.getParam("Choices"), activator, host, sa);
-            } else {
-                // CR 614.12a what it can copy is decided by how they looked before the event
-                choices.retainAll(CardLists.getValidCards(lastState, sa.getParam("Choices"), activator, host, sa));
-            }
+            CardCollection choices = getChoices(sa, activator);
             boolean choiceOpt = sa.hasParam("ChoiceOptional");
 
             String title = sa.hasParam("ChoiceTitle") ? sa.getParam("ChoiceTitle") :
@@ -222,5 +198,31 @@ public class CloneEffect extends SpellAbilityEffect {
 
             game.fireEvent(new GameEventCardStatsChanged(tgtCard));
         }
+    }
+
+    public static CardCollection getChoices(final SpellAbility sa, final Player activator) {
+        final Card host = sa.getHostCard();
+        final ZoneType choiceZone = sa.hasParam("ChoiceZone") ? ZoneType.smartValueOf(sa.getParam("ChoiceZone")) : ZoneType.Battlefield;
+        final CardCollectionView inZone = host.getGame().getCardsIn(choiceZone);
+
+        CardCollectionView lastState = null;
+        if (sa.isReplacementAbility()) {
+            if (choiceZone.equals(ZoneType.Battlefield)) {
+                lastState = sa.getLastStateBattlefield();
+            } else if (choiceZone.equals(ZoneType.Graveyard)) {
+                lastState = sa.getLastStateGraveyard();
+            }
+        }
+        if (lastState == null) {
+            return CardLists.getValidCards(inZone, sa.getParam("Choices"), activator, host, sa);
+        }
+
+        // CR 614.12a what it can copy is decided by how they looked before the event,
+        // so not by what enters with it, but one that left as part of the event can still be copied
+        final CardCollection choices = new CardCollection();
+        for (final Card lki : CardLists.getValidCards(lastState, sa.getParam("Choices"), activator, host, sa)) {
+            choices.add(inZone.contains(lki) ? inZone.get(inZone.indexOf(lki)) : lki);
+        }
+        return choices;
     }
 }
