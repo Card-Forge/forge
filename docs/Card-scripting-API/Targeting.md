@@ -53,6 +53,12 @@ SP$ Untap | ValidTgts$ Creature | SubAbility$ DBPump | SpellDescription$ Untap t
 SVar:DBPump:DB$ Pump | Defined$ Targeted | NumAtt$ +1 | NumDef$ +1
 ```
 
+`Targeted` (and `TargetedController`, `TargetedOwner`...) takes the targets of the **whole** spell, including those of a card spliced onto it or of the other half of a fused card. When only one target is meant, use the narrower words:
+* `ThisTargetedCard` / `ThisTargetedPlayer`: the targets of this SA itself
+* `ParentTarget`: the targets of the nearest parent SA that has some
+
+Arcane spells, cards with Splice and cards with Fuse should always use the narrower words, because another text can be added to theirs.
+
 # Targets
 Each element follows the form:
 `<{CardType/PlayerType}>[{.restriction}{+furtherRestriction}]`

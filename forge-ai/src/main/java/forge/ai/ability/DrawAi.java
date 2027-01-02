@@ -304,7 +304,7 @@ public class DrawAi extends SpellAbilityAi {
                 return true;
             }
             final SpellAbility loseLife = sa.findSubAbilityByType(ApiType.LoseLife);
-            return loseLife != null && "Targeted".equals(loseLife.getParam("Defined")) && opp.canLoseLife()
+            return loseLife != null && isForTarget(loseLife) && opp.canLoseLife()
                     && n >= opp.getLife();
         } catch (final RuntimeException e) {
             return false;
@@ -500,7 +500,7 @@ public class DrawAi extends SpellAbilityAi {
                 // try to make opponent pay to death
                 if (loseLife != null && oppA.canLoseLife()) {
                     // loseLife for Target
-                    if (loseLife.hasParam("Defined") && "Targeted".equals(loseLife.getParam("Defined"))) {
+                    if (isForTarget(loseLife)) {
                         // currently all Draw / Lose cards use the same value
                         // for drawing and losing life
                         if (numCards >= oppA.getLife()) {
@@ -751,5 +751,10 @@ public class DrawAi extends SpellAbilityAi {
         // TODO add logic for Discard + Draw Effects
 
         return super.willPayUnlessCost(payer, sa, cost, alreadyPaid, payers);
+    }
+
+    private static boolean isForTarget(final SpellAbility sub) {
+        final String defined = sub.getParam("Defined");
+        return "Targeted".equals(defined) || "ParentTarget".equals(defined);
     }
 }
