@@ -127,7 +127,8 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
 
     private AlternativeCost altCost = null;
     private EnumSet<OptionalCost> optionalCosts = EnumSet.noneOf(OptionalCost.class);
-    private Table<Keyword, Pair<Long, Long>, Integer> optionalKeywordAmount = HashBasedTable.create();
+    // null until an amount is stored: nearly every ability has none
+    private Table<Keyword, Pair<Long, Long>, Integer> optionalKeywordAmount;
 
     private boolean aftermath = false;
 
@@ -151,7 +152,7 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
     private EnumMap<AbilityKey, Object> replacingObjects = AbilityKey.newMap();
     private final Supplier<List<String>> pipsToReduce = Suppliers.memoize(ArrayList::new);
     private List<AbilitySub> chosenList = null;
-    private final Supplier<CardCollection> tappedForConvoke = Suppliers.memoize(CardCollection::new);
+    private Supplier<CardCollection> tappedForConvoke = Suppliers.memoize(CardCollection::new);
     private Card sacrificedAsOffering;
     private Card sacrificedAsEmerge;
     private Integer maxWaterbend;
@@ -1288,7 +1289,7 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
                 clone.manaPart = new AbilityManaPart(clone, mapParams);
             }
 
-            clone.optionalKeywordAmount = HashBasedTable.create(optionalKeywordAmount);
+            clone.optionalKeywordAmount = optionalKeywordAmount == null ? null : HashBasedTable.create(optionalKeywordAmount);
 
             // need to copy the damage tables
             if (damageMap != null) {
@@ -1639,6 +1640,35 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
     }
     public void clearTappedForConvoke() {
         tappedForConvoke.get().clear();
+    }
+
+    /**
+     * Takes over what the cards of another ability's casting were (the creatures that convoked, the one that was sacrificed to
+     * emerge or as an offering, the spliced ones) with each card replaced by the one the mapper gives, for an ability that
+     * was copied into another game. Cards the mapper has no answer for are left out. The collections are the copy's own.
+     */
+    public void takeCastCardsFrom(final SpellAbility orig, final java.util.function.Function<Card, Card> mapper) {
+        tappedForConvoke = Suppliers.memoize(CardCollection::new);
+        for (final Card c : orig.getTappedForConvoke()) {
+            final Card m = mapper.apply(c);
+            if (m != null) {
+                tappedForConvoke.get().add(m);
+            }
+        }
+        sacrificedAsEmerge = orig.sacrificedAsEmerge == null ? null : mapper.apply(orig.sacrificedAsEmerge);
+        sacrificedAsOffering = orig.sacrificedAsOffering == null ? null : mapper.apply(orig.sacrificedAsOffering);
+        splicedCards = null;
+        if (orig.splicedCards != null) {
+            splicedCards = new CardCollection();
+            for (final Card c : orig.splicedCards) {
+                final Card m = mapper.apply(c);
+                if (m != null) {
+                    splicedCards.add(m);
+                }
+            }
+        }
+        lastStateBattlefield = null;
+        lastStateGraveyard = null;
     }
 
     public boolean isEmerge() {
@@ -2694,28 +2724,33 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
 
     public boolean hasOptionalKeywordAmount(KeywordInterface kw) {
         long staticId = kw.getStatic() == null ? 0 : kw.getStatic().getId();
-        return this.optionalKeywordAmount.contains(kw.getKeyword(), Pair.of(kw.getIdx(), staticId));
+        return optionalKeywordAmount != null && optionalKeywordAmount.contains(kw.getKeyword(), Pair.of(kw.getIdx(), staticId));
     }
     public boolean hasOptionalKeywordAmount(Keyword kw) {
-        return this.optionalKeywordAmount.containsRow(kw);
+        return optionalKeywordAmount != null && optionalKeywordAmount.containsRow(kw);
     }
     public Set<Keyword> getOptionalKeywords() {
-        return this.optionalKeywordAmount.rowKeySet();
+        return optionalKeywordAmount == null ? Collections.emptySet() : optionalKeywordAmount.rowKeySet();
     }
 
     public int getOptionalKeywordAmount(KeywordInterface kw) {
         long staticId = kw.getStatic() == null ? 0 : kw.getStatic().getId();
-        return Objects.requireNonNullElse(this.optionalKeywordAmount.get(kw.getKeyword(), Pair.of(kw.getIdx(), staticId)), 0);
+        return optionalKeywordAmount == null ? 0 : Objects.requireNonNullElse(optionalKeywordAmount.get(kw.getKeyword(), Pair.of(kw.getIdx(), staticId)), 0);
     }
     public int getOptionalKeywordAmount(Keyword kw) {
-        return this.optionalKeywordAmount.row(kw).values().stream().mapToInt(i->i).sum();
+        return optionalKeywordAmount == null ? 0 : optionalKeywordAmount.row(kw).values().stream().mapToInt(i->i).sum();
     }
     public void setOptionalKeywordAmount(KeywordInterface kw, int amount) {
         long staticId = kw.getStatic() == null ? 0 : kw.getStatic().getId();
-        this.optionalKeywordAmount.put(kw.getKeyword(), Pair.of(kw.getIdx(), staticId), amount);
+        if (optionalKeywordAmount == null) {
+            optionalKeywordAmount = HashBasedTable.create();
+        }
+        optionalKeywordAmount.put(kw.getKeyword(), Pair.of(kw.getIdx(), staticId), amount);
     }
     public void clearOptionalKeywordAmount() {
-        optionalKeywordAmount.clear();
+        if (optionalKeywordAmount != null) {
+            optionalKeywordAmount.clear();
+        }
     }
 
     public String getName() {

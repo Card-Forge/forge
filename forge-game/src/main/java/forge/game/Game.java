@@ -119,6 +119,14 @@ public class Game {
     public boolean isSimulationCopy() {
         return simulationCopy;
     }
+    // set while a copy is being filled, so zone views are built once at the end instead of after every card
+    private boolean zoneViewsDeferred = false;
+    public boolean isZoneViewsDeferred() {
+        return zoneViewsDeferred;
+    }
+    public void setZoneViewsDeferred(final boolean deferred) {
+        zoneViewsDeferred = deferred;
+    }
     public void markAsSimulationCopy() {
         simulationCopy = true;
     }

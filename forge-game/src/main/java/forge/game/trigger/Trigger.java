@@ -535,6 +535,11 @@ public abstract class Trigger extends TriggerReplacementBase {
         this.triggerRemembered.addAll(o);
     }
 
+    /** Replaces what the trigger remembers (a copy of a trigger shares the list of the original until this is called). */
+    public final void setTriggerRemembered(final Collection<?> objects) {
+        this.triggerRemembered = new ArrayList<Object>(objects);
+    }
+
     @Override
     public List<Object> getTriggerRemembered() {
         return this.triggerRemembered;

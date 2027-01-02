@@ -89,7 +89,9 @@ public class PlayerZone extends Zone {
         if (getZoneType() == ZoneType.Hand && player.getController().isOrderedZone()) {
             sort();
         }
-        player.updateZoneForView(this);
+        if (!game.isZoneViewsDeferred()) {
+            player.updateZoneForView(this);
+        }
     }
 
     public final Player getPlayer() {

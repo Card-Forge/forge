@@ -1,6 +1,7 @@
 package forge.game.ability.effects;
 
 import forge.game.player.PlayerController;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -152,6 +153,10 @@ public class ControlGainEffect extends SpellAbilityEffect {
 
             long tStamp = game.getNextTimestamp();
             tgtC.addTempController(newController, tStamp);
+            if (lose == null) {
+                // nothing ends it: it is for good, which a copy of the game keeps as it is
+                tgtC.setTempControllerEnd(tStamp, "Forever");
+            }
 
             if (untap && tgtC.untap()) {
                 untapped.add(tgtC);
@@ -188,6 +193,30 @@ public class ControlGainEffect extends SpellAbilityEffect {
                 if (lose.contains("EndOfCombat")) {
                     game.getEndOfCombat().addUntil(loseControl);
                     tgtC.addChangedSVars(Collections.singletonMap("SacMe", "6"), tStamp, 0);
+                }
+                // every way that ends it, kept for a copy of the game when they are all ones that it can register again
+                // (a condition that it cannot is left out, so that the copy names the control as one it cannot end)
+                if (!lose.contains("StaticCommandCheck") && !lose.contains("UntilSourceUnattached")
+                        && !lose.contains("UntilTheEndOfYourNextTurn")) {
+                    final List<String> ways = new ArrayList<>();
+                    if (lose.contains("LeavesPlay") && source != tgtC) {
+                        ways.add("LeavesPlay");
+                    }
+                    if (lose.contains("Untap")) {
+                        ways.add("Untap");
+                    }
+                    if (lose.contains("LoseControl")) {
+                        ways.add("LoseControl");
+                    }
+                    if (lose.contains("EOT")) {
+                        ways.add("EOT");
+                    }
+                    if (lose.contains("EndOfCombat")) {
+                        ways.add("EndOfCombat");
+                    }
+                    if (!ways.isEmpty()) {
+                        tgtC.setTempControllerEnd(tStamp, String.join(",", ways));
+                    }
                 }
                 if (lose.contains("StaticCommandCheck")) {
                     String leftVar = sa.getSVar(sa.getParam("StaticCommandCheckSVar"));

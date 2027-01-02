@@ -13,6 +13,11 @@ public interface IEntityMap {
 
     GameObject map(GameObject o);
 
+    /** As {@link #map(GameEntity)}, but null for an entity that the other game no longer has (a token that left play). */
+    default GameEntity mapIfPresent(final GameEntity e) {
+        return map(e);
+    }
+
     default Player map(final Player p) {
         return (Player) map((GameObject) p);
     }
