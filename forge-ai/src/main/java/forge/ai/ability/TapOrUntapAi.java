@@ -2,6 +2,7 @@ package forge.ai.ability;
 
 import forge.ai.AiAbilityDecision;
 import forge.ai.AiPlayDecision;
+import forge.ai.simulation.FlickerLoopPlan;
 import forge.game.ability.AbilityUtils;
 import forge.game.card.Card;
 import forge.game.player.Player;
@@ -78,7 +79,7 @@ public class TapOrUntapAi extends TapAiBase {
 
     /** A "{T}: create a hasty copy" ability: Splinter Twin on a creature (it grants one), Kiki-Jiki, Zealous Conscripts' like. */
     public static boolean isCopyEngine(final Card c) {
-        return "True".equals(c.getSVar("UntapMe")) || forge.ai.simulation.FlickerLoopPlan.hastyCopier(c);
+        return "True".equals(c.getSVar("UntapMe")) || FlickerLoopPlan.hastyCopier(c);
     }
 
     /**
@@ -87,7 +88,7 @@ public class TapOrUntapAi extends TapAiBase {
      * there is none (the effect then taps what an opponent needs).
      */
     public static Card untapEngine(final Player ai, final SpellAbility sa) {
-        final Card bigMana = forge.ai.simulation.FlickerLoopPlan.untapTarget(ai, sa);
+        final Card bigMana = FlickerLoopPlan.untapTarget(ai, sa);
         if (bigMana != null && sa.canTarget(bigMana)) {
             return bigMana; // the flicker loop: the Pestermite that came back untaps the big mana source
         }

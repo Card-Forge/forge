@@ -207,6 +207,10 @@ public class ComputerUtilCost {
         for (final CostPart part : cost.getCostParts()) {
             if (part instanceof CostRemoveCounter remCounter) {
                 final CounterType type = remCounter.counter;
+                if (type == null) {
+                    // any kind of counter: AiCostDecision can't choose which to remove
+                    return false;
+                }
                 if (!part.payCostFromSource()) {
                     if (type.is(CounterEnumType.P1P1)) {
                         return false;
@@ -389,10 +393,12 @@ public class ComputerUtilCost {
         if (cost == null || !ai.isAI()) {
             return true;
         }
+        // remembered only once every part is known to be payable
+        final CardCollection chosen = new CardCollection();
         for (final CostPart part : cost.getCostParts()) {
             if (part instanceof CostSacrifice) {
                 CardCollection list = new CardCollection();
-                final CardCollection exclude = new CardCollection();
+                final CardCollection exclude = new CardCollection(chosen);
                 if (AiCardMemory.getMemorySet(ai, MemorySet.PAYS_SAC_COST) != null) {
                     exclude.addAll(AiCardMemory.getMemorySet(ai, MemorySet.PAYS_SAC_COST));
                 }
@@ -415,11 +421,12 @@ public class ComputerUtilCost {
                 if (list.isEmpty()) {
                     return false;
                 }
-                for (Card choice : list) {
-                    AiCardMemory.rememberCard(ai, choice, MemorySet.PAYS_SAC_COST);
-                }
-                return true;
+                // multiple sacrifice parts must reserve distinct permanents
+                chosen.addAll(list);
             }
+        }
+        for (final Card choice : chosen) {
+            AiCardMemory.rememberCard(ai, choice, MemorySet.PAYS_SAC_COST);
         }
         return true;
     }
@@ -613,6 +620,9 @@ public class ComputerUtilCost {
         if (cost == null) {
             return true;
         }
+        // alreadyTapped is only changed once every part is known to be payable
+        final CardCollection chosen = new CardCollection();
+        boolean usesSource = false;
         for (final CostPart part : cost.getCostParts()) {
             if (part instanceof CostTapType) {
                 String type = part.getType();
@@ -622,7 +632,7 @@ public class ComputerUtilCost {
                 if (type.contains("+withTotalPowerGE")) {
                     String totalP = type.split("withTotalPowerGE")[1];
                     type = TextUtil.fastReplace(type, TextUtil.concatNoSpace("+withTotalPowerGE", totalP), "");
-                    CardCollection exclude = new CardCollection();
+                    CardCollection exclude = new CardCollection(chosen);
                     /*
                      * Only crew with creatures weaker than vehicle
                      *
@@ -643,13 +653,11 @@ public class ComputerUtilCost {
                         exclude.addAll(sa.getTappedForConvoke());
                     }
                     CardCollection tapChoices = ComputerUtil.chooseTapTypeAccumulatePower(ai, type, sa, sa.isCrew() || !((CostTapType) part).canTapSource, Integer.parseInt(totalP), exclude);
-                    if (tapChoices != null) {
-                        if (alreadyTapped != null) {
-                            alreadyTapped.addAll(tapChoices);
-                        }
-                        return true;
+                    if (tapChoices == null) {
+                        return false;
                     }
-                    return false;
+                    chosen.addAll(tapChoices);
+                    continue;
                 }
 
                 // check if we have a valid card to tap (e.g. Jaspera Sentinel)
@@ -657,7 +665,7 @@ public class ComputerUtilCost {
                 if (c == null) {
                     c = AbilityUtils.calculateAmount(source, part.getAmount(), sa);
                 }
-                CardCollection exclude = new CardCollection();
+                CardCollection exclude = new CardCollection(chosen);
                 if (alreadyTapped != null) {
                     exclude.addAll(alreadyTapped);
                 }
@@ -673,17 +681,18 @@ public class ComputerUtilCost {
                     exclude.add(sa.getHostCard());
                 }
                 CardCollection tapChoices = ComputerUtil.chooseTapType(ai, type, source, cost.hasTapCost(), c, exclude, sa);
-                if (tapChoices != null) {
-                    if (alreadyTapped != null) {
-                        alreadyTapped.addAll(tapChoices);
-                        // if manasource gets tapped to produce it also can't help paying another
-                        if (cost.hasTapCost()) {
-                            alreadyTapped.add(source);
-                        }
-                    }
-                    return true;
+                if (tapChoices == null) {
+                    return false;
                 }
-                return false;
+                chosen.addAll(tapChoices);
+                // if manasource gets tapped to produce it also can't help paying another
+                usesSource = cost.hasTapCost();
+            }
+        }
+        if (alreadyTapped != null) {
+            alreadyTapped.addAll(chosen);
+            if (usesSource) {
+                alreadyTapped.add(source);
             }
         }
         return true;

@@ -8,6 +8,8 @@ import forge.adventure.data.DialogData;
 import forge.adventure.data.PointOfInterestData;
 import forge.adventure.util.*;
 
+import java.io.IOException;
+import java.io.ObjectInputStream;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -46,6 +48,17 @@ public class PointOfInterest implements Serializable, SaveFileContent {
         oldMapId="";
         Array<Sprite> textureAtlas = Config.instance().getPOISprites(this.data);
         sprite = textureAtlas.get(spriteIndex%textureAtlas.size);
+    }
+
+    // A POI saved in a quest holds stale flags, possibly of the old type, so take them from its definition as load() does
+    private void readObject(ObjectInputStream in) throws IOException, ClassNotFoundException {
+        in.defaultReadObject();
+        PointOfInterestData definition = data == null ? null : PointOfInterestData.getPointOfInterest(data.name);
+        if (definition == null)
+            definition = data;
+        questFlagsToActivate = new ArrayList<>();
+        if (definition != null && definition.questFlagsToActivate != null)
+            questFlagsToActivate.addAll(Arrays.asList(definition.questFlagsToActivate));
     }
 
     @Override
@@ -149,7 +162,7 @@ public class PointOfInterest implements Serializable, SaveFileContent {
         return forge.Forge.getLocalizer().getMessageorUseDefault(
             "adv.poi." + englishName.replaceAll("[^A-Za-z0-9]", "") + ".displayName", englishName);
     }
-    private String getEnglishDisplayName() {
+    public String getEnglishDisplayName() {
         if (displayName == null || displayName.isEmpty())
             displayName = data.getDisplayName();
         return displayName;

@@ -99,8 +99,8 @@ public class TileMapScene extends HudScene {
         float camX = stage.getCamera().position.x;
         float camY = stage.getCamera().position.y;
         float zoom = ((OrthographicCamera) stage.getCamera()).zoom;
-        float viewWidth = Scene.getIntendedWidth() * zoom;
-        float viewHeight = Scene.getIntendedHeight() * zoom;
+        float viewWidth = Scene.getViewWidth() * zoom;
+        float viewHeight = Scene.getViewHeight() * zoom;
 
         getTiledMapRenderer().setView(stage.getCamera().combined, camX - viewWidth / 2.0f, camY - viewHeight / 2.0f, viewWidth, viewHeight);
         if (!Forge.isLandscapeMode()) {
@@ -197,6 +197,7 @@ public class TileMapScene extends HudScene {
                 && FModel.getMagicDb().getCommonCards().hasPrintExclusion();
         oldMap = point.getData().map;
         map = new TemplateTmxMapLoader().load(Config.instance().getCommonFilePath(point.getData().map));
+        TemplateTmxMapLoader.padTilesets(map);
         ((MapStage) stage).setPointOfInterest(getPointOfInterestChanges());
         stage.getPlayerSprite().setPosition(0, 0);
         WorldSave.getCurrentSave().getWorld().setSeed(point.getSeedOffset());
@@ -224,6 +225,7 @@ public class TileMapScene extends HudScene {
 
     private void load(String targetMap, int nextSpawnPoint) {
         map = new TemplateTmxMapLoader().load(Config.instance().getFilePath(targetMap));
+        TemplateTmxMapLoader.padTilesets(map);
         ((MapStage) stage).setPointOfInterest(getPointOfInterestChanges(targetMap));
         stage.getPlayerSprite().setPosition(0, 0);
         WorldSave.getCurrentSave().getWorld().setSeed(rootPoint.getSeedOffset());

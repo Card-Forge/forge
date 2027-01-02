@@ -23,6 +23,7 @@ import forge.gui.GuiBase;
 import forge.gui.util.SOptionPane;
 import forge.localinstance.properties.ForgePreferences;
 import forge.model.FModel;
+import forge.util.BuildInfo;
 import forge.util.Localizer;
 import io.sentry.Sentry;
 
@@ -85,6 +86,32 @@ public class BugReporter {
         } else {
             GuiBase.getInterface().showBugReportDialog(Localizer.getInstance().getMessageorUseDefault("lblReportCrash", "Report a Crash"), sb.toString(), true);
         }
+    }
+
+    /**
+     * Starts Sentry for a client that runs on a desktop JVM. Call it first in main, before the GUI is set.
+     * <p>
+     * Sentry chains to the default uncaught-exception handler it finds, and with none it reports a crash without
+     * printing it. So this first installs a handler that prints, to keep a startup crash visible.
+     * {@link forge.error.ExceptionHandler#registerErrorHandling()} cannot do this job: it needs the GUI to be set,
+     * and setting the GUI can itself crash. It replaces this handler once it runs.
+     */
+    public static void initSentry() {
+        Thread.setDefaultUncaughtExceptionHandler((t, ex) -> {
+            System.err.println("Uncaught exception in thread " + t.getName() + ":");
+            ex.printStackTrace();
+            System.err.flush();
+        });
+        Sentry.init(options -> {
+            options.setEnableExternalConfiguration(true);
+            options.setRelease(BuildInfo.getVersionString());
+            options.setEnvironment(System.getProperty("os.name"));
+            options.setTag("Java Version", System.getProperty("java.version"));
+            options.setShutdownTimeoutMillis(5000);
+            // these belong to sentry.properties, but somehow some OS/Zip tool discards it?
+            if (options.getDsn() == null || options.getDsn().isEmpty())
+                options.setDsn("https://87bc8d329e49441895502737c069067b@sentry.asgardsrealm.net/3");
+        }, true);
     }
 
     public static boolean isSentryEnabled() {

@@ -120,6 +120,28 @@ public class FlatMonteCarloCombatTrickTest extends AITest {
                 copied.isBlocked(copiedAttacker));
     }
 
+    /**
+     * Maze of Ith: the opponent attacks and the blockers are declared, the AI has the land untapped. The heuristics use it
+     * on the most dangerous unblocked attacker; this asks whether Flat Monte Carlo keeps that.
+     */
+    @Test(dataProvider = "modes", timeOut = LONG_TIMEOUT_MS)
+    public void mazeOfIthIsUsedAgainstAnUnblockedAttacker(final boolean flatMc) {
+        setUp(flatMc);
+        final Card maze = ready("Maze of Ith", ai);
+        final Card attacker = ready("Hill Giant", opp);
+        game.getPhaseHandler().devModeSet(PhaseType.COMBAT_DECLARE_BLOCKERS, opp, false);
+        final Combat combat = new Combat(opp);
+        combat.addAttacker(attacker, ai);
+        combat.setBlocked(attacker, false);
+        game.getPhaseHandler().setCombat(combat);
+        game.getAction().checkStateEffects(true);
+        final SpellAbility play = nextPlay();
+        final String where = "Maze of Ith [" + (flatMc ? "FlatMC" : "heuristics") + "]: the AI picked " + describe(play);
+        AssertJUnit.assertNotNull(where, play);
+        AssertJUnit.assertEquals(where, maze, play.getHostCard());
+        AssertJUnit.assertEquals(where, attacker, play.getTargetCard());
+    }
+
     private static String describe(final SpellAbility sa) {
         return sa == null ? "pass" : sa.getHostCard().getName() + " -> " + sa.getTargetCard();
     }

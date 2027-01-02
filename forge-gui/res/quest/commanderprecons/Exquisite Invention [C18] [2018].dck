@@ -1,6 +1,13 @@
 [metadata]
 Name=Exquisite Invention [C18] [2018]
 Set=C18
+Description=Saheeli Rai is a brilliant inventor who specializes in creating lifelike animated constructs as beautiful as they are deadly. Her dazzling intellect and mastery over metal make her a formidable adversary.
+Image=exquisite_invention.jpg
+[shop]
+WinsToUnlock=0
+Credits=3600
+MinDifficulty=0
+MaxDifficulty=5
 [Commander]
 1 Saheeli, the Gifted|C18|1
 [Main]

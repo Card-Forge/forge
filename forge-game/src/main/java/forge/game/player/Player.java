@@ -557,7 +557,7 @@ public class Player extends GameEntity implements Comparable<Player> {
         view.updateLife(this);
         shareLifeWithTeam();
         if (manaBurn) {
-            game.fireEvent(new GameEventManaBurn(PlayerView.get(this), true, toLose));
+            game.fireEvent(new GameEventManaBurn(PlayerView.get(this), toLose));
         } else {
             game.fireEvent(new GameEventPlayerLivesChanged(this, oldLife, life));
         }
@@ -1341,6 +1341,10 @@ public class Player extends GameEntity implements Comparable<Player> {
 
     public final int getNumDrawnThisTurn() {
         return numDrawnThisTurn;
+    }
+    // just used for copy
+    public final void setNumDrawnThisTurn(final int n) {
+        numDrawnThisTurn = n;
     }
     public final int getNumDrawnLastTurn() {
         return numDrawnLastTurn;
@@ -2897,7 +2901,7 @@ public class Player extends GameEntity implements Comparable<Player> {
      * copied original sits orphaned in the command zone (visible as duplicate
      * "Keyword Effects" cards that compound with each copy generation).
      */
-    public void copyEffectCardsToSnapshot(Player toPlayer, Function<Card, Card> mapper) {
+    public int copyEffectCardsToSnapshot(Player toPlayer, Function<Card, Card> mapper) {
         toPlayer.keywordEffect = mapEffectCard(keywordEffect, mapper);
         toPlayer.monarchEffect = mapEffectCard(monarchEffect, mapper);
         toPlayer.initiativeEffect = mapEffectCard(initiativeEffect, mapper);
@@ -2906,6 +2910,25 @@ public class Player extends GameEntity implements Comparable<Player> {
         toPlayer.contraptionSprocketEffect = mapEffectCard(contraptionSprocketEffect, mapper);
         toPlayer.radiationEffect = mapEffectCard(radiationEffect, mapper);
         toPlayer.speedEffect = mapEffectCard(speedEffect, mapper);
+        toPlayer.theRing = mapEffectCard(theRing, mapper);
+        // nothing clears the bearer when it dies, a token that is gone cannot be mapped
+        toPlayer.ringBearer = ringBearer == null || !ringBearer.isInPlay() ? null : mapper.apply(ringBearer);
+        // the keywords the player has, and the statics that make them work on the keyword card, come back through the calls that made them
+        int notCopied = 0;
+        for (Table.Cell<Long, Long, IKeywordsChange> cell : changedKeywords.cellSet()) {
+            if (cell.getValue() instanceof KeywordsChange) {
+                final KeywordsChange change = (KeywordsChange) cell.getValue();
+                final List<String> added = Lists.newArrayList();
+                for (KeywordInterface kw : change.getKeywords()) {
+                    added.add(kw.getOriginal());
+                }
+                toPlayer.addChangedKeywords(added, change.getRemoveKeywords(), cell.getRowKey(), cell.getColumnKey());
+            } else {
+                notCopied++;
+            }
+        }
+        // how many keyword changes of another kind there are that could not be copied
+        return notCopied;
     }
 
     private static Card mapEffectCard(Card effect, Function<Card, Card> mapper) {
@@ -3433,6 +3456,9 @@ public class Player extends GameEntity implements Comparable<Player> {
 
         String trigger = "Mode$ PlanarDice | Result$ Planeswalk | TriggerZones$ Command | ValidPlayer$ You | Secondary$ True | " +
                 "TriggerDescription$ Whenever you roll the Planeswalker symbol on the planar die, planeswalk.";
+        if (game.getRules().getGameType() == GameType.RogueCommander) {
+            trigger += " | Static$ True";
+        }
         String rolledWalk = "DB$ Planeswalk | Cause$ PlanarDie";
         Trigger planesWalkTrigger = TriggerHandler.parseTrigger(trigger, eff, true);
         planesWalkTrigger.setOverridingAbility(AbilityFactory.getAbility(rolledWalk, eff));

@@ -110,6 +110,7 @@ public final class ForgeConstants {
     public static final String LANG_DIR                     = RES_DIR + "languages" + PATH_SEPARATOR;
     public static final String EFFECTS_DIR                  = RES_DIR + "effects" + PATH_SEPARATOR;
     public static final String PUZZLE_DIR                   = RES_DIR + "puzzle" + PATH_SEPARATOR;
+    public static final String GAUNTLET_DIR                 = RES_DIR + "gauntlet" + PATH_SEPARATOR;
     public static final String TUTORIAL_DIR                 = RES_DIR + "tutorial" + PATH_SEPARATOR;
     public static final String DECK_GEN_DIR                 = RES_DIR + "deckgendecks" + PATH_SEPARATOR;
     public static final String GENETIC_AI_DECK_DIR          = RES_DIR + "geneticaidecks" + PATH_SEPARATOR;
@@ -254,6 +255,7 @@ public final class ForgeConstants {
     public static final String USER_GAMES_DIR             = USER_DIR + "games" + PATH_SEPARATOR;
     public static final String USER_REPLAYS_DIR           = USER_DIR + "replays" + PATH_SEPARATOR;
     public static final String USER_PUZZLE_DIR            = USER_DIR + "puzzle" + PATH_SEPARATOR;
+    public static final String USER_GAUNTLET_DIR          = USER_DIR + "gauntlet" + PATH_SEPARATOR;
     public static final String LOG_FILE                   = USER_DIR + "forge.log";
     public static final String NETWORK_LOGS_DIR           = USER_DIR + "networklogs" + PATH_SEPARATOR;
     public static final String ACHIEVEMENTS_DIR           = USER_DIR + "achievements" + PATH_SEPARATOR;
@@ -262,6 +264,12 @@ public final class ForgeConstants {
     public static final String USER_CUSTOM_CARDS_DIR      = USER_CUSTOM_DIR + "cards" + PATH_SEPARATOR;
     public static final String USER_CUSTOM_TOKENS_DIR     = USER_CUSTOM_DIR + "tokens" + PATH_SEPARATOR;
     public static final String USER_FORMATS_DIR           = USER_CUSTOM_DIR + "formats" + PATH_SEPARATOR;
+    public static final String USER_CUSTOM_CUBE_DIR       = USER_CUSTOM_DIR + "cube" + PATH_SEPARATOR;
+    public static final String USER_CUSTOM_DRAFT_DIR      = USER_CUSTOM_DIR + "draft" + PATH_SEPARATOR;
+    public static final String USER_CUSTOM_SEALED_DIR     = USER_CUSTOM_DIR + "sealed" + PATH_SEPARATOR;
+    public static final String USER_CUSTOM_BLOCK_DATA_DIR = USER_CUSTOM_DIR + "blockdata" + PATH_SEPARATOR;
+    public static final String USER_CUSTOM_PUZZLE_DIR     = USER_CUSTOM_DIR + "puzzle" + PATH_SEPARATOR;
+    public static final String USER_CUSTOM_GAUNTLET_DIR   = USER_CUSTOM_DIR + "gauntlet" + PATH_SEPARATOR;
     public static final String CUSTOM_STARTER_DECK_DIR    = USER_CUSTOM_DIR + "starterdecks" + PATH_SEPARATOR;
     public static final String USER_ADVENTURE_DIR         = USER_DIR + "adventure" + PATH_SEPARATOR;
     public static final String USER_ADVENTURE_BACKUP_DIR  = USER_DIR + "adventure_backups" + PATH_SEPARATOR;
@@ -300,7 +308,6 @@ public final class ForgeConstants {
     public static final FileLocation MATCH_LAYOUT_FILE       = new FileLocation(_DEFAULTS_DIR, USER_PREFS_DIR, "match.xml");
     public static final FileLocation WORKSHOP_LAYOUT_FILE    = new FileLocation(_DEFAULTS_DIR, USER_PREFS_DIR, "workshop.xml");
     public static final FileLocation EDITOR_LAYOUT_FILE      = new FileLocation(_DEFAULTS_DIR, USER_PREFS_DIR, "editor.xml");
-    public static final FileLocation GAUNTLET_DIR            = new FileLocation(_DEFAULTS_DIR, USER_DIR,       "gauntlet" + PATH_SEPARATOR);
     public static final FileLocation TOURNAMENT_DIR          = new FileLocation(_DEFAULTS_DIR, USER_DIR,       "tournament" + PATH_SEPARATOR);
 
     // data that is only in the cached dir
@@ -326,7 +333,7 @@ public final class ForgeConstants {
             CACHE_DIR,
             CACHE_CARD_PICS_DIR,
             USER_PREFS_DIR,
-            GAUNTLET_DIR.userPrefLoc,
+            USER_GAUNTLET_DIR,
             DB_DIR,
             DECK_CONSTRUCTED_DIR,
             DECK_DRAFT_DIR,

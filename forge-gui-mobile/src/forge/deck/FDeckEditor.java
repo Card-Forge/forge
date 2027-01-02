@@ -20,6 +20,7 @@ import forge.gamemodes.limited.DraftPack;
 import forge.gamemodes.limited.IDraftLog;
 import forge.gamemodes.limited.LimitedPlayer;
 import forge.gamemodes.planarconquest.ConquestUtil;
+import forge.gamemodes.tournament.TournamentSaves;
 import forge.gui.FThreads;
 import forge.gui.card.CardPreferences;
 import forge.item.PaperCard;
@@ -44,6 +45,7 @@ import forge.util.*;
 import forge.util.storage.IStorage;
 import org.apache.commons.lang3.StringUtils;
 
+import java.io.File;
 import java.util.*;
 import java.util.Map.Entry;
 import java.util.function.Consumer;
@@ -1687,7 +1689,9 @@ public class FDeckEditor extends TabPageScreen<FDeckEditor> {
         }
 
         private PaperCard getPartnerableCommander(final PaperCard card) {
-            return getCommanderFormat().getPartnerableCommander(parentScreen.getDeck(), card, parentScreen.shouldEnforceConformity());
+            // Planar Conquest checks its decks' commanders whatever the setting, so it must not offer illegal partners
+            boolean enforce = parentScreen.shouldEnforceConformity() || !canEditMainCommander();
+            return getCommanderFormat().getPartnerableCommander(parentScreen.getDeck(), card, enforce);
         }
 
         protected boolean canBeSignatureSpell(final PaperCard card) {
@@ -2791,7 +2795,11 @@ public class FDeckEditor extends TabPageScreen<FDeckEditor> {
             String oldName = model.getName();
             if (name.equals(oldName)) { return; }
 
+            final String oldFile = model.getBestFileName();
             saveAs(name);
+            if (model instanceof DeckGroup) {
+                TournamentSaves.copyPoolSave(new File(currentFolder.getFullPath(), oldFile), new File(currentFolder.getFullPath(), model.getBestFileName()), name);
+            }
             currentFolder.delete(oldName); //delete deck with old name
         }
 

@@ -12,6 +12,8 @@ import forge.deck.Deck;
 import forge.deck.DeckGroup;
 import forge.deck.DeckProxy;
 import forge.game.GameType;
+import forge.gamemodes.gauntlet.GauntletRun;
+import forge.gamemodes.limited.LimitedGauntlet;
 import forge.gamemodes.limited.LimitedMatch;
 import forge.gamemodes.limited.SealedCardPoolGenerator;
 import forge.gui.SOverlayUtils;
@@ -105,7 +107,10 @@ public enum CSubmenuSealed implements ICDoc {
         final List<Deck> aiDecks = limitedMatch.getAiDecks(gameType, humanDeck.getDeck());
         if (gauntlet) {
             if ("Gauntlet".equals(duelType)) {
-                limitedMatch.launchGauntlet(gameType, humanDeck.getDeck(), aiDecks.size());
+                if (GauntletRun.canStart()) {
+                    final LimitedGauntlet run = new LimitedGauntlet(gameType, humanDeck.getDeck());
+                    run.play(run.choose(), aiDecks.size());
+                }
             } else if ("Tournament".equals(duelType)) {
                 // TODO Allow for tournament style sealed, instead of always a gauntlet
             }

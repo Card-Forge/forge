@@ -1,6 +1,13 @@
 [metadata]
 Name=Power Hungry [C13] [2013]
 Set=C13
+Description=Prossh, Skyraider of Kher is the supreme predator. He feeds on his own allies in order to fuel his devestating attacks. When creatures die his own or his enemy's this commander just gets stronger.
+Image=power_hungry.png
+[shop]
+WinsToUnlock=0
+Credits=5000
+MinDifficulty=0
+MaxDifficulty=5
 [Commander]
 1 Prossh, Skyraider of Kher|C13
 [Main]

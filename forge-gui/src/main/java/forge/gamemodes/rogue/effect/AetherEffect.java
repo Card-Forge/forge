@@ -10,7 +10,6 @@ import forge.gamemodes.rogue.RogueRun.CarryCardType;
 import forge.gamemodes.rogue.path.NodePlanebound;
 import forge.item.PaperCard;
 import forge.item.PaperCardPredicates;
-import forge.util.Localizer;
 import forge.util.MyRandom;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -92,30 +91,18 @@ public enum AetherEffect implements RogueEffect {
     },
 
     SPECTRAL_EXPANDER("spectral_expander", "Spectral Expander",
-        "Reroll Card Reward and Bazaar offers for free up to %s time(s) during the Run.",
+        "Gain %s additional reroll(s) per Card Reward or Bazaar. The first reroll in each is free.",
         new EffectRankContext(
             new int[]{2, 4, 8, 12}, // Echo costs (rank 1-4)
-            new int[]{1, 2, 3, 4},  // Effect values: 1/2/3/4 reroll charges
+            new int[]{1, 2, 3, 4},  // Effect values: 1/2/3/4 additional rerolls
             3, 0),
-        EffectType.CONSUME, null) {
-        @Override
-        public int getChargesForRank(int rank) {
-            return getEffectValueAtRank(rank);
-        }
-
+        EffectType.PERMANENT, null) {
         @Override
         public void onCardSelection(CardSelectionContext ctx, RogueRun run) {
-            int charges = run.getRunEffectCharges(getId());
-            if (ctx.rerollLabel != null && charges > 0) {
-                ctx.rerollCost = 0;
-                ctx.rerollLabel = Localizer.getInstance().getMessage("lblRogueFreeRerollsRemaining", charges);
-            }
-        }
-
-        @Override
-        public void onCardOfferReroll(int goldCost, RogueRun run) {
-            if (goldCost == 0 && run.getRunEffectCharges(getId()) > 0) {
-                run.consumeEffect(getId());
+            int additionalRerolls = getEffectValueAtRank(run.getRunEffectRank(getId()));
+            if (ctx.maxRerolls > 0 && additionalRerolls > 0) {
+                ctx.maxRerolls += additionalRerolls;
+                ctx.firstRerollFree = true;
             }
         }
     },

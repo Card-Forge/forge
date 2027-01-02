@@ -267,4 +267,27 @@ public class ComputerUtilManaFilterTest extends AITest {
         sa.setActivatingPlayer(ai);
         AssertJUnit.assertFalse(ComputerUtilMana.canPayManaCost(sa, ai, 0, false));
     }
+
+    @Test
+    public void filterLandAlonePaysWithItsOwnColorlessMana() {
+        Game game = initAndCreateGame();
+        Player ai = game.getPlayers().get(1);
+
+        addCard("Twilight Mire", ai); // {T}: Add {C}, or {B/G}, {T}: Add {B}{B}, {B}{G}, or {G}{G}
+        Card solRing = addCardToZone("Sol Ring", ai, ZoneType.Hand); // {1}
+
+        AssertJUnit.assertTrue(payForReal(solRing, ai));
+    }
+
+    @Test
+    public void colorFixerDoesNotGoFirstForGenericMana() {
+        Game game = initAndCreateGame();
+        Player ai = game.getPlayers().get(1);
+
+        addCard("Crystal Quarry", ai); // {T}: Add {C}, or {5}, {T}: Add {W}{U}{B}{R}{G}
+        addCards("Wastes", 5, ai);
+        Card wurmcoil = addCardToZone("Wurmcoil Engine", ai, ZoneType.Hand); // {6}
+
+        AssertJUnit.assertTrue(payForReal(wurmcoil, ai));
+    }
 }

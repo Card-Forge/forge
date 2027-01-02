@@ -30,7 +30,36 @@ public final class RunawayLoop {
     /** Free equip activations are counted once per Equipment permanent, not once per equip ability it has. */
     private static final Map<Game, Map<String, Integer>> FREE_EQUIP_COUNTS = new WeakHashMap<>();
 
+    // optional triggers the AI has accepted: two Enduring Scalelords each put a counter on the other for ever
+    private static final Map<Game, Map<String, Integer>> TRIGGER_COUNTS = new WeakHashMap<>();
+
     private RunawayLoop() {
+    }
+
+    // notes that the AI said yes to an optional trigger
+    public static void noteTrigger(final Player ai, final SpellAbility sa) {
+        if (ai == null || sa == null || sa.getHostCard() == null) {
+            return;
+        }
+        synchronized (COUNTS) {
+            final Map<String, Integer> turn = TRIGGER_COUNTS.computeIfAbsent(ai.getGame(), g -> new HashMap<>());
+            if (turn.size() > 500) {
+                turn.clear(); // keys of past turns
+            }
+            turn.merge(key(ai, sa), 1, Integer::sum);
+        }
+    }
+
+    // whether the AI has said yes to this optional trigger as often as it is going to this turn, all copies of the card together
+    public static boolean triggerExceeded(final Player ai, final SpellAbility sa) {
+        if (ai == null || sa == null || sa.getHostCard() == null) {
+            return false;
+        }
+        synchronized (COUNTS) {
+            final Map<String, Integer> turn = TRIGGER_COUNTS.get(ai.getGame());
+            // the same limit in a rollout: one resolution can fire a trigger many times (seven Xyris Snakes, seven Suture Priest drains)
+            return turn != null && turn.getOrDefault(key(ai, sa), 0) >= LIMIT;
+        }
     }
 
     private static String key(final Player ai, final SpellAbility sa) {

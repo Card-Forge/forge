@@ -76,7 +76,7 @@ public class DeckGeneratorMonoColor extends DeckGeneratorBase {
         initialize(clr1);
     }
 
-    public void initialize(final String clr1){
+    public void initialize(final String clr1) {
         if (MagicColor.fromName(clr1) == 0) {
             int color1 = MyRandom.getRandom().nextInt(5);
             colors = ColorSet.fromMask(MagicColor.WHITE << color1);

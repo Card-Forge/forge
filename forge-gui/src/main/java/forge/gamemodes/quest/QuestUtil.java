@@ -26,6 +26,7 @@ import forge.game.GameRules;
 import forge.game.GameType;
 import forge.game.player.RegisteredPlayer;
 import forge.gamemodes.match.HostedMatch;
+import forge.gamemodes.match.PreparedMatch;
 import forge.gamemodes.quest.bazaar.IQuestBazaarItem;
 import forge.gamemodes.quest.bazaar.QuestItemType;
 import forge.gamemodes.quest.bazaar.QuestPetController;
@@ -41,10 +42,12 @@ import forge.gui.util.SGuiChoose;
 import forge.gui.util.SOptionPane;
 import forge.item.IPaperCard;
 import forge.item.PaperToken;
+import forge.localinstance.properties.ForgeConstants;
 import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.localinstance.skin.FSkinProp;
 import forge.model.FModel;
 import forge.player.GamePlayerUtil;
+import forge.util.FileUtil;
 import forge.util.Localizer;
 import org.apache.commons.lang3.tuple.ImmutablePair;
 
@@ -214,7 +217,7 @@ public class QuestUtil {
 
                 if (!SOptionPane.showConfirmDialog(
                         localizer.getMessage("lblUncompleteChallengesDesc"),
-                        localizer.getMessage("lblUncompleteChallengesWarning"))) {
+                        localizer.getMessage("lblUncompleteChallengesWarning"), false)) {
                     return;
                 }
             }
@@ -320,24 +323,18 @@ public class QuestUtil {
         }
 
         view.getCbxMatchLength().removeAllItems();
-        boolean activeCharms = false;
         StringBuilder matchLength = new StringBuilder();
         matchLength.append(localizer.getMessage("lblMatchBestof")).append(" ").append(qCtrl.getMatchLength());
-        if (qCtrl.getAssets().hasItem(QuestItemType.CHARM_VIM)) {
-            view.getCbxMatchLength().addItem(localizer.getMessage("lblMatchBestOf1"));
-            activeCharms = true;
-        }
-        view.getCbxMatchLength().addItem(localizer.getMessage("lblMatchBestOf3"));
-        if (qCtrl.getAssets().hasItem(QuestItemType.CHARM)) {
-            view.getCbxMatchLength().addItem(localizer.getMessage("lblMatchBestOf5"));
-            activeCharms = true;
+        final List<Integer> lengths = qCtrl.getMatchLengths();
+        for (final int length : lengths) {
+            view.getCbxMatchLength().addItem(localizer.getMessage("lblMatchBestOf" + length));
         }
         view.getCbxMatchLength().setSelectedItem(matchLength.toString());
-        view.getCbxMatchLength().setVisible(activeCharms);
+        view.getCbxMatchLength().setVisible(lengths.size() > 1);
 
         if (view.isChallengesView()) {
             view.getLblZep().setVisible(qCtrl.getAssets().hasItem(QuestItemType.ZEPPELIN));
-            if (qCtrl.getAssets().getItemLevel(QuestItemType.ZEPPELIN) == 2) {
+            if (qCtrl.isZeppelinLaunched()) {
                 view.getLblZep().setEnabled(false);
                 view.getLblZep().setTextColor(128, 128, 128);
             }
@@ -384,7 +381,7 @@ public class QuestUtil {
 
         // Show or hide the set unlocking button
 
-        view0.getBtnUnlock().setVisible(qCtrl.getUnlocksTokens() > 0 && qCtrl.getWorldFormat() == null);
+        view0.getBtnUnlock().setVisible(qCtrl.canUnlockSets());
 
         // Challenge in wins
         final int num = nextChallengeInWins();
@@ -532,6 +529,17 @@ public class QuestUtil {
             qData.save();
         });
 
+        final PreparedMatch match = prepareMatch();
+        final HostedMatch hostedMatch = GuiBase.getInterface().hostMatch();
+        final IGuiGame gui = GuiBase.getInterface().getNewGuiGame();
+        gui.setPlayerAvatar(match.players().get(1).getPlayer(), event);
+        FThreads.invokeInEdtNowOrLater(() -> hostedMatch.startMatch(match.rules(), match.variants(), match.players(), ImmutableMap.of(match.human(), gui), null));
+    }
+
+    /** Builds the selected event's match. The AI opponent is its second player. */
+    public static PreparedMatch prepareMatch() {
+        final QuestController qData = FModel.getQuest();
+
         int extraLifeHuman = 0;
         Integer lifeHuman = null;
         boolean useBazaar = true;
@@ -602,11 +610,7 @@ public class QuestUtil {
         if(FModel.getQuest().getDeckConstructionRules() == DeckConstructionRules.Commander){
             variant.add(GameType.Commander);
         }
-
-        final HostedMatch hostedMatch = GuiBase.getInterface().hostMatch();
-        final IGuiGame gui = GuiBase.getInterface().getNewGuiGame();
-        gui.setPlayerAvatar(aiPlayer, event);
-        FThreads.invokeInEdtNowOrLater(() -> hostedMatch.startMatch(rules, variant, starter, ImmutableMap.of(humanStart, gui), null));
+        return new PreparedMatch(rules, variant, starter, humanStart);
     }
 
     /**
@@ -656,15 +660,18 @@ public class QuestUtil {
             return false;
         }
 
-        if (FModel.getPreferences().getPrefBoolean(FPref.ENFORCE_DECK_LEGALITY)) {
-            final String errorMessage = getDeckConformanceProblemsBeforeGame(deck);
-            if (null != errorMessage) {
-                SOptionPane.showErrorDialog(localizer.getMessage("lblInvalidDeckDesc").replace("%n",errorMessage), "Invalid Deck");
-                return false;
-            }
+        final String errorMessage = getDeckLegality(deck);
+        if (null != errorMessage) {
+            SOptionPane.showErrorDialog(localizer.getMessage("lblInvalidDeckDesc").replace("%n",errorMessage), "Invalid Deck");
+            return false;
         }
 
         return true;
+    }
+
+    /** Why the deck may not be played, or null if it may or deck legality is not enforced. */
+    public static String getDeckLegality(Deck deck) {
+        return FModel.getPreferences().getPrefBoolean(FPref.ENFORCE_DECK_LEGALITY) ? getDeckConformanceProblemsBeforeGame(deck) : null;
     }
 
     public static String getDeckConformanceProblemsBeforeGame(Deck deck){
@@ -711,6 +718,17 @@ public class QuestUtil {
         }
 
         return out.toString();
+    }
+
+    /** Why a quest cannot take a cleaned name, or null if it can. */
+    public static String getNameProblem(final String name) {
+        if (name.isEmpty()) {
+            return Localizer.getInstance().getMessage("lblQuestNameEmpty");
+        }
+        if (FileUtil.doesFileExist(ForgeConstants.QUEST_SAVE_DIR + name + ".dat")) {
+            return Localizer.getInstance().getMessage("lblQuestExists");
+        }
+        return null;
     }
 
     public static void buyQuestItem(final IQuestBazaarItem item) {

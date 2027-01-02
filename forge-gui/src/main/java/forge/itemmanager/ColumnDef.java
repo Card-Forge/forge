@@ -37,6 +37,9 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.HashSet;
 import java.util.Map.Entry;
 import java.util.Set;
@@ -312,6 +315,13 @@ public enum ColumnDef {
                     return deckEdition.getCode();
                 return null;
             }),
+    /** Undated decks sort as 0, not null, because nulls sort first. */
+    DECK_DATE("lblDate", "lblDate", 80, true, SortState.DESC,
+            from -> toDeck(from.getKey()).getLastModified(),
+            from -> {
+                final long modified = toDeck(from.getKey()).getLastModified();
+                return modified == 0 ? null : LocalDate.ofInstant(Instant.ofEpochMilli(modified), ZoneId.systemDefault()).toString();
+            }),
     DECK_EVENT_TYPE("lblEventType", "lblEventType", 50, false, SortState.ASC,
             from -> eventFormatDisplay(eventTag(from.getKey(), "eventFormat")),
             from -> eventFormatDisplay(eventTag(from.getKey(), "eventFormat"))),
@@ -464,7 +474,7 @@ public enum ColumnDef {
 
     private static String eventTag(final InventoryItem i, final String key) {
         DeckProxy d = toDeck(i);
-        if (d == null) return "";
+        if (d == null || d.isGeneratedDeck()) return "";
         String v = DeckProxy.getEventTag(d.getDeck(), key);
         return v != null ? v : "";
     }

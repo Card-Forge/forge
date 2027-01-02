@@ -581,16 +581,7 @@ public class SettingsPage extends TabPage<SettingsScreen> {
                 @Override
                 public void select() {
                     super.select();
-                    FOptionPane.showConfirmDialog(
-                        Forge.getLocalizer().getMessage("lblRestartForgeDescription"),
-                        Forge.getLocalizer().getMessage("lblRestartForge"),
-                        Forge.getLocalizer().getMessage("lblRestart"),
-                        Forge.getLocalizer().getMessage("lblLater"), result -> {
-                            if (result) {
-                                Forge.restart(true);
-                            }
-                        }
-                    );
+                    StaticData.instance().setAllowCustomCardsInDecksConformance(FModel.getPreferences().getPrefBoolean(FPref.ALLOW_CUSTOM_CARDS_IN_DECKS_CONFORMANCE));
                }
             }, 3);
         lstSettings.addItem(new BooleanSetting(FPref.UI_ENABLE_DISPOSE_TEXTURES,
@@ -916,6 +907,16 @@ public class SettingsPage extends TabPage<SettingsScreen> {
             ForgeNetPreferences.FNetPref.NET_AFK_TIMEOUT,
             Forge.getLocalizer().getMessage("lblAfkTimeout"),
             Forge.getLocalizer().getMessage("nlAfkTimeout"), 0, 60), 8);
+    }
+
+    void setCaption(String caption0) {
+        caption = caption0;
+    }
+
+    @Override
+    public boolean fling(float velocityX, float velocityY) {
+        // the Left key also arrives here as a right swipe, which must not leave the screen through the Adventure tab
+        return velocityX > Math.abs(velocityY) || super.fling(velocityX, velocityY);
     }
 
     public void refreshSkinsList() {

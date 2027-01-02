@@ -21,6 +21,7 @@ import forge.ai.AiAbilityDecision;
 import forge.ai.AiPlayDecision;
 import forge.ai.SpellAbilityAi;
 import forge.game.ability.AbilityUtils;
+import forge.game.card.Card;
 import forge.game.player.Player;
 import forge.game.player.PlayerCollection;
 import forge.game.player.PlayerPredicates;
@@ -70,12 +71,43 @@ public class AddTurnAi extends SpellAbilityAi {
                     return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
                 }
             }
-            // TODO: improve ai for Sage of Hours
             if (!StringUtils.isNumeric(sa.getParam("NumTurns"))) {
+                // Sage of Hours: the +1/+1 counters it removes are the turns, one for every five
+                if (!mandatory && countersMakeATurn(ai, sa) && !ai.getGame().getReplacementHandler().wouldExtraTurnBeSkipped(ai)) {
+                    return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+                }
                 return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
             }
         }
         return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+    }
+
+    /**
+     * An ability that removes every counter of one kind from its source to take one extra turn for each so many of them (Sage of
+     * Hours): worth it once there are enough for a turn, after the combat, when the creature has had its attack.
+     */
+    private static boolean countersMakeATurn(final Player ai, final SpellAbility sa) {
+        final Card host = sa.getHostCard();
+        if (host == null || sa.getPayCosts() == null || !sa.isActivatedAbility() || !sa.hasParam("NumTurns")) {
+            return false;
+        }
+        final forge.game.phase.PhaseHandler ph = ai.getGame().getPhaseHandler();
+        if (!ph.isPlayerTurn(ai) || !ph.is(forge.game.phase.PhaseType.MAIN2)) {
+            return false;
+        }
+        for (final forge.game.cost.CostPart part : sa.getPayCosts().getCostParts()) {
+            if (part instanceof forge.game.cost.CostRemoveCounter && "All".equals(part.getAmount()) && part.payCostFromSource()) {
+                // the turns the game itself would count for the counters paid: the formula of the card, not a guess at it
+                final String before = sa.getSVar("CostCountersRemoved");
+                try {
+                    sa.setSVar("CostCountersRemoved", Integer.toString(host.getCounters(((forge.game.cost.CostRemoveCounter) part).counter)));
+                    return AbilityUtils.calculateAmount(host, sa.getParam("NumTurns"), sa) >= 1;
+                } finally {
+                    sa.setSVar("CostCountersRemoved", before == null || before.isEmpty() ? "0" : before);
+                }
+            }
+        }
+        return false;
     }
 
     /* (non-Javadoc)

@@ -17,6 +17,7 @@ import forge.game.GameLogEntry;
 import forge.game.GameLogEntryType;
 import forge.game.GameType;
 import forge.game.GameView;
+import forge.gamemodes.gauntlet.GauntletRun;
 import forge.gamemodes.tutorial.HowToPlay;
 import forge.gui.SOverlayUtils;
 import forge.gui.UiCommand;
@@ -90,7 +91,7 @@ public class ViewWinLose implements IWinLoseView<FButton> {
                 control = new QuestDraftWinLose(this, game0, matchUI);
                 break;
             case Draft, CommanderDraft, Sealed:
-                if (!FModel.getLimitedMatch().isGauntletRound(game0)) {
+                if (!GauntletRun.isRound(game0)) {
                     break;
                 }
                 control = new LimitedWinLose(this, game0, matchUI);

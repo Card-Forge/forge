@@ -2,7 +2,6 @@ package forge.screens.home.gauntlet;
 
 import java.awt.Color;
 import java.awt.event.MouseEvent;
-import java.io.File;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -11,9 +10,9 @@ import javax.swing.JPanel;
 import javax.swing.SwingConstants;
 import javax.swing.border.Border;
 
-import forge.gamemodes.gauntlet.GauntletData;
+import forge.gamemodes.gauntlet.Gauntlet;
 import forge.gamemodes.gauntlet.GauntletIO;
-import forge.gamemodes.quest.QuestUtil;
+import forge.gamemodes.gauntlet.GauntletRun;
 import forge.gui.UiCommand;
 import forge.localinstance.skin.FSkinProp;
 import forge.toolbox.FLabel;
@@ -36,7 +35,7 @@ public class QuickGauntletLister extends JPanel {
     private UiCommand cmdRowSelect, cmdRowDelete, cmdRowActivate;
     private final Color clrDefault;
     private final FSkin.SkinColor clrHover, clrActive, clrBorders;
-    private List<GauntletData> gauntlets;
+    private List<Gauntlet> gauntlets;
 
     public QuickGauntletLister() {
         super();
@@ -55,7 +54,7 @@ public class QuickGauntletLister extends JPanel {
         icoEditOver = FSkin.getIcon(FSkinProp.ICO_EDIT_OVER);
     }
 
-    public void setGauntlets(final List<GauntletData> gd0) {
+    public void setGauntlets(final List<Gauntlet> gd0) {
         gauntlets = gd0;
         refresh();
     }
@@ -63,7 +62,7 @@ public class QuickGauntletLister extends JPanel {
     public void refresh() {
         this.removeAll();
         final List<RowPanel> tempRows = new ArrayList<>();
-        final List<GauntletData> sorted = new ArrayList<>(gauntlets);
+        final List<Gauntlet> sorted = new ArrayList<>(gauntlets);
         sorted.sort(Comparator.comparing(x -> x.getName().toLowerCase()));
 
         // Title row
@@ -86,7 +85,7 @@ public class QuickGauntletLister extends JPanel {
 
         RowPanel row;
         String name;
-        for (final GauntletData gd : sorted) {
+        for (final Gauntlet gd : sorted) {
             name = gd.getName();
 
             row = new RowPanel(gd);
@@ -98,13 +97,13 @@ public class QuickGauntletLister extends JPanel {
                     "w 49% - 185px!, h 20px!, gap 10px 0 5px 0");
             row.add(new FLabel.Builder().text(gd.getUserDeck() == null ? "(none)" : gd.getUserDeck().getName()).fontAlign(SwingConstants.LEFT).build(),
                     "w 49% - 185px!, h 20px!, gap 0 0 5px 0");
-            row.add(new FLabel.Builder().text(gd.getTimestamp()).fontAlign(SwingConstants.LEFT).build(),
+            row.add(new FLabel.Builder().text(gd.getLastPlayed()).fontAlign(SwingConstants.LEFT).build(),
                     "w 140px!, h 20px!, gap 0 0 5px 0");
             row.add(new FLabel.Builder().text(String.valueOf(gd.getDecks().size()))
                     .fontAlign(SwingConstants.RIGHT).build(),
                     "w 90px!, h 20px!, gap 0 0 5px 0");
             row.add(new FLabel.Builder().text(Math.round(
-                    ((double) gd.getCompleted() / (double) gd.getDecks().size()) * 100) + "%")
+                    ((double) gd.getWins() / (double) gd.getDecks().size()) * 100) + "%")
                     .fontAlign(SwingConstants.RIGHT).build(),
                     "w 90px!, h 20px!, gap 0 0 5px 0");
             this.add(row, "w 98%!, h 30px!, gap 1% 0 0 0");
@@ -115,11 +114,8 @@ public class QuickGauntletLister extends JPanel {
         revalidate();
     }
 
-    public File getSelectedGauntletFile() {
-        if (previousSelect == null) {
-            return null;
-        }
-        return GauntletIO.getGauntletFile(previousSelect.getGauntletData());
+    public Gauntlet getSelectedGauntlet() {
+        return previousSelect == null ? null : previousSelect.getGauntlet();
     }
 
     private class DeleteButton extends SkinnedButton {
@@ -188,7 +184,7 @@ public class QuickGauntletLister extends JPanel {
                 }
                 @Override
                 public void onLeftClick(final MouseEvent e) {
-                    renameGauntlet(r0.getGauntletData());
+                    renameGauntlet(r0.getGauntlet());
                 }
             });
         }
@@ -197,15 +193,15 @@ public class QuickGauntletLister extends JPanel {
     private class RowPanel extends SkinnedPanel {
         private boolean selected = false;
         private boolean hovered = false;
-        private final GauntletData gauntletData;
+        private final Gauntlet gauntlet;
 
-        public RowPanel(final GauntletData gd0) {
+        public RowPanel(final Gauntlet gd0) {
             super();
             setOpaque(false);
             setBackground(new Color(0, 0, 0, 0));
             setLayout(new MigLayout("insets 0, gap 0"));
             this.setBorder(new FSkin.MatteSkinBorder(0, 0, 1, 0, clrBorders));
-            gauntletData = gd0;
+            gauntlet = gd0;
 
             this.addMouseListener(new FMouseAdapter() {
                 @Override
@@ -250,8 +246,8 @@ public class QuickGauntletLister extends JPanel {
             return selected;
         }
 
-        public GauntletData getGauntletData() {
-            return gauntletData;
+        public Gauntlet getGauntlet() {
+            return gauntlet;
         }
     }
 
@@ -297,14 +293,15 @@ public class QuickGauntletLister extends JPanel {
         if (cmdRowSelect != null) { cmdRowSelect.run(); }
     }
 
-    private void renameGauntlet(final GauntletData gauntlet) {
+    private void renameGauntlet(final Gauntlet gauntlet) {
+        if (GauntletRun.isPlaying(gauntlet.getName())) { return; }
         String gauntletName;
         final String oldGauntletName = gauntlet.getName();
         while (true) {
             gauntletName = FOptionPane.showInputDialog("Rename gauntlet to:", "Gauntlet Rename", null, oldGauntletName);
             if (gauntletName == null) { return; }
 
-            gauntletName = QuestUtil.cleanString(gauntletName);
+            gauntletName = GauntletIO.cleanName(gauntletName);
             if (gauntletName.equals(oldGauntletName)) { return; } //quit if chose same name
 
             if (gauntletName.isEmpty()) {
@@ -312,32 +309,26 @@ public class QuickGauntletLister extends JPanel {
                 continue;
             }
 
-            boolean exists = false;
-            for (final RowPanel r : rows) {
-                if (r.getGauntletData().getName().equalsIgnoreCase(gauntletName)) {
-                    exists = true;
-                    break;
-                }
-            }
-            if (exists) {
+            if (GauntletIO.isTaken(gauntletName)) {
                 FOptionPane.showMessageDialog("A gauntlet already exists with that name. Please pick another gauntlet name.");
                 continue;
             }
             break;
         }
 
-        gauntlet.rename(gauntletName);
+        GauntletIO.rename(gauntlet, gauntletName);
         refresh();
     }
 
     private void deleteFile(final RowPanel r0) {
-        final GauntletData gd = r0.getGauntletData();
+        final Gauntlet gd = r0.getGauntlet();
+        if (GauntletRun.isPlaying(gd.getName())) { return; }
 
         if (!FOptionPane.showConfirmDialog(
                 "Are you sure you want to delete \"" + gd.getName()
                 + "\"?", "Delete Gauntlet")) { return; }
 
-        GauntletIO.getGauntletFile(gd).delete();
+        GauntletIO.delete(gd);
         if (cmdRowDelete != null) { cmdRowDelete.run(); }
 
         this.setSelectedIndex(0);

@@ -12,12 +12,13 @@ import forge.card.MagicColor;
 import forge.game.Game;
 import forge.game.GameEntity;
 import forge.game.GameEntityCounterTable;
+import forge.game.GameLogEntryType;
 import forge.game.ability.AbilityFactory;
 import forge.game.ability.AbilityKey;
 import forge.game.ability.AbilityUtils;
 import forge.game.ability.SpellAbilityEffect;
 import forge.game.card.*;
-import forge.game.event.GameEventRandomLog;
+import forge.game.event.GameEventAddLog;
 import forge.game.keyword.Keyword;
 import forge.game.player.Player;
 import forge.game.player.PlayerActionConfirmMode;
@@ -282,7 +283,7 @@ public class CountersPutEffect extends SpellAbilityEffect {
                     randomMap.put(found, 1);
                 }
             }
-            game.fireEvent(new GameEventRandomLog(logOutput(randomMap, card)));
+            game.fireEvent(new GameEventAddLog(GameLogEntryType.STACK_RESOLVE, logOutput(randomMap, card)));
         } else {
             for (final GameEntity obj : tgtObjects) {
                 // check if the object is still in game or if it was moved

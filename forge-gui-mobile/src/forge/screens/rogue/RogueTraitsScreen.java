@@ -1,6 +1,8 @@
 package forge.screens.rogue;
 
 import com.badlogic.gdx.graphics.Color;
+import com.badlogic.gdx.graphics.Texture;
+import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.utils.Align;
 import forge.Forge;
 import forge.Graphics;
@@ -10,12 +12,19 @@ import forge.card.CardZoom;
 import forge.gamemodes.rogue.RogueRun;
 import forge.gamemodes.rogue.effect.AetherEffect;
 import forge.gamemodes.rogue.effect.ChestEffect;
+import forge.gamemodes.rogue.effect.CursedEffect;
+import forge.gamemodes.rogue.effect.CustomRunModification;
+import forge.gamemodes.rogue.effect.DescensionLevel;
+import forge.gamemodes.rogue.effect.EndlessMode;
 import forge.gamemodes.rogue.effect.EventEffect;
 import forge.gamemodes.rogue.effect.NPCEffect;
 import forge.gamemodes.rogue.effect.RogueEffect;
 import forge.gamemodes.rogue.effect.RogueEffectComposite;
 import forge.gamemodes.rogue.effect.WoundEffect;
+import forge.gamemodes.rogue.effect.WrathfulEffect;
 import forge.item.PaperCard;
+import forge.localinstance.properties.ForgeConstants;
+import forge.localinstance.skin.FSkinProp;
 import forge.toolbox.FContainer;
 import forge.toolbox.FDisplayObject;
 import forge.toolbox.FScrollPane;
@@ -60,7 +69,7 @@ public class RogueTraitsScreen extends RogueScreen {
 
     @Override
     protected List<List<RogueButton>> buttonRows() {
-        return List.of(List.of(mapTab, traits, deck));
+        return List.of(List.of(mapTab, deck, traits));
     }
 
     @Override
@@ -109,10 +118,21 @@ public class RogueTraitsScreen extends RogueScreen {
             RogueLook.building(g, 432, 272, 16, 16, cx - s / 2, cy - s / 2, s, s, 1);
         } else if (effect instanceof EventEffect) {
             RogueLook.building(g, 240, 272, 16, 16, cx - s / 2, cy - s / 2, s, s, 1);
-        } else if (effect instanceof WoundEffect) {
-            RogueLook.skin(g, FSkinImage.QUEST_STAKES, cx - s / 2, cy - s / 2, s);
+        } else if (effect instanceof WoundEffect || effect instanceof EndlessMode) {
+            // Neither the green hazard symbol nor the looping arrows have a mobile FSkinImage entry.
+            Texture icons = Forge.getAssets().getTexture(FSkin.getDefaultSkinFile(ForgeConstants.SPRITE_ICONS_FILE));
+            TextureRegion icon;
+            if (effect instanceof EndlessMode) {
+                int[] coords = FSkinProp.ICO_REVERTLAYOUT.getCoords();
+                icon = new TextureRegion(icons, coords[0], coords[1], coords[2], coords[3]);
+            } else {
+                icon = new TextureRegion(icons, 628, 1534, 50, 50);
+            }
+            RogueLook.sprite(g, icon, cx - s / 2, cy - s / 2, s, s, Color.WHITE);
         } else if (effect instanceof AetherEffect) {
-            RogueLook.skin(g, FSkinImage.QUEST_GOLD, cx - s / 2, cy - s / 2, s);
+            RogueLook.skin(g, FSkinImage.QUEST_HEART, cx - s / 2, cy - s / 2, s);
+        } else if (effect instanceof DescensionLevel) {
+            RogueLook.skin(g, FSkinImage.QUEST_ZEP, cx - s / 2, cy - s / 2, s);
         } else {
             String name = effect.getDisplayName();
             RogueLook.text(g, name == null || name.isEmpty() ? "?" : name.substring(0, 1), cx - r, cy - 9 * u, 1.3f, RogueLook.INK, 2 * r, Align.center);
@@ -120,6 +140,10 @@ public class RogueTraitsScreen extends RogueScreen {
     }
 
     static String name(RogueEffect effect) {
+        if (effect instanceof AetherEffect || effect instanceof CustomRunModification || effect instanceof WoundEffect
+                || effect instanceof WrathfulEffect || effect instanceof CursedEffect) {
+            return effect.getUIDisplayText();
+        }
         String card = effect.getEffectCardDisplayName();
         return card == null || card.isEmpty() ? effect.getDisplayName() : card;
     }
@@ -212,7 +236,15 @@ public class RogueTraitsScreen extends RogueScreen {
                 RogueLook.tile(g, 0, 0, w, h, false);
             }
             mark(g, effect, 19 * u, h / 2, 13 * u);
-            RogueLook.fit(g, name(effect), 38 * u, 2 * u, 1.15f, RogueLook.DEEP, w - 42 * u, Align.left);
+            String displayName;
+            if (effect instanceof DescensionLevel descension) {
+                displayName = Localizer.getInstance().getMessage("lblRogueDescension") + " " + descension.level + " - " + name(effect);
+            } else if (effect instanceof EndlessMode) {
+                displayName = Localizer.getInstance().getMessage("lblRogueEndlessLevel", run.getEndlessLevel());
+            } else {
+                displayName = name(effect);
+            }
+            RogueLook.fit(g, displayName, 38 * u, 2 * u, 1.15f, RogueLook.DEEP, w - 42 * u, Align.left);
         }
     }
 

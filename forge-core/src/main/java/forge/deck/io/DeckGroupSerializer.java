@@ -60,7 +60,9 @@ public class DeckGroupSerializer extends StorageReaderFolder<DeckGroup> implemen
     public void save(final DeckGroup unit) {
         final File f = makeFileFor(unit);
         f.mkdir();
-        DeckSerializer.writeDeck(unit.getHumanDeck(), new File(f, humanDeckFile));
+        final File humanFile = new File(f, humanDeckFile);
+        DeckSerializer.writeDeck(unit.getHumanDeck(), humanFile);
+        unit.setLastModified(humanFile.lastModified());
         final List<Deck> aiDecks = unit.getAiDecks();
         for (int i = 1; i <= aiDecks.size(); i++) {
             DeckSerializer.writeDeck(aiDecks.get(i - 1), new File(f, "ai-" + i + ".dck"));
@@ -72,11 +74,13 @@ public class DeckGroupSerializer extends StorageReaderFolder<DeckGroup> implemen
      */
     @Override
     protected final DeckGroup read(final File file) {
-        final Deck humanDeck = DeckSerializer.fromFile(new File(file, humanDeckFile));
+        final File humanFile = new File(file, humanDeckFile);
+        final Deck humanDeck = DeckSerializer.fromFile(humanFile);
         if (humanDeck == null) { return null; }
 
         final DeckGroup d = new DeckGroup(humanDeck.getName());
         d.setDirectory(file.getParent().substring(rootDir.length()));
+        d.setLastModified(humanFile.lastModified());
         d.setHumanDeck(humanDeck);
         for (int i = 1; i < DeckGroupSerializer.MAX_DRAFT_PLAYERS; i++) {
             final File theFile = new File(file, "ai-" + i + ".dck");

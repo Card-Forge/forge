@@ -3,6 +3,7 @@ package forge.screens.rogue;
 import com.badlogic.gdx.graphics.Color;
 import forge.Forge;
 import forge.Graphics;
+import forge.toolbox.FDisplayObject;
 import forge.toolbox.FOverlay;
 import java.util.ArrayList;
 import java.util.List;
@@ -15,10 +16,12 @@ public class RogueRunMenu extends FOverlay {
 
     private final List<RogueButton> buttons = new ArrayList<>();
     private final float barTop;
+    private final FDisplayObject anchor;
 
-    private RogueRunMenu(List<Item> items, float barTop) {
+    private RogueRunMenu(List<Item> items, float barTop, FDisplayObject anchor) {
         super(null);
         this.barTop = barTop;
+        this.anchor = anchor;
         for (Item item : items) {
             buttons.add(add(new RogueButton(item.label(), null, RogueButton.State.NORMAL, () -> {
                 hide();
@@ -30,7 +33,14 @@ public class RogueRunMenu extends FOverlay {
     /** barTop is where the upright run bar starts. */
     public static void show(List<Item> items, float barTop) {
         if (!items.isEmpty()) {
-            new RogueRunMenu(items, barTop).show();
+            new RogueRunMenu(items, barTop, null).show();
+        }
+    }
+
+    /** Opens the same menu below a screen's top menu button in either orientation. */
+    public static void showBelow(List<Item> items, FDisplayObject anchor) {
+        if (!items.isEmpty()) {
+            new RogueRunMenu(items, 0, anchor).show();
         }
     }
 
@@ -38,6 +48,11 @@ public class RogueRunMenu extends FOverlay {
         float u = RogueLook.unit();
         float w = 150 * u;
         float h = (buttons.size() * 31 + 16) * u;
+        if (anchor != null) {
+            float x = Math.min(getWidth() - w - 3 * u, anchor.screenPos.x + anchor.getWidth() - w);
+            float y = anchor.screenPos.y + anchor.getHeight() + 2 * u;
+            return new float[]{x, y, w, h};
+        }
         float x = Forge.isLandscapeMode() ? 3 * u : getWidth() - w - 3 * u;
         float y = Forge.isLandscapeMode() ? getHeight() - 36 * u - h : barTop - h - 2 * u;
         return new float[]{x, y, w, h};

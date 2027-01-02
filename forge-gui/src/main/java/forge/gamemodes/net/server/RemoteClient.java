@@ -11,6 +11,9 @@ import io.netty.buffer.ByteBuf;
 import io.netty.channel.Channel;
 
 import java.net.SocketAddress;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 public final class RemoteClient implements IToClient, IHasForgeLog {
@@ -38,8 +41,30 @@ public final class RemoteClient implements IToClient, IHasForgeLog {
         }
     }
 
+    private volatile Thread inputWorker;
+    private final ThreadPoolExecutor inputThread = new ThreadPoolExecutor(1, 1, 30, TimeUnit.SECONDS, new LinkedBlockingQueue<>(), r -> {
+        final Thread thread = new Thread(r, "Net input");
+        thread.setDaemon(true);
+        inputWorker = thread;
+        return thread;
+    });
+
+    public void invokeInInputThread(final Runnable proc) {
+        inputThread.execute(proc);
+    }
+
+    public void invokeInInputThreadNowOrLater(final Runnable proc) {
+        if (Thread.currentThread() == inputWorker) {
+            proc.run();
+        } else {
+            inputThread.execute(proc);
+        }
+    }
+
     public RemoteClient(final Channel channel) {
         this.channel = channel;
+        // The thread idles out, so a client that leaves for good needs no shutdown
+        inputThread.allowCoreThreadTimeOut(true);
     }
 
     /**

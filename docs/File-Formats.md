@@ -6,13 +6,29 @@ This is a quick hand jammed list of the formats that I have found looking throug
 
 The list is (roughly identified) "format name", and the folder location and filename or just the extension if a specific filename is not required. Where "plane folder" is used, it is a subfolder of that game mode, `Adventure/Shandalar/` for example, or `Conquest/planes/Shandalar/` for conquests, and `quest/world/Shandalar/` for quests.
 
+Your own versions of these go in the `custom` folder of your Forge user directory, where updates do not overwrite them:
+
+- Cubes - custom/cube/*.dck
+- Draft - custom/draft/*.draft
+- Sealed - custom/sealed/*.sealed
+- Fantasy blocks - custom/blockdata/fantasyblocks.txt
+- Chaos draft themes - custom/blockdata/chaosdraftthemes.txt
+- Puzzle - custom/puzzle/*.pzl
+- Gauntlet contests - custom/gauntlet/contest name/*.dck
+
+One with the same name as an original replaces it. For puzzles, the file name has to match, for gauntlet contests, the folder name, and for chaos draft themes, the tag.
+
+All formats:
+
 - Deck Files - .dck
 - Card Files - .txt
 - Editions - .txt
 - Draft - .draft
-- Blocks - blocks.txt
+- Sealed - .sealed
+- Blocks - blocks.txt, fantasyblocks.txt, chaosdraftthemes.txt
 - Formats - type/name.txt
 - Puzzle - .pzl
+- Gauntlet contests - gauntlet/contest name/*.dck
 - Quest
   - Theme - .thm
   - Worlds - World folder/worlds.txt
@@ -27,3 +43,10 @@ The list is (roughly identified) "format name", and the folder location and file
   - Regions - regions.txt
   - Sets - sets.txt
   - Events - set/_events.txt
+
+# Gauntlet contests
+A contest is a folder in `res/gauntlet/`, and the folder name is the name players see. It holds one `.dck` file per opponent, in the same format as any other deck.
+
+Opponents are played in the order of the number at the start of the file name, such as `01 Elves.dck` and `02 Goblins.dck`. Files without a number come last, in order of name. The opponent is shown by the `Name` in the deck, or by the file name if the deck has none.
+
+To add a contest, make a new folder and put the decks in it. To change one, edit, add, remove or renumber its decks.

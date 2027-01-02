@@ -9,16 +9,14 @@ public class TournamentSwiss extends AbstractTournament {
     // Basically allow each player to not repeat an opponent or have more than one bye
     // But have a limited number of rounds because RoundRobin isn't feasible
     //http://www.wizards.com/DCI/downloads/Swiss_Pairings.pdf
-    public TournamentSwiss(int ttlRnds, int pairingAmount) {
-        super(ttlRnds);
-        this.playersInPairing = pairingAmount;
-        // Don't initialize the tournament if no players are available
-    }
-
     public TournamentSwiss(List<TournamentPlayer> allPlayers, int pairingAmount) {
         // Technically not 100% correct for huge tournaments, but yknow.. close enough.
-        super((int)Math.ceil(Math.log(allPlayers.size())/Math.log(2)), allPlayers);
+        super(roundsFor(allPlayers.size()), allPlayers);
         this.playersInPairing = pairingAmount;
+    }
+
+    public static int roundsFor(int players) {
+        return TournamentBracket.roundsFor(players);
     }
 
     @Override
@@ -29,28 +27,27 @@ public class TournamentSwiss extends AbstractTournament {
         // if an odd amount in a grouping, last gets bumped down to lower group
         // award a bye to the last player without a pairing
 
-        int frontOfGroup = 0;
-        boolean pairing = true;
         TournamentPlayer byePlayer = null;
         activeRound++;
 
         // Randomize players, then sort by scores
-        Collections.shuffle(allPlayers);
+        Collections.shuffle(allPlayers, random);
         sortAllPlayers("swiss");
 
         if (allPlayers.size() % 2 == 1) {
             int i = allPlayers.size() - 1;
-            while (byePlayer == null) {
+            while (byePlayer == null && i >= 0) {
                 TournamentPlayer pl = allPlayers.get(i);
                 if (pl.getByes() == 0) {
                     byePlayer = pl;
                 }
                 i--;
             }
+            // Once everyone has had a bye, the lowest player takes another, so the rest can still be paired
+            if (byePlayer == null) {
+                byePlayer = allPlayers.get(allPlayers.size() - 1);
+            }
         }
-
-        int backOfGroup;
-        List<TournamentPlayer> leftoverPlayers = new ArrayList<>();
 
         List<TournamentPlayer> groupPlayers = Lists.newArrayList(allPlayers);
 
@@ -62,124 +59,47 @@ public class TournamentSwiss extends AbstractTournament {
             activePairings.add(byePair);
         }
 
-        if (groupPlayers.isEmpty()) {
+        if (this.playersInPairing != 2) {
+            pairInOrder(groupPlayers);
             return;
         }
-
-        int score = groupPlayers.get(frontOfGroup).getScore();
-        while (pairing) {
-            for (backOfGroup = frontOfGroup+1; backOfGroup < groupPlayers.size(); backOfGroup++) {
-                if (allPlayers.get(backOfGroup).getScore() < score) {
-                    break;
-                }
-            }
-            List<TournamentPlayer> plyrs = Lists.newArrayList();
-            if (!groupPlayers.isEmpty())
-                plyrs.addAll(groupPlayers.subList(frontOfGroup, backOfGroup));
-            plyrs.addAll(0, leftoverPlayers);
-            groupPlayers.removeAll(plyrs);
-
-            if (this.activeRound < 3) {
-                // When ties are impossible, the first two rounds can be paired simply
-                // TODO Should games taking too long result in a tie?
-                leftoverPlayers = pairSwissGroup(plyrs);
-            } else {
-                // Complex pairings,
-                int playersToPair = plyrs.size();
-                leftoverPlayers = pairComplexSwissGroup(plyrs);
-                if (playersToPair == leftoverPlayers.size() && groupPlayers.isEmpty()) {
-                    // Couldn't pair anyone!
-                    System.out.println("Only players left already played each other. Force pairing?");
-                    leftoverPlayers = pairSwissGroup(leftoverPlayers);
-                }
-            }
-
-            if (leftoverPlayers.isEmpty() && groupPlayers.isEmpty()) {
-                pairing = false;
-            } else if (!groupPlayers.isEmpty()) {
-                score = groupPlayers.get(frontOfGroup).getSwissScore();
-            } else {
-                score = leftoverPlayers.get(frontOfGroup).getSwissScore();
-            }
+        int rematches = 0;
+        while (!pairOff(groupPlayers, rematches)) {
+            rematches++;
         }
     }
 
-    private List<TournamentPlayer> pairComplexSwissGroup(List<TournamentPlayer> players) {
-        // Record all opponents of current group players, assigning pairs as they are allowable
-        final HashMap<TournamentPlayer, HashSet<TournamentPlayer>> availableOpponents = new HashMap<>();
-        int oppClashes = 0;
-        List<TournamentPlayer> unpairedPlayers = Lists.newArrayList();
-
-        for (TournamentPlayer tp : players) {
-            HashSet<TournamentPlayer> opponents = new HashSet<>();
-            List<Integer> prevOpps = tp.getPreviousOpponents();
-            for (TournamentPlayer opp : players) {
-                if (!prevOpps.contains(opp.getIndex()) && !opp.equals(tp)) {
-                    opponents.add(opp);
-                } else if (!opp.equals(tp)) {
-                    oppClashes++;
-                }
-            }
-
-            availableOpponents.put(tp, opponents);
+    /**
+     * Pairs the players, listed from the highest score, each with the closest one below they have not met. An earlier pair is
+     * undone when it would leave the rest more than the allowed number of rematches. Returns false if no pairing is within it.
+     */
+    private boolean pairOff(List<TournamentPlayer> players, int rematches) {
+        if (players.isEmpty()) {
+            return true;
         }
-        oppClashes /= 2;
-
-        if (oppClashes == 0) {
-            return pairSwissGroup(players);
+        TournamentPlayer first = players.get(0);
+        for (TournamentPlayer opponent : players.subList(1, players.size())) {
+            int left = first.getPreviousOpponents().contains(opponent.getIndex()) ? rematches - 1 : rematches;
+            if (left < 0) {
+                continue;
+            }
+            TournamentPairing pairing = new TournamentPairing(activeRound, List.of(first, opponent));
+            activePairings.add(pairing);
+            List<TournamentPlayer> rest = new ArrayList<>(players);
+            rest.removeAll(pairing.getPairedPlayers());
+            if (pairOff(rest, left)) {
+                return true;
+            }
+            activePairings.remove(pairing);
         }
-
-        players.sort(Comparator.comparingInt(o -> availableOpponents.get(o).size()));
-
-        while (players.size() > 1) {
-            TournamentPlayer initialPlayer = players.get(0);
-            players.remove(0);
-            ArrayList<TournamentPlayer> pair = new ArrayList<>();
-
-            HashSet<TournamentPlayer> opposing = availableOpponents.get(initialPlayer);
-            for (TournamentPlayer opp : players) {
-                if (opposing.contains(opp)) {
-                    pair.add(opp);
-                    break;
-                }
-            }
-
-            for (TournamentPlayer opp : pair) {
-                players.remove(opp);
-            }
-
-            if (pair.isEmpty()) {
-                unpairedPlayers.add(initialPlayer);
-            } else {
-                pair.add(initialPlayer);
-                TournamentPairing pairing = new TournamentPairing(activeRound, pair);
-                activePairings.add(pairing);
-            }
-        }
-
-        unpairedPlayers.addAll(players);
-        return unpairedPlayers;
+        return false;
     }
 
-    private List<TournamentPlayer> pairSwissGroup(List<TournamentPlayer> players) {
-        // Simple pairing algorithm doesn't account for repairings
-        ArrayList<TournamentPlayer> pair = new ArrayList<>();
-        List<TournamentPlayer> unpairable = new ArrayList<>();
-
-        for (TournamentPlayer player : players) {
-            pair.add(player);
-
-            if (pair.size() == this.playersInPairing) {
-                TournamentPairing pairing = new TournamentPairing(activeRound, pair);
-                activePairings.add(pairing);
-                pair = new ArrayList<>();
-            }
+    /** Groups the players as listed, for matches of more than two, without regard to who has met. */
+    private void pairInOrder(List<TournamentPlayer> players) {
+        for (List<TournamentPlayer> group : Lists.partition(players, this.playersInPairing)) {
+            activePairings.add(new TournamentPairing(activeRound, group));
         }
-
-        if (!pair.isEmpty())
-            unpairable.addAll(pair);
-
-        return unpairable;
     }
 
     @Override

@@ -54,7 +54,6 @@ import forge.game.replacement.ReplacementLayer;
 import forge.game.spellability.*;
 import forge.game.staticability.StaticAbility;
 import forge.game.staticability.StaticAbilityMode;
-import forge.game.staticability.StaticAbilityView;
 import forge.game.trigger.Trigger;
 import forge.game.trigger.TriggerType;
 import forge.game.trigger.WrappedAbility;
@@ -124,7 +123,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
     // the hidden GUI recording a replay of this player's game, which keeps their reveals as their own GUI does
     private IGuiGame replayGui;
 
-    private final YieldController yieldController = new YieldController(this);
+    private final YieldController yieldController;
 
     protected final InputQueue inputQueue;
     protected final InputProxy inputProxy;
@@ -135,12 +134,14 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
 
     public PlayerControllerHuman(final Game game0, final Player p, final LobbyPlayer lp) {
         super(game0, p, lp);
+        yieldController = new YieldController(this);
         inputProxy = new InputProxy(this);
         inputQueue = new InputQueue(game0.getView(), inputProxy);
     }
 
     public PlayerControllerHuman(final Player p, final LobbyPlayer lp, final PlayerControllerHuman owner) {
         super(owner.getGame(), p, lp);
+        yieldController = owner.yieldController;
         gui = owner.gui;
         replayGui = owner.replayGui;
         inputProxy = owner.inputProxy;
@@ -171,6 +172,27 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
 
     public PlayerView getLocalPlayerView() {
         return player == null ? null : player.getView();
+    }
+
+    private record SimpleSerializableMapping(int id, String string) implements Serializable  {
+
+        @Override
+        public String toString() {
+            return string;
+        }
+    }
+
+    private record CardViewSerializableMapping(int id, String string, CardView view) implements Serializable, IHasCardView  {
+
+        @Override
+        public String toString() {
+            return string;
+        }
+
+        @Override
+        public CardView getCardView() {
+            return view;
+        }
     }
 
     @Override
@@ -298,13 +320,14 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
         // could just as easily be the blocker.
         final Map<Card, Integer> map = Maps.newHashMap();
 
+        // The defender gets a share only from a trampler, or from a divide-damage creature with overrideOrder
+        final boolean toDefender = defender != null && (attacker.hasKeyword(Keyword.TRAMPLE) || (attacker.hasDivideCombatDamage() && overrideOrder));
         if ((attacker.hasKeyword(Keyword.TRAMPLE) && defender != null) || (blockers.size() > 1)
-                || ((attacker.hasKeyword("You may assign CARDNAME's combat damage divided as you choose among " +
-                "defending player and/or any number of creatures they control.")) && overrideOrder &&
-                blockers.size() > 0) || (attacker.hasKeyword("Trample:Planeswalker") && defender instanceof Card)) {
+                || (attacker.hasDivideCombatDamage() && overrideOrder && blockers.size() > 0)
+                || (attacker.hasKeyword("Trample:Planeswalker") && defender instanceof Card)) {
             GameEntityViewMap<Card, CardView> gameCacheBlockers = GameEntityView.getMap(blockers);
             final CardView vAttacker = CardView.get(attacker);
-            final GameEntityView vDefender = GameEntityView.get(defender);
+            final GameEntityView vDefender = toDefender ? GameEntityView.get(defender) : null;
             boolean maySkip = false;
             if (remaining != null && remaining.size() > 1 && attacker.isAttacking()) {
                 maySkip = true;
@@ -317,7 +340,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
             for (final Entry<CardView, Integer> e : result.entrySet()) {
                 if (gameCacheBlockers.containsKey(e.getKey())) {
                     map.put(gameCacheBlockers.get(e.getKey()), e.getValue());
-                } else if (e.getKey() == null || e.getKey().getId() == -1) {
+                } else if (toDefender && (e.getKey() == null || e.getKey().getId() == -1)) {
                     // null key or key with -1 means defender
                     map.put(null, e.getValue());
                 }
@@ -1021,7 +1044,6 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
         } else {
             tempShowCards(cards);
             TrackableCollection<CardView> collection = CardView.getCollection(cards);
-            getGui().showRevealedCards(collection);
             if (replayGui != null) {
                 replayGui.showRevealedCards(collection);
                 replayGui.hideRevealedCards();
@@ -1034,11 +1056,15 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
             if (revealInPrompt) {
                 final InputConfirm inp = new InputConfirm(this, fm,
                         localizer.getMessage("lblOK"), localizer.getMessage("lblEndTurn"), true);
-                inp.showAndWait();
+                // set the prompt first: the zone leaves focus on the prompt only if OK is already enabled when it opens
+                inputQueue.setInput(inp);
+                getGui().showRevealedCards(collection);
+                inp.awaitLatchRelease();
                 if (!inp.getResult()) {
                     FThreads.invokeInEdtLater(this::autoPassUntilEndOfTurn);
                 }
             } else {
+                getGui().showRevealedCards(collection);
                 getGui().reveal(fm, collection);
             }
             getGui().hideRevealedCards();
@@ -1583,24 +1609,38 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
     }
 
     @Override
-    public List<Integer> chooseDiceToReroll(List<Integer> rolls) {
-        return getGui().many(Localizer.getInstance().getMessage("lblChooseDiceToRerollTitle"),
-                Localizer.getInstance().getMessage("lblChooseDiceToRerollCaption"),0, rolls.size(), rolls, null);
+    public List<RollDiceEffect.DieRollResult> chooseDiceToReroll(List<RollDiceEffect.DieRollResult> rolls, int min, int max) {
+        List<SimpleSerializableMapping> rollMapping = rolls.stream().map(r -> new SimpleSerializableMapping(r.getIndex(), r.toString())).collect(Collectors.toList());
+        List<SimpleSerializableMapping> map = getGui().many(Localizer.getInstance().getMessage("lblChooseDiceToRerollTitle"),
+                Localizer.getInstance().getMessage("lblChooseDiceToRerollCaption"),min, max, rollMapping, null);
+        List<Integer> chosenIndexes = map.stream().map(SimpleSerializableMapping::id).collect(Collectors.toList());
+        return rolls.stream().filter(r -> chosenIndexes.contains(r.getIndex())).collect(Collectors.toList());
     }
 
     @Override
-    public Integer chooseRollToModify(List<Integer> rolls) {
-        return getGui().oneOrNone(Localizer.getInstance().getMessage("lblChooseRollToModify"), rolls);
+    public RollDiceEffect.DieRollResult chooseRollToModify(List<RollDiceEffect.DieRollResult> rolls) {
+        List<SimpleSerializableMapping> rollMapping = rolls.stream().map(r -> new SimpleSerializableMapping(r.getIndex(), r.toString())).collect(Collectors.toList());
+        SimpleSerializableMapping result = getGui().oneOrNone(Localizer.getInstance().getMessage("lblChooseRollToModify"), rollMapping);
+        return result != null ? rolls.stream().filter(r -> r.getIndex() == result.id()).findAny().orElse(null) : null;
     }
 
     @Override
     public RollDiceEffect.DieRollResult chooseRollToSwap(List<RollDiceEffect.DieRollResult> rolls) {
-        return getGui().oneOrNone(Localizer.getInstance().getMessage("lblChooseRollToSwap"), rolls);
+        List<SimpleSerializableMapping> rollMapping = rolls.stream().map(r -> new SimpleSerializableMapping(r.getIndex(), r.toString())).collect(Collectors.toList());
+        SimpleSerializableMapping result = getGui().oneOrNone(Localizer.getInstance().getMessage("lblChooseRollToSwap"), rollMapping);
+        return result != null ? rolls.stream().filter(r -> r.getIndex() == result.id()).findAny().orElse(null) : null;
     }
 
     @Override
     public String chooseRollSwapValue(List<String> swapChoices, Integer currentResult, int power, int toughness) {
         return getGui().oneOrNone(Localizer.getInstance().getMessage("lblChooseSwapPT", currentResult, power, toughness), swapChoices);
+    }
+
+    @Override
+    public StaticAbility chooseAbilityToModifyWith(List<StaticAbility> abilities, String message) {
+        List<CardViewSerializableMapping> abilityMapping = abilities.stream().map(s -> new CardViewSerializableMapping(s.getId(), s.toString(), s.getCardView())).collect(Collectors.toList());
+        CardViewSerializableMapping stm = getGui().oneOrNone(message, abilityMapping);
+        return stm != null ? abilities.stream().filter(st -> st.getId() == stm.id).findAny().orElse(null) : null;
     }
 
     @Override
@@ -2040,21 +2080,46 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
 
     @Override
     public void notifyOfValue(final SpellAbility sa, final GameObject realtedTarget, final String value) {
-        getGame().getUndoManager().barrier("Information revealed");
+        if (sa == null || !sa.getRootAbility().isManaAbility()) {
+            getGame().getUndoManager().barrier("Information revealed");
+        }
         yieldController.maybeInterruptOnReveal();
+        final IGuiGame gui = getGui();
+        final boolean planarRoll = sa != null && sa.getApi() == ApiType.RollPlanarDice;
+        if (planarRoll) {
+            // GameAction notifies in player order. Hotseat players share one dialog.
+            for (final Player p : getGame().getPlayers()) {
+                if (p.getController() instanceof PlayerControllerHuman human && human.getGui() == gui) {
+                    if (human != this) {
+                        return;
+                    }
+                    break;
+                }
+            }
+        }
+
         final String message = MessageUtil.formatNotificationMessage(sa, player, realtedTarget, value);
         if (sa != null && sa.isManaAbility()) {
             getGame().fireEvent(new GameEventAddLog(GameLogEntryType.LAND, message));
-        } else if (sa != null && sa.getHostCard() != null && getGui().isLibgdxPort()) {
+        } else if (sa != null && sa.getHostCard() != null && gui.isLibgdxPort()) {
             CardView cardView;
             IPaperCard iPaperCard = sa.getHostCard().getPaperCard();
             if (iPaperCard != null)
                 cardView = CardView.getCardForUi(iPaperCard);
             else
                 cardView = sa.getHostCard().getView();
-            getGui().confirm(cardView, message, true, ImmutableList.of(localizer.getMessage("lblOK")));
+            if (planarRoll) {
+                gui.showPlanarDiceResult(cardView, message, "");
+            } else {
+                gui.confirm(cardView, message, true, ImmutableList.of(localizer.getMessage("lblOK")));
+            }
         } else {
-            getGui().message(message, sa == null || sa.getHostCard() == null ? "" : CardView.get(sa.getHostCard()).toString());
+            final String title = sa == null || sa.getHostCard() == null ? "" : CardView.get(sa.getHostCard()).toString();
+            if (planarRoll) {
+                gui.showPlanarDiceResult(null, message, title);
+            } else {
+                gui.message(message, title);
+            }
         }
     }
 
@@ -2438,8 +2503,9 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
         String prompt = Localizer.getInstance().getMessage(isCostReduction ? "lblChooseCostReduction" : "lblChooseAbilityToPlay");
         if (!GuiBase.isNetPlay(getGui())) //non network game don't need serialization
             return getGui().one(prompt, possibleStatics);
-        StaticAbilityView stv = getGui().one(prompt, possibleStatics.stream().map(StaticAbility::getView).collect(Collectors.toList()));
-        return possibleStatics.stream().filter(st -> st.getId() == stv.getId()).findAny().orElse(first);
+        List<CardViewSerializableMapping> abilityMapping = possibleStatics.stream().map(s -> new CardViewSerializableMapping(s.getId(), s.toString(), s.getCardView())).collect(Collectors.toList());
+        CardViewSerializableMapping stm = getGui().one(prompt, abilityMapping);
+        return possibleStatics.stream().filter(st -> st.getId() == stm.id).findAny().orElse(first);
     }
 
     @Override
@@ -3262,6 +3328,22 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
             state.applyToGame(getGame());
         }
 
+        @Override
+        public void setupGameState(final List<String> lines) {
+            final GameState state = createGameStateObject();
+            try {
+                state.parse(lines);
+            } catch (final RuntimeException e) {
+                getGui().showErrorDialog(localizer.getMessage("lblErrorLoadingBattleSetupFile"));
+                return;
+            }
+            if (getGame().getPhaseHandler().getPriorityPlayer() == null) {
+                getGui().message(localizer.getMessage("lblNoPlayerPriorityGameStateCannotBeSetup"));
+                return;
+            }
+            state.applyToGame(getGame());
+        }
+
         /*
          * (non-Javadoc)
          *
@@ -3882,7 +3964,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
 
             System.out.println("Rigging planar dice roll: " + res.toString());
 
-            invokeThenSend(() -> PlanarDice.roll(player, res));
+            invokeThenSend(() -> PlanarDice.roll(player, res, null));
         }
 
         /*
@@ -3914,7 +3996,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
 
             invokeThenSend(() -> {
                 getGame().getAction().changeZone(null, p.getZone(ZoneType.PlanarDeck), forgeCard, 0, null);
-                PlanarDice.roll(p, PlanarDice.Planeswalk);
+                PlanarDice.roll(p, PlanarDice.Planeswalk, null);
             });
         }
 
@@ -3980,13 +4062,6 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
     @Override
     public String getActivateDescription(final CardView card) {
         return getInputProxy().getActivateAction(card);
-    }
-
-    @Override
-    public void reorderHand(final CardView card, final int index) {
-        final PlayerZone hand = player.getZone(ZoneType.Hand);
-        hand.reorder(getCard(card), index);
-        player.updateZoneForView(hand);
     }
 
     @Override

@@ -6,6 +6,7 @@ import com.google.common.primitives.Ints;
 import org.apache.commons.lang3.StringUtils;
 
 import forge.LobbyPlayer;
+import forge.PlayerIdentity;
 import forge.ai.AIOption;
 import forge.deck.CardPool;
 import forge.deck.Deck;
@@ -20,6 +21,11 @@ import forge.game.player.Player;
 import forge.game.player.RegisteredPlayer;
 import forge.gamemodes.net.NetworkEventView;
 import forge.gamemodes.net.event.UpdateLobbyPlayerEvent;
+import forge.gamemodes.tournament.Tournament;
+import forge.gamemodes.tournament.Tournament.MatchShape;
+import forge.gamemodes.tournament.Tournament.Settings;
+import forge.gamemodes.tournament.Tournament.Structure;
+import forge.gamemodes.tournament.TournamentField;
 import forge.gui.GuiBase;
 import forge.gui.interfaces.IGuiGame;
 import forge.gui.util.SOptionPane;
@@ -37,6 +43,9 @@ import java.io.UnsupportedEncodingException;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.util.*;
+import java.util.function.IntFunction;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 public abstract class GameLobby implements IHasGameType {
     private final static int MAX_PLAYERS = 8;
@@ -93,6 +102,7 @@ public abstract class GameLobby implements IHasGameType {
     }
 
     /** The format every deck must be legal in, or null when the lobby sets none. */
+    @Override
     public GameFormat getFormat() {
         final String name = data.getFormatName();
         return name == null ? null : FModel.getFormats().get(name);
@@ -207,7 +217,7 @@ public abstract class GameLobby implements IHasGameType {
     public LobbySlot findFirstUnreadySlot() {
         for (int i = 0; i < getNumberOfSlots(); i++) {
             LobbySlot slot = getSlot(i);
-            if (slot == null || slot.getType() == LobbySlotType.OPEN) continue;
+            if (slot == null || slot.getType() == LobbySlotType.OPEN || slot.isSittingOut()) continue;
             if (!slot.isReady()) return slot;
         }
         return null;
@@ -295,7 +305,7 @@ public abstract class GameLobby implements IHasGameType {
         applyVariantTeams();
         updateView(true);
     }
-    private String randomName() {
+    public String randomName() {
         final List<String> names = Lists.newArrayListWithCapacity(MAX_PLAYERS);
         for (final LobbySlot slot : data.slots) {
             names.add(slot.getName());
@@ -486,9 +496,9 @@ public abstract class GameLobby implements IHasGameType {
         return data.appliedVariants;
     }
 
-    private boolean isEnoughTeams() {
+    private static boolean isEnoughTeams(final List<LobbySlot> slots) {
         int lastTeam = -1;
-        for (final LobbySlot slot : data.slots) {
+        for (final LobbySlot slot : slots) {
             final int team = slot.getTeam();
             if (lastTeam == -1) {
                 lastTeam = team;
@@ -527,7 +537,7 @@ public abstract class GameLobby implements IHasGameType {
     }
 
     /** Lists every illegal deck in one warning and offers to ignore it. Returns true if the user chose to continue anyway. */
-    private static boolean confirmIgnoreDeckLegality(final List<String> problems) {
+    public static boolean confirmIgnoreDeckLegality(final List<String> problems) {
         final Localizer localizer = Localizer.getInstance();
         final StringBuilder message = new StringBuilder(localizer.getMessage("lblDecksNotLegal"));
         message.append('\n');
@@ -538,91 +548,216 @@ public abstract class GameLobby implements IHasGameType {
                 localizer.getMessage("lblIgnore"), localizer.getMessage("lblCancel"), false);
     }
 
-    /** Returns a runnable to start a match with the applied variants if allowed. */
-    public Runnable startGame() {
+    /** The seats that play the match: neither open nor sitting out. */
+    private List<LobbySlot> activeSlots() {
         final List<LobbySlot> activeSlots = Lists.newArrayListWithCapacity(getNumberOfSlots());
         for (final LobbySlot slot : data.slots) {
-            if (slot.getType() != LobbySlotType.OPEN) {
+            if (slot.getType() != LobbySlotType.OPEN && !slot.isSittingOut()) {
                 activeSlots.add(slot);
             }
         }
+        return activeSlots;
+    }
 
-        if (activeSlots.size() < 2) {
-            SOptionPane.showMessageDialog(Localizer.getInstance().getMessage("lblRequiredLeastTwoPlayerStartGame"));
-            return null;
-        }
-
-        if (hasVariant(GameType.TwoHeadedGiant) && (activeSlots.size() != 4 || data.slots.size() != 4)) {
-            SOptionPane.showMessageDialog(Localizer.getInstance().getMessage("lblTwoHeadedGiantNeedsFourPlayers"));
-            return null;
-        }
-
-        if (!isEnoughTeams()) {
-            SOptionPane.showMessageDialog(Localizer.getInstance().getMessage("lblNotEnoughTeams"));
-            return null;
-        }
-
+    private boolean isCommanderMatch() {
         final Set<GameType> variantTypes = data.appliedVariants;
+        return variantTypes.contains(GameType.Brawl) || variantTypes.contains(GameType.TinyLeaders) || variantTypes.contains(GameType.Oathbreaker)
+                || variantTypes.contains(GameType.DuelCommander) || variantTypes.contains(GameType.Commander);
+    }
 
-        GameType autoGenerateVariant = null;
-        boolean isCommanderMatch = false;
-        boolean isOathbreakerMatch = false;
-        boolean isTinyLeadersMatch = false;
-        boolean isDuelCommanderMatch = false;
-        boolean isBrawlMatch = false;
-        if (!variantTypes.isEmpty()) {
-            isOathbreakerMatch = variantTypes.contains(GameType.Oathbreaker);
-            isTinyLeadersMatch = variantTypes.contains(GameType.TinyLeaders);
-            isDuelCommanderMatch = variantTypes.contains(GameType.DuelCommander);
-            isBrawlMatch = variantTypes.contains(GameType.Brawl);
-            isCommanderMatch = isBrawlMatch || isTinyLeadersMatch || isDuelCommanderMatch || isOathbreakerMatch || variantTypes.contains(GameType.Commander);
-            if (!isCommanderMatch) {
-                for (final GameType variant : variantTypes) {
-                    if (variant.isAutoGenerated()) {
-                        autoGenerateVariant = variant;
-                        break;
-                    }
+    /** The variant that deals every seat its deck, or null. A Commander match deals none. */
+    private GameType autoGeneratedVariant() {
+        if (isCommanderMatch()) {
+            return null;
+        }
+        for (final GameType variant : data.appliedVariants) {
+            if (variant.isAutoGenerated()) {
+                return variant;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Everything that stops the match before a player is built, in the order startGame meets them: too few players or teams, a seat that
+     * is not ready or has no deck, then a Vanguard seat with no avatar. deckOf gives the deck that the seat at each
+     * index will play, which a screen can hold before the slot does.
+     */
+    public List<String> startProblems(final IntFunction<Deck> deckOf) {
+        final Localizer localizer = Localizer.getInstance();
+        final List<LobbySlot> activeSlots = activeSlots();
+        if (activeSlots.size() < 2) {
+            return List.of(localizer.getMessage("lblRequiredLeastTwoPlayerStartGame"));
+        }
+        if (hasVariant(GameType.TwoHeadedGiant) && (activeSlots.size() != 4 || data.slots.size() != 4)) {
+            return List.of(localizer.getMessage("lblTwoHeadedGiantNeedsFourPlayers"));
+        }
+        final List<String> problems = new ArrayList<>();
+        if (!isEnoughTeams(activeSlots)) {
+            problems.add(localizer.getMessage("lblNotEnoughTeams"));
+        }
+        final boolean dealt = autoGeneratedVariant() != null;
+        for (int i = 0; i < getNumberOfSlots(); i++) {
+            final LobbySlot slot = getSlot(i);
+            if (!activeSlots.contains(slot)) {
+                continue;
+            }
+            if (!slot.isReady()) {
+                problems.add(localizer.getMessage("lblPlayerIsNotReady", slot.getName()));
+            }
+            if (deckOf.apply(i) == null && !dealt) {
+                problems.add(localizer.getMessage("lblPleaseSpecifyPlayerDeck", slot.getName()));
+            }
+        }
+        if (hasVariant(GameType.Vanguard)) {
+            for (int i = 0; i < getNumberOfSlots(); i++) {
+                final Deck deck = deckOf.apply(i);
+                final CardPool avatarPool = deck == null ? null : deck.get(DeckSection.Avatar);
+                if (activeSlots.contains(getSlot(i)) && (avatarPool == null || avatarPool.countAll() == 0)) {
+                    problems.add(localizer.getMessage("lblNoSelectedVanguardAvatarForPlayer", getSlot(i).getName()));
                 }
             }
         }
+        return problems;
+    }
 
-        for (final LobbySlot slot : activeSlots) {
-            if (!slot.isReady()) {
-                SOptionPane.showMessageDialog(Localizer.getInstance().getMessage("lblPlayerIsNotReady", slot.getName()));
-                return null;
-            }
-            if (slot.getDeck() == null && autoGenerateVariant == null) {
-                SOptionPane.showMessageDialog(Localizer.getInstance().getMessage("lblPleaseSpecifyPlayerDeck", slot.getName()));
-                return null;
+    /** The seats in the order a tournament takes them: the player's first, then the player's team, then each other team's together. */
+    private List<Integer> tournamentSeats(final int you) {
+        final int yours = getSlot(you).getTeam();
+        return IntStream.range(0, getNumberOfSlots()).boxed().sorted(Comparator.comparing((Integer i) -> i != you)
+                .thenComparing(i -> getSlot(i).getTeam() != yours).thenComparingInt(i -> getSlot(i).getTeam())).collect(Collectors.toList());
+    }
+
+    /**
+     * Why this table cannot play a tournament of this structure and shape against the computer, or null. you is the player's seat;
+     * every other seat must be an AI's. A tournament plays its format without variants.
+     */
+    public String tournamentProblem(final int you, final Structure structure, final MatchShape shape) {
+        final Localizer localizer = Localizer.getInstance();
+        final GameType format = getFormatChoice() instanceof GameType type ? type : GameType.Constructed;
+        for (final GameType variant : getAppliedVariants()) {
+            if (variant != format || format.isAutoGenerated()) {
+                return localizer.getMessage("lblTourneyNoVariants");
             }
         }
+        final List<Integer> teamOf = new ArrayList<>();
+        for (int i = 0; i < getNumberOfSlots(); i++) {
+            if (i != you && getSlot(i).getType() != LobbySlotType.AI) {
+                return localizer.getMessage("lblTourneyAiSeatsOnly");
+            }
+            teamOf.add(getSlot(i).getTeam());
+        }
+        return Tournament.problem(structure, shape, teamOf);
+    }
 
-        final boolean checkLegality = FModel.getPreferences().getPrefBoolean(FPref.ENFORCE_DECK_LEGALITY);
+    /**
+     * Enters the seats in a new tournament. {@link #tournamentProblem} has checked that they can play it. you is the player's seat,
+     * and deckOf is as for startProblems.
+     */
+    public TournamentField enterTournament(final int you, final String name, final Settings settings, final IntFunction<Deck> deckOf) {
+        final List<PlayerIdentity> players = new ArrayList<>();
+        final List<Deck> decks = new ArrayList<>();
+        for (final int seat : tournamentSeats(you)) {
+            final LobbySlot slot = getSlot(seat);
+            players.add(new PlayerIdentity(slot.getName(), slot.getAvatarIndex(), slot.getSleeveIndex(), StringUtils.defaultString(slot.getAiProfile())));
+            decks.add(deckOf.apply(seat));
+        }
+        return TournamentField.enter(name, settings, players, GameType.Constructed, data.appliedVariants, getFormat(), decks);
+    }
+
+    /**
+     * The decks that break their format's rules, which startGame lets the player ignore. They are listed whether or not deck legality
+     * is enforced. The deck format, card pool and commander checks skip a seat with no deck, because
+     * startProblems reports it. deckOf is as for startProblems.
+     */
+    public List<String> legalityProblems(final IntFunction<Deck> deckOf) {
         final List<String> legalityProblems = new ArrayList<>();
+        final List<LobbySlot> activeSlots = activeSlots();
+        final Set<GameType> variantTypes = data.appliedVariants;
+        final boolean isCommanderMatch = isCommanderMatch();
+        final GameType autoGenerateVariant = autoGeneratedVariant();
 
         //Auto-generated decks don't need to be checked here
         //Commander deck replaces regular deck and is checked later
-        if (checkLegality && autoGenerateVariant == null && !isCommanderMatch) {
+        if (autoGenerateVariant == null && !isCommanderMatch) {
             final DeckFormat deckFormat = data.isLimitedMode() ? DeckFormat.Limited : GameType.Constructed.getDeckFormat();
             for (final LobbySlot slot : activeSlots) {
-                final String name = slot.getName();
-                final String errMsg = deckFormat.getDeckConformanceProblem(slot.getDeck());
+                final Deck deck = deckOf.apply(data.slots.indexOf(slot));
+                final String errMsg = deck == null ? null : deckFormat.getDeckConformanceProblem(deck);
                 if (null != errMsg) {
-                    legalityProblems.add(legalityProblemEntry(name, errMsg));
+                    legalityProblems.add(legalityProblemEntry(slot.getName(), errMsg));
                 }
             }
         }
 
         final GameFormat format = getFormat();
-        if (checkLegality && format != null && autoGenerateVariant == null && !data.isLimitedMode()) {
+        if (format != null && autoGenerateVariant == null && !data.isLimitedMode()) {
             for (final LobbySlot slot : activeSlots) {
-                final String errMsg = format.getDeckConformanceProblem(slot.getDeck());
+                final Deck deck = deckOf.apply(data.slots.indexOf(slot));
+                final String errMsg = deck == null ? null : format.getDeckConformanceProblem(deck);
                 if (errMsg != null) {
                     legalityProblems.add(legalityProblemEntry(slot.getName(),
                             Localizer.getInstance().getMessage("lblNotLegalInFormat", format.getName(), errMsg)));
                 }
             }
         }
+
+        if (variantTypes.isEmpty()) {
+            return legalityProblems;
+        }
+        final GameType baseGameType = data.isLimitedMode() ? data.getLimitedType() : GameType.Constructed;
+        for (final LobbySlot slot : activeSlots) {
+            final String name = slot.getName();
+            // A dealt deck takes its planes and schemes from the seat's own deck
+            final Deck deck = deckOf.apply(data.slots.indexOf(slot));
+            if (isCommanderMatch && deck != null) {
+                final GameType commanderGameType =
+                        variantTypes.contains(GameType.Oathbreaker) ? GameType.Oathbreaker :
+                            variantTypes.contains(GameType.TinyLeaders) ? GameType.TinyLeaders :
+                                variantTypes.contains(GameType.DuelCommander) ? GameType.DuelCommander :
+                                variantTypes.contains(GameType.Brawl) ? GameType.Brawl :
+                                    baseGameType == GameType.CommanderDraft ? GameType.CommanderDraft :
+                                        GameType.Commander;
+                final String errMsg = commanderGameType.getDeckFormat().getDeckConformanceProblem(deck);
+                if (errMsg != null) {
+                    legalityProblems.add(legalityProblemEntry(name, errMsg));
+                }
+            }
+
+            if (variantTypes.contains(GameType.ArchenemyRumble)
+                    || (variantTypes.contains(GameType.Archenemy) && slot.isArchenemy())) {
+                final String errMsg = DeckFormat.getSchemeSectionConformanceProblem(deck == null ? null : deck.get(DeckSection.Schemes));
+                if (null != errMsg) {
+                    legalityProblems.add(legalityProblemEntry(name, errMsg));
+                }
+            }
+
+            if (variantTypes.contains(GameType.Planechase)) {
+                final String errMsg = DeckFormat.getPlaneSectionConformanceProblem(deck == null ? null : deck.get(DeckSection.Planes));
+                if (null != errMsg) {
+                    legalityProblems.add(legalityProblemEntry(name, errMsg));
+                }
+            }
+        }
+        return legalityProblems;
+    }
+
+    /** Returns a runnable to start a match with the applied variants if allowed. */
+    public Runnable startGame() {
+        final List<String> problems = startProblems(i -> getSlot(i).getDeck());
+        if (!problems.isEmpty()) {
+            SOptionPane.showMessageDialog(problems.get(0));
+            return null;
+        }
+        final List<LobbySlot> activeSlots = activeSlots();
+
+        final Set<GameType> variantTypes = data.appliedVariants;
+        final GameType autoGenerateVariant = autoGeneratedVariant();
+
+        final List<String> legalityProblems = FModel.getPreferences().getPrefBoolean(FPref.ENFORCE_DECK_LEGALITY)
+                ? legalityProblems(i -> getSlot(i).getDeck()) : List.of();
+
+        final GameType baseGameType = data.isLimitedMode() ? data.getLimitedType() : GameType.Constructed;
 
         final List<RegisteredPlayer> players = new ArrayList<>();
         final Map<RegisteredPlayer, IGuiGame> guis = Maps.newHashMap();
@@ -671,21 +806,6 @@ public abstract class GameLobby implements IHasGameType {
             if (variantTypes.isEmpty()) {
                 rp = new RegisteredPlayer(deck);
             } else {
-                if (isCommanderMatch) {
-                    final GameType commanderGameType =
-                            isOathbreakerMatch ? GameType.Oathbreaker :
-                                isTinyLeadersMatch ? GameType.TinyLeaders :
-                                isDuelCommanderMatch ? GameType.DuelCommander :
-                                    isBrawlMatch ? GameType.Brawl :
-                                        GameType.Commander;
-                    if (checkLegality) {
-                        final String errMsg = commanderGameType.getDeckFormat().getDeckConformanceProblem(deck);
-                        if (errMsg != null) {
-                            legalityProblems.add(legalityProblemEntry(name, errMsg));
-                        }
-                    }
-                }
-
                 final CardPool avatarPool = deck.get(DeckSection.Avatar);
 
                 Iterable<PaperCard> schemes = null;
@@ -694,31 +814,12 @@ public abstract class GameLobby implements IHasGameType {
                 if (variantTypes.contains(GameType.ArchenemyRumble)
                         || (variantTypes.contains(GameType.Archenemy) && isArchenemy)) {
                     final CardPool schemePool = deck.get(DeckSection.Schemes);
-                    if (checkLegality) {
-                        final String errMsg = DeckFormat.getSchemeSectionConformanceProblem(schemePool);
-                        if (null != errMsg) {
-                            legalityProblems.add(legalityProblemEntry(name, errMsg));
-                        }
-                    }
                     schemes = schemePool == null ? Collections.emptyList() : schemePool.toFlatList();
                 }
 
                 if (variantTypes.contains(GameType.Planechase)) {
                     final CardPool planePool = deck.get(DeckSection.Planes);
-                    if (checkLegality) {
-                        final String errMsg = DeckFormat.getPlaneSectionConformanceProblem(planePool);
-                        if (null != errMsg) {
-                            legalityProblems.add(legalityProblemEntry(name, errMsg));
-                        }
-                    }
                     planes = planePool == null ? Collections.emptyList() : planePool.toFlatList();
-                }
-
-                if (variantTypes.contains(GameType.Vanguard)) {
-                    if (avatarPool == null || avatarPool.countAll() == 0) { //ERROR! null if avatar deselected on list
-                        SOptionPane.showMessageDialog(Localizer.getInstance().getMessage("lblNoSelectedVanguardAvatarForPlayer", name));
-                        return null;
-                    }
                 }
 
                 rp = RegisteredPlayer.forVariants(activeSlots.size(), variantTypes, deck, schemes, isArchenemy, planes, avatarPool);
@@ -738,23 +839,43 @@ public abstract class GameLobby implements IHasGameType {
         }
 
         //if above checks succeed, return runnable that can be used to finish starting game
-        final GameType baseGameType = data.isLimitedMode() ? GameType.Draft : GameType.Constructed;
         return () -> {
-            hostedMatch = GuiBase.getInterface().hostMatch();
-            hostedMatch.setOnMatchOver(this::onMatchOver);
-            hostedMatch.startMatch(baseGameType, variantTypes, players, guis);
-
-            for (final Player p : hostedMatch.getGame().getPlayers()) {
-                final LobbySlot slot = playerToSlot.get(p.getRegisteredPlayer());
-                if (p.getController() instanceof IGameController controller) {
-                    gameControllers.put(slot, controller);
-                }
-            }
-
-            hostedMatch.gameControllers = gameControllers;
-
-            onGameStarted();
+            final HostedMatch match = GuiBase.getInterface().hostMatch();
+            match.startMatch(baseGameType, variantTypes, players, guis);
+            adopt(match, playerToSlot);
         };
+    }
+
+    /** Makes a started match this lobby's, so the server finds each seat's controller and the running match through the lobby. */
+    public void adopt(final HostedMatch match, final Map<RegisteredPlayer, LobbySlot> seats) {
+        hostedMatch = match;
+        hostedMatch.setOnMatchOver(this::onMatchOver);
+
+        for (final Player p : hostedMatch.getGame().getPlayers()) {
+            final LobbySlot slot = seats.get(p.getRegisteredPlayer());
+            if (slot != null && p.getController() instanceof IGameController controller) {
+                gameControllers.put(slot, controller);
+            }
+        }
+
+        hostedMatch.gameControllers = gameControllers;
+
+        onGameStarted();
+    }
+
+    /**
+     * Starts a match that a game mode built itself, with the human player in the given seat of this lobby.
+     * It does not read the seats' decks or the lobby's variants.
+     */
+    public void startPrepared(final PreparedMatch match, final int humanSeat) {
+        startPrepared(GuiBase.getInterface().hostMatch(), match, humanSeat);
+    }
+
+    /** Starts it as a hosted match that the caller has already set hooks on. */
+    public void startPrepared(final HostedMatch started, final PreparedMatch match, final int humanSeat) {
+        final RegisteredPlayer human = match.human();
+        started.startMatch(match.rules(), match.variants(), match.players(), Map.of(human, getGui(humanSeat)), null);
+        adopt(started, Map.of(human, getSlot(humanSeat)));
     }
 
     protected void onMatchOver() {
@@ -769,7 +890,8 @@ public abstract class GameLobby implements IHasGameType {
         private final Set<GameType> appliedVariants = EnumSet.noneOf(GameType.class);
         private final List<LobbySlot> slots = Lists.newArrayList();
         private NetworkEventView eventView;
-        private boolean limitedMode;
+        /** The game type a Limited match starts with, or null in Constructed mode. */
+        private GameType limitedType;
         private String activeEventId;
         private boolean activeConformance;
         private int maximumCommanderBracket = 5; // mirrors DECKGEN_MAXIMUM_COMMANDER_BRACKET default (off)
@@ -791,10 +913,13 @@ public abstract class GameLobby implements IHasGameType {
             this.eventView = view;
         }
         public boolean isLimitedMode() {
-            return limitedMode;
+            return limitedType != null;
         }
-        public void setLimitedMode(final boolean limited) {
-            this.limitedMode = limited;
+        public GameType getLimitedType() {
+            return limitedType;
+        }
+        public void setLimitedType(final GameType type) {
+            this.limitedType = type;
         }
         public String getActiveEventId() {
             return activeEventId;

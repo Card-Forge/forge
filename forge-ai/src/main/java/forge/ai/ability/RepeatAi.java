@@ -18,10 +18,10 @@ public class RepeatAi extends SpellAbilityAi {
 
     @Override
     protected AiAbilityDecision canPlay(Player ai, SpellAbility sa) {
-        final Player opp = AiAttackController.choosePreferredDefenderPlayer(ai);
         String logic = sa.getParamOrDefault("AILogic", "");
 
         if (sa.usesTargeting()) {
+            final Player opp = AiAttackController.choosePreferredDefenderPlayer(ai);
             if (!sa.canTarget(opp)) {
                 return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
             }

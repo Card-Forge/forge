@@ -1,6 +1,13 @@
 [metadata]
 Name=Entropic Uprising [C16] [2016]
 Set=C16
+Description=Yidris, Maelstrom Wielder harness raw chaotic energy to obliterate his foes, channeling the Maelstrom at Alara's center. He cares little for longterm plans, preferring to unleash bursts of devastation upon anything in his path.
+Image=entropic_uprising.png
+[shop]
+WinsToUnlock=0
+Credits=5000
+MinDifficulty=0
+MaxDifficulty=5
 [Commander]
 1 Yidris, Maelstrom Wielder+|C16
 [Main]

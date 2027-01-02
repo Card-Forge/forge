@@ -20,6 +20,9 @@ import forge.gamemodes.rogue.flow.RogueDecisions.SanctumOffer;
 import forge.gamemodes.rogue.flow.RogueDecisions.SanctumOption;
 import forge.gamemodes.rogue.npc.NPC;
 import forge.gamemodes.rogue.npc.NPCContext;
+import forge.gui.FThreads;
+import forge.sound.SoundEffectType;
+import forge.sound.SoundSystem;
 import forge.util.Localizer;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -56,23 +59,32 @@ final class RogueNodeQuestions {
         return run == null ? null : () -> run;
     }
 
+    private static void playChoiceSound() {
+        FThreads.invokeInEdtLater(() -> SoundSystem.instance.play(SoundEffectType.Token, SoundEffectType.Token.isSynced()));
+    }
+
     static Pick<RogueEvent.EventChoice> event(RogueEvent event, RogueRun run, ChoiceRerollContext rerolls) {
-        return RogueQuestion.ask(q -> {
+        Pick<RogueEvent.EventChoice> pick = RogueQuestion.ask(q -> {
             List<RogueChoiceList.Choice> choices = new ArrayList<>();
             for (RogueEvent.EventChoice choice : event.getChoices()) {
                 String reason = choice.effect().isChoiceAvailable(run) ? null : choice.effect().getUnavailableReason(run);
                 choices.add(new RogueChoiceList.Choice(choice.label(), choice.effect().getRawDescription(),
                     choice.effect().isChoiceAvailable(run) ? null : reason == null ? "" : reason,
-                    choice.effect().getEffectCardReference()));
+                    choice.effect().getEffectCardReference(), null));
             }
             List<RogueButton> buttons = new ArrayList<>(List.of(viewMap(event.getDisplayName()), viewDeck(run)));
             if (rerolls.remainingRerolls > 0) {
                 buttons.add(reroll(rerolls.remainingRerolls, () -> q.answer(new Pick<>(true, null))));
             }
             RogueChoiceList list = new RogueChoiceList(choices, 0, i -> q.answer(new Pick<>(false, event.getChoices().get(i))));
+            SoundSystem.instance.play(SoundEffectType.Sorcery, SoundEffectType.Sorcery.isSynced());
             return new RogueSceneScreen(runOf(run), "title_bg", event.getDisplayName(), event.getRawDescription(),
                 RogueSceneScreen.building(240, 272, 16), list, buttons);
         });
+        if (!pick.reroll()) {
+            playChoiceSound();
+        }
+        return pick;
     }
 
     /** A story is a context with no choices; its pages are shown one by one. */
@@ -83,12 +95,13 @@ final class RogueNodeQuestions {
             boolean last = i == pages.size() - 1;
             String page = pages.get(i) == null ? "" : pages.get(i);
             if (last && !choices.isEmpty()) {
-                return RogueQuestion.ask(q -> {
+                Pick<NPCEffect> pick = RogueQuestion.ask(q -> {
                     List<RogueChoiceList.Choice> list = new ArrayList<>();
                     for (NPCContext.NPCChoice choice : choices) {
                         NPCEffect effect = choice.npcEffect();
                         list.add(new RogueChoiceList.Choice(choice.label(), effect == null ? "" : effect.getRawDescription(), null,
-                            effect == null ? null : effect.getEffectCardReference()));
+                            effect == null ? null : effect.getEffectCardReference(),
+                            effect == null ? null : effect.getPreviewReferences()));
                     }
                     List<RogueButton> buttons = new ArrayList<>();
                     if (rerolls.remainingRerolls > 0) {
@@ -98,6 +111,10 @@ final class RogueNodeQuestions {
                         RogueSceneScreen.face(context.avatarIndex()),
                         new RogueChoiceList(list, 46, index -> q.answer(new Pick<>(false, choices.get(index).npcEffect()))), buttons);
                 });
+                if (!pick.reroll()) {
+                    playChoiceSound();
+                }
+                return pick;
             }
             int answer = RogueQuestion.ask(q -> {
                 List<RogueButton> buttons = new ArrayList<>();
@@ -118,7 +135,7 @@ final class RogueNodeQuestions {
 
     static Pick<ChestEffect> chest(List<ChestEffect> loot, RogueRun run, ChoiceRerollContext rerolls) {
         Localizer localizer = Localizer.getInstance();
-        return RogueQuestion.ask(q -> {
+        Pick<ChestEffect> pick = RogueQuestion.ask(q -> {
             String title = localizer.getMessage("lblRogueChooseYourLoot");
             List<RogueButton> buttons = new ArrayList<>(List.of(viewMap(title), viewDeck(run)));
             if (rerolls.remainingRerolls > 0) {
@@ -128,20 +145,25 @@ final class RogueNodeQuestions {
                 () -> q.answer(new Pick<>(false, null))));
             return new RogueChestScreen(runOf(run), title, loot, effect -> q.answer(new Pick<>(false, effect)), buttons);
         });
+        if (!pick.reroll()) {
+            playChoiceSound();
+        }
+        return pick;
     }
 
     static SanctumAnswer sanctum(SanctumOffer offer, RogueRun run) {
         Localizer localizer = Localizer.getInstance();
         List<SanctumOption> options = offer.options();
-        return RogueQuestion.ask(q -> {
+        SanctumAnswer choice = RogueQuestion.ask(q -> {
             List<RogueChoiceList.Choice> choices = new ArrayList<>();
             for (SanctumOption option : options) {
                 String reason = option.disabledReason() == null ? "" : option.disabledReason();
-                choices.add(new RogueChoiceList.Choice(option.label(), option.description(), option.enabled() ? null : reason, null));
+                choices.add(new RogueChoiceList.Choice(option.label(), option.description(), option.enabled() ? null : reason, null, null));
             }
             String title = localizer.getMessage("lblRogueSanctum");
             List<RogueButton> buttons = List.of(viewMap(title), viewDeck(run), new RogueButton(localizer.getMessage("lblSkip"), null,
                 RogueButton.State.NORMAL, () -> q.answer(new SanctumAnswer(RogueDecisions.SanctumAction.SKIP, null))));
+            SoundSystem.instance.play(SoundEffectType.Enchantment, SoundEffectType.Enchantment.isSynced());
             return new RogueSceneScreen(runOf(run), "tavern", title, localizer.getMessage("lblRogueChooseAction"),
                 RogueSceneScreen.building(160, 240, 32), new RogueChoiceList(choices, 46, i -> {
                     SanctumAnswer answer = options.get(i).answer();
@@ -150,6 +172,10 @@ final class RogueNodeQuestions {
                     }
                 }), buttons);
         });
+        if (choice.action() != RogueDecisions.SanctumAction.SKIP) {
+            playChoiceSound();
+        }
+        return choice;
     }
 
     private static String nameOf(Object item) {
@@ -171,7 +197,7 @@ final class RogueNodeQuestions {
             for (T item : all) {
                 RogueEffect effect = item instanceof RogueEffect e ? e : null;
                 choices.add(new RogueChoiceList.Choice(nameOf(item), effect == null ? "" : effect.getRawDescription(), null,
-                    effect == null ? null : effect.getEffectCardReference()));
+                    effect == null ? null : effect.getEffectCardReference(), null));
             }
             RogueButton[] okHolder = new RogueButton[1];
             Runnable update = () -> {
@@ -210,13 +236,13 @@ final class RogueNodeQuestions {
         RogueDecisions.Heading heading = RogueDecisions.planeboundEffects(wrathful, cursed);
         List<RogueChoiceList.Choice> lines = new ArrayList<>();
         for (WrathfulEffect effect : wrathful) {
-            lines.add(new RogueChoiceList.Choice(effect.getDisplayName(), effect.getRawDescription(), null, effect.getEffectCardReference()));
+            lines.add(new RogueChoiceList.Choice(effect.getDisplayName(), effect.getRawDescription(), null, effect.getEffectCardReference(), null));
         }
         for (CursedEffect effect : cursed) {
-            lines.add(new RogueChoiceList.Choice(effect.getDisplayName(), effect.getRawDescription(), null, effect.getEffectCardReference()));
+            lines.add(new RogueChoiceList.Choice(effect.getDisplayName(), effect.getRawDescription(), null, effect.getEffectCardReference(), null));
         }
         RogueQuestion.<Integer>ask(q -> new RogueSceneScreen(runOf(run), "title_bg", heading.title(), heading.text(),
-            RogueSceneScreen.building(304, 288, 16), new RogueChoiceList(lines, 0, i -> { }),
+            RogueSceneScreen.building(304, 288, 16), new RogueChoiceList(lines, 0, i -> { }, i -> false),
             List.of(new RogueButton(Localizer.getInstance().getMessage("lblOK"), null, RogueButton.State.MAIN, () -> q.answer(CONTINUE)))));
     }
 

@@ -1,11 +1,7 @@
 package forge.screens.quest;
 
-import java.io.File;
-import java.io.FilenameFilter;
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -23,7 +19,6 @@ import forge.gamemodes.quest.QuestUtil;
 import forge.gamemodes.quest.data.DeckConstructionRules;
 import forge.gamemodes.quest.data.QuestData;
 import forge.gamemodes.quest.data.QuestPreferences.QPref;
-import forge.gamemodes.quest.io.QuestDataIO;
 import forge.gui.FThreads;
 import forge.gui.util.SOptionPane;
 import forge.localinstance.properties.ForgeConstants;
@@ -73,22 +68,9 @@ public class LoadQuestScreen extends LaunchScreen {
         revalidate();
 
         FThreads.invokeInBackgroundThread(() -> {
-            final File dirQuests = new File(ForgeConstants.QUEST_SAVE_DIR);
             final QuestController qc = FModel.getQuest();
 
-            // Iterate over files and load quest data for each.
-            FilenameFilter takeDatFiles = (dir, name) -> name.endsWith(".dat");
-            File[] arrFiles = dirQuests.listFiles(takeDatFiles);
-            Map<String, QuestData> arrQuests = new HashMap<>();
-            for (File f : arrFiles) {
-                try {
-                    arrQuests.put(f.getName(), QuestDataIO.loadData(f));
-                } catch (IOException e) {
-                    System.err.printf("Failed to load quest '%s'%n", f.getName());
-                    // Failed to load last quest, don't continue with quest loading stuff
-                    return;
-                }
-            }
+            final Map<String, QuestData> arrQuests = qc.readSaves();
 
             // Populate list with available quest data.
             lstQuests.setQuests(new ArrayList<>(arrQuests.values()));
@@ -165,8 +147,7 @@ public class LoadQuestScreen extends LaunchScreen {
         QuestData quest = lstQuests.getSelectedQuest();
         if (quest == null) { return; }
 
-        FModel.getQuestPreferences().setPref(QPref.CURRENT_QUEST, quest.getName() + ".dat");
-        FModel.getQuestPreferences().save();
+        quest.setAsCurrent();
         QuestMenu.launchQuestMode(LaunchReason.LoadQuest,quest.deckConstructionRules == DeckConstructionRules.Commander);
     }
 
@@ -183,20 +164,9 @@ public class LoadQuestScreen extends LaunchScreen {
                 questName = QuestUtil.cleanString(questName);
                 if (questName.equals(oldQuestName)) { return; } //quit if chose same name
 
-                if (questName.isEmpty()) {
-                    SOptionPane.showMessageDialog(Forge.getLocalizer().getMessage("lblQuestNameEmpty"));
-                    continue;
-                }
-
-                boolean exists = false;
-                for (QuestData questData : lstQuests) {
-                    if (questData.getName().equalsIgnoreCase(questName)) {
-                        exists = true;
-                        break;
-                    }
-                }
-                if (exists) {
-                    SOptionPane.showMessageDialog(Forge.getLocalizer().getMessage("lblQuestExists"));
+                String problem = QuestUtil.getNameProblem(questName);
+                if (problem != null) {
+                    SOptionPane.showMessageDialog(problem);
                     continue;
                 }
                 break;
@@ -217,9 +187,7 @@ public class LoadQuestScreen extends LaunchScreen {
             }
 
             FThreads.invokeInEdtLater(() -> {
-                new File(ForgeConstants.QUEST_SAVE_DIR, quest.getName() + ".dat").delete();
-                new File(ForgeConstants.QUEST_SAVE_DIR, quest.getName() + ".dat.bak").delete();
-
+                quest.delete();
                 lstQuests.removeQuest(quest);
                 updateEnabledButtons();
             });

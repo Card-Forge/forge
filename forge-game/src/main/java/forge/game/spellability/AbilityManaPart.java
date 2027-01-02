@@ -141,6 +141,21 @@ public class AbilityManaPart implements java.io.Serializable {
         // Do we need to copy over last mana produced somehow? Its kinda gross
     }
 
+    // a copy for a copy of the game: all the original has, the restrictions added while playing included
+    public AbilityManaPart copyForGameCopy(final Card newSource) {
+        return copyForGameCopy(newSource, null);
+    }
+
+    // the holder is the ability that made the mana, when the copy has its counterpart: the trigger when the mana is spent
+    // reads its SVars and takes it as its spawning ability. Without one the card is the holder.
+    public AbilityManaPart copyForGameCopy(final Card newSource, final SpellAbility newSourceSA) {
+        final AbilityManaPart result = new AbilityManaPart(newSource, this);
+        result.extraManaRestrictions = extraManaRestrictions;
+        result.lastExpressChoice = lastExpressChoice;
+        result.sVarHolder = newSourceSA != null ? newSourceSA : newSource;
+        return result;
+    }
+
     /**
      * <p>
      * produceMana.
@@ -334,6 +349,23 @@ public class AbilityManaPart implements java.io.Serializable {
         }
     }
 
+    // the name of the trigger SVar and the script it holds, what happens when the mana is spent
+    public String getTriggersWhenSpentName() {
+        return triggersWhenSpent;
+    }
+
+    public String getTriggerWhenSpentScript() {
+        return triggersWhenSpent == null || sVarHolder == null ? "" : sVarHolder.getSVar(triggersWhenSpent);
+    }
+
+    public String getCannotCounterSpell() {
+        return cannotCounterSpell;
+    }
+
+    public String getAddsCounters() {
+        return addsCounters;
+    }
+
     public boolean getTriggersWhenSpent() {
         return this.triggersWhenSpent != null;
     }
@@ -477,14 +509,8 @@ public class AbilityManaPart implements java.io.Serializable {
         }
         for (String restriction : this.manaRestrictions.split(",")) {
             if (restriction.equals("CantPayGenericCosts")) {
-                if (shard.isGeneric()) {
-                    if (shard.isOr2Generic() && shard.isColor(color)) {
-                        continue;
-                    } else {
-                        return false;
-                    }
-                } else {
-                    continue;
+                if (shard.isGeneric() && (!shard.isOr2Generic() || !shard.isColor(color))) {
+                    return false;
                 }
             }
         }

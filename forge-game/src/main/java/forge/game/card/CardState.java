@@ -723,6 +723,11 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
         return triggers.add(t);
     }
 
+    // most cards have no such ability, so the empty case allocates nothing
+    private static <T> FCollectionView<T> viewOf(final FCollection<T> cached) {
+        return cached.isEmpty() ? FCollection.getEmpty() : cached.shareCopy();
+    }
+
     /**
      * The merged static abilities are cached and re-validated on every read: the cache is only reused
      * while all of its inputs are unchanged, so no caller has to invalidate anything. Inputs:
@@ -756,14 +761,14 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
                 && cache.keywords == keywords && cache.removeIntrinsic == removeIntrinsic
                 && cache.ownVersion == ownVersion
                 && cache.leftVersion == leftVersion && cache.rightVersion == rightVersion) {
-            return cache.value.shareCopy();
+            return viewOf(cache.value);
         }
 
         // the stamps above were taken before building, so a change during the build is caught on the next read
         final FCollection<StaticAbility> result = buildStaticAbilities();
         staticCache = new StaticAbilitiesCache(result, traits, traitsByText, keywords, removeIntrinsic,
                 ownVersion, leftVersion, rightVersion);
-        return result.shareCopy();
+        return viewOf(result);
     }
 
     /**
@@ -809,6 +814,17 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
             this.rightVersion = rightVersion;
         }
     }
+    // the statics of this state itself, without those that trait changes of the card add
+    public final FCollectionView<StaticAbility> getOwnStaticAbilities() {
+        return staticAbilities;
+    }
+    public final FCollectionView<Trigger> getOwnTriggers() {
+        return triggers;
+    }
+    public final FCollectionView<ReplacementEffect> getOwnReplacementEffects() {
+        return replacementEffects;
+    }
+
     public final boolean addStaticAbility(StaticAbility stab) {
         final boolean changed = staticAbilities.add(stab);
         staticAbilitiesVersion++;
@@ -853,7 +869,7 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
                 && cache.keywords == keywords && cache.flags == flags
                 && cache.ownVersion == ownVersion
                 && cache.leftVersion == leftVersion && cache.rightVersion == rightVersion) {
-            return cache.value.shareCopy();
+            return viewOf(cache.value);
         }
 
         // the stamps above were taken before building, so a change during the build is caught on the next read
@@ -865,7 +881,7 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
         } else {
             replacementCacheNoRules = fresh;
         }
-        return result.shareCopy();
+        return viewOf(result);
     }
 
     /** Same as staticAbilitiesStamp(), for the replacement effect list. */

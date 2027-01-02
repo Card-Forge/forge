@@ -32,12 +32,14 @@ public class PointOfInterestMap implements SaveFileContent {
 
 
 
-    public void add(PointOfInterest obj) {
+    /** Returns false, storing nothing, when the point lies outside the chunk grid. */
+    public boolean add(PointOfInterest obj) {
         int chunkX = (int) ((obj.position.x / tileSize) / chunkSize);
         int chunkY = (int) ((obj.position.y / tileSize) / chunkSize);
         if (chunkX >= numberOfChunksX || chunkY >= numberOfChunksY || chunkX < 0 || chunkY < 0)
-            return;
+            return false;
         mapObjects[chunkX][chunkY].add(obj);
+        return true;
     }
     public PointOfInterest findPointsOfInterest(String name) {
         for(List<PointOfInterest>[] poiList1:mapObjects)

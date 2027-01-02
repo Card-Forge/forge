@@ -1,4 +1,5 @@
 Name:Henzie Trait - Henzie's Tomb
 ManaCost:no cost
 Types:Trait
+Text:Start each match with an Ancient Tomb on the battlefield.
 Oracle:Start each match with an Ancient Tomb on the battlefield.

@@ -77,6 +77,11 @@ public final class DeckManager extends ItemManager<DeckProxy> implements IHasGam
         }
     }
 
+    @Override
+    public GameFormat getFormat() {
+        return requiredFormat;
+    }
+
     /** Sets the Format filter to the format, or clears it when it is null. Restoring or resetting the filters keeps it. */
     public void setRequiredFormat(final GameFormat format) {
         if (format == requiredFormat) { return; }
@@ -184,7 +189,7 @@ public final class DeckManager extends ItemManager<DeckProxy> implements IHasGam
                 y += IMAGE_SIZE + FList.PADDING + CardRenderer.SET_BOX_MARGIN;
 
                 String set = "";
-                if (deck != null & deck.getEdition() != null)
+                if (deck != null && deck.getEdition() != null)
                 {
                     set = deck.getEdition().getCode();
                 }

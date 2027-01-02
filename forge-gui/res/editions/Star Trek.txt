@@ -6,6 +6,7 @@ Type=Expansion
 Tags=UniversesBeyond
 ScryfallCode=TRK
 #https://magic.wizards.com/en/news/feature/collecting-star-trek
+BoosterCovers=3
 BoosterSlots=Common,Common-SDS,Common-Klingon,Uncommon,RareMythic,Land,Wildcard,WildcardFoil,EchoedPair
 Booster=5 Common, 1 Common-SDS, 1 Common-Klingon, 3 Uncommon, 1 RareMythic, 1 Wildcard, 1 WildcardFoil+, 1 Land
 Prerelease=6 Boosters, 1 RareMythic+

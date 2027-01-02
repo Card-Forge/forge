@@ -35,8 +35,8 @@
                             <goal>timestamp-property</goal>
                         </goals>
                         <configuration>
-                            <name>month.date</name>
-                            <pattern>MM.dd</pattern>
+                            <name>build.date</name>
+                            <pattern>yyyy.MM.dd</pattern>
                         </configuration>
                     </execution>
                     <execution>
@@ -49,7 +49,7 @@
                             <name>snapshot-version</name>
                             <value>${revision}</value>
                             <regex>-SNAPSHOT</regex>
-                            <replacement>-SNAPSHOT-${month.date}</replacement>
+                            <replacement>-SNAPSHOT-${build.date}</replacement>
                             <failIfNoMatch>false</failIfNoMatch>
                         </configuration>
                     </execution>
@@ -428,6 +428,11 @@ try {
         <dependency>
             <groupId>com.twelvemonkeys.imageio</groupId>
             <artifactId>imageio-jpeg</artifactId>
+            <version>3.12.0</version>
+        </dependency>
+        <dependency>
+            <groupId>com.twelvemonkeys.imageio</groupId>
+            <artifactId>imageio-webp</artifactId>
             <version>3.12.0</version>
         </dependency>
     </dependencies>

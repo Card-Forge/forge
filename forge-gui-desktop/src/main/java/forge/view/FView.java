@@ -168,12 +168,12 @@ public enum FView {
 			}
 
 			final List<File> resDirs = new ArrayList<>();
-			for (final String resDir : Lists.newArrayList("decks", "gauntlet", "layouts", "pics", "preferences", "quest/data")) {
+			for (final String resDir : Lists.newArrayList("decks", "layouts", "pics", "preferences", "quest/data")) {
 				resDirs.add(new File("res", resDir));
 			}
 
 			final Set<File> doNotDeleteDirs = new HashSet<>();
-			for (final String dir : Lists.newArrayList("decks", "decks/constructed", "decks/draft", "decks/plane", "decks/scheme", "decks/sealed", "gauntlet", "layouts", "pics", "preferences", "quest/data")) {
+			for (final String dir : Lists.newArrayList("decks", "decks/constructed", "decks/draft", "decks/plane", "decks/scheme", "decks/sealed", "layouts", "pics", "preferences", "quest/data")) {
 				doNotDeleteDirs.add(new File("res", dir));
 			}
 
@@ -254,6 +254,7 @@ public enum FView {
 		//start background music
 		SoundSystem.instance.setBackgroundMusic(MusicPlaylist.MENUS);
 
+		StartupPuzzle.startIfPending();
 	}
 
 	// will populate remainingFiles with remaining files if not null, returns whether any files have

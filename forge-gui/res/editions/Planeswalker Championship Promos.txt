@@ -53,3 +53,5 @@ ScryfallCode=PWCS
 2026-4 R Twitching Doll @Tomoyuki Mizufune
 2026-5 R Voice of Victory @tokiwata
 2026-6 R Strategic Betrayal @Amayagido
+2027-1 R Seam Rip @Tadahiko Kawaguchi
+2027-2 R Consult the Star Charts @Makoron

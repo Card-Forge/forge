@@ -20,13 +20,18 @@ package forge.model;
 import forge.deck.Deck;
 import forge.deck.DeckGroup;
 import forge.deck.io.DeckGroupSerializer;
+import forge.deck.io.DeckSerializer;
 import forge.deck.io.DeckStorage;
+import forge.gamemodes.quest.QuestController;
+import forge.item.PreconDeck;
 import forge.localinstance.properties.ForgeConstants;
 import forge.util.storage.IStorage;
 import forge.util.storage.StorageBase;
 import forge.util.storage.StorageImmediatelySerialized;
 
 import java.io.File;
+import java.util.Map;
+import java.util.TreeMap;
 
 /**
  * Holds editable maps of decks saved to disk. Adding or removing items to(from)
@@ -88,8 +93,20 @@ public class CardCollections {
 
     public final IStorage<Deck> getCubes() {
         if (cube == null) {
-            cube = new StorageImmediatelySerialized<>("Cubes",
-                    new DeckStorage(new File(ForgeConstants.DECK_CUBE_DIR), ForgeConstants.RES_DIR));
+            final Map<String, Deck> cubes = new DeckStorage(new File(ForgeConstants.DECK_CUBE_DIR), ForgeConstants.RES_DIR).readAll();
+            final File[] userCubes = new File(ForgeConstants.USER_CUSTOM_CUBE_DIR).listFiles(DeckStorage.DCK_FILE_FILTER);
+            if (userCubes != null) {
+                for (final File file : userCubes) {
+                    try {
+                        final Deck deck = DeckSerializer.fromFile(file);
+                        cubes.put(deck.getName(), deck);
+                    } catch (final RuntimeException ex) {
+                        System.err.println("Could not load " + file.getPath());
+                        ex.printStackTrace();
+                    }
+                }
+            }
+            cube = new StorageBase<>("Cubes", ForgeConstants.DECK_CUBE_DIR, cubes);
         }
         return cube;
     }
@@ -130,8 +147,13 @@ public class CardCollections {
     public IStorage<Deck> getCommanderPrecons() {
         if (commanderPrecons == null) {
             // Read-only: these ship with Forge, and saving one (a sleeve change, say) would rewrite the file in res
-            commanderPrecons = new StorageBase<>("Commander Precon decks",
-                    new DeckStorage(new File(ForgeConstants.COMMANDER_PRECON_DIR), ForgeConstants.QUEST_PRECON_DIR));
+            // The quest shop reads the same folder, so take the decks it built for us instead of reading it twice
+            final Map<String, Deck> decks = new TreeMap<>();
+            final IStorage<PreconDeck> precons = QuestController.getCommanderPrecons();
+            for (final String key : precons.getItemNames()) {
+                decks.put(key, QuestController.getCommanderPreconSelectorDeck(precons.get(key)));
+            }
+            commanderPrecons = new StorageBase<>("Commander Precon decks", ForgeConstants.COMMANDER_PRECON_DIR, decks);
         }
         return commanderPrecons;
     }

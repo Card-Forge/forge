@@ -5,7 +5,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
-import forge.game.event.GameEventRandomLog;
+import forge.game.event.GameEventAddLog;
 import forge.util.Lang;
 import org.apache.commons.lang3.StringUtils;
 
@@ -15,6 +15,7 @@ import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 
 import forge.game.Game;
+import forge.game.GameLogEntryType;
 import forge.game.ability.AbilityKey;
 import forge.game.ability.AbilityUtils;
 import forge.game.ability.SpellAbilityEffect;
@@ -121,7 +122,7 @@ public class VoteEffect extends SpellAbilityEffect {
         if (secret) {
             game.getAction().notifyOfValue(sa, host, voteResult, null);
         }
-        game.fireEvent(new GameEventRandomLog(voteResult));
+        game.fireEvent(new GameEventAddLog(GameLogEntryType.STACK_RESOLVE, voteResult));
 
         final Map<AbilityKey, Object> runParams = AbilityKey.newMap();
         runParams.put(AbilityKey.AllVotes, votes);

@@ -15,6 +15,7 @@ import forge.game.GameLogEntry;
 import forge.game.GameLogEntryType;
 import forge.game.GameType;
 import forge.game.GameView;
+import forge.gamemodes.gauntlet.GauntletRun;
 import forge.gamemodes.tutorial.HowToPlay;
 import forge.gui.FThreads;
 import forge.gui.interfaces.IWinLoseView;
@@ -24,7 +25,6 @@ import forge.item.PaperCard;
 import forge.localinstance.skin.FSkinProp;
 import forge.menu.FMagnifyView;
 import forge.screens.match.MatchController;
-import forge.model.FModel;
 import forge.toolbox.FButton;
 import forge.toolbox.FContainer;
 import forge.toolbox.FDisplayObject;
@@ -119,7 +119,7 @@ public class ViewWinLose extends FOverlay implements IWinLoseView<FButton> {
             control = new AdventureWinLose(this, game0);
             break;
         case Draft, CommanderDraft, Sealed:
-            if (!FModel.getLimitedMatch().isGauntletRound(game0)) {
+            if (!GauntletRun.isRound(game0)) {
                 break;
             }
             control = new LimitedWinLose(this, game0);

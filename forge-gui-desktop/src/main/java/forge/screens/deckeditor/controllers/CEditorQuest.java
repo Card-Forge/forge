@@ -219,7 +219,7 @@ public final class CEditorQuest extends CDeckEditor<Deck> {
 
         for (final Entry<PaperCard, Integer> itemEntry : selected) {
             // the card: itemEntry.getKey()
-            questData.SetRating(itemEntry.getKey().getName(), itemEntry.getKey().getEdition(), n);
+            questData.setRating(itemEntry.getKey().getName(), itemEntry.getKey().getEdition(), n);
         }
     }
 

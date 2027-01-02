@@ -31,7 +31,8 @@ public class ReadDraftRankings {
     } // setup()
 
     public ReadDraftRankings(String customFile) {
-        this.draftRankings = this.readFile(FileUtil.readFile(ForgeConstants.DRAFT_DIR + customFile));
+        final File userFile = new File(ForgeConstants.USER_CUSTOM_DRAFT_DIR, customFile);
+        this.draftRankings = this.readFile(FileUtil.readFile(userFile.isFile() ? userFile : new File(ForgeConstants.DRAFT_DIR, customFile)));
     }
 
     private Map<String, Map<String, Double>> readRankingFolder() {

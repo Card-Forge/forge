@@ -61,9 +61,10 @@ import java.util.function.Predicate;
  * 
  *  "cube" uses a previously defined custom sealed deck
  *  deck cube as the cardpool for this booster. The cube
- *  definition file must be in res/sealed/ and have a
+ *  definition file must be in res/sealed/ or the user
+ *  directory's custom/sealed/, and have a
  *  ".sealed" extension. The related .dck file must be
- *  in the res/decks/cube directory.
+ *  in the matching cube directory.
  *  "B" is the name of the cube definition file without
  *  the ".sealed" extension, e.g. "juzamjedi".
  *  "C" is the name that is displayed for this meta-booster
@@ -195,7 +196,9 @@ public class MetaSet {
                     throw new RuntimeException("GenerateSealed : not a folder -- " + dFolder.getAbsolutePath());
                 }
 
-                List<String> dfData = FileUtil.readFile(ForgeConstants.SEALED_DIR + data + SealedCardPoolGenerator.FILE_EXT);
+                final String fileName = data + SealedCardPoolGenerator.FILE_EXT;
+                final File userFile = new File(ForgeConstants.USER_CUSTOM_SEALED_DIR, fileName);
+                List<String> dfData = FileUtil.readFile(userFile.isFile() ? userFile : new File(dFolder, fileName));
                 final CustomLimited myCube = CustomLimited.parse(dfData, FModel.getDecks().getCubes());
 
                 SealedTemplate fnPick = myCube.getSealedProductTemplate();

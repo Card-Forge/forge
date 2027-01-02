@@ -66,6 +66,10 @@ public class SpellAbilityPicker {
                 continue;
             }
             sa.setActivatingPlayer(player);
+            // a failed cast is no candidate; a plan that refers to it no longer matches this list and is made again
+            if (player.getController() instanceof PlayerControllerAi pc && pc.getAi().isFailedCast(sa)) {
+                continue;
+            }
 
             AiPlayDecision opinion = canPlayAndPayForSim(sa);
             // print("  " + opinion + ": " + sa);
@@ -327,7 +331,7 @@ public class SpellAbilityPicker {
     }
 
     private AiPlayDecision canPlayAndPayForSim(final SpellAbility sa) {
-        if (!sa.checkRestrictions(sa.getHostCard(), player)) {
+        if (!ComputerUtilAbility.checkRestrictions(sa, player)) {
             return AiPlayDecision.CantPlaySa;
         }
         if (ComputerUtilAbility.shouldWaitForUginLabyrinthReturn(player, sa)) {

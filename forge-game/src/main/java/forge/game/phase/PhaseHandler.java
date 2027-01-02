@@ -670,6 +670,7 @@ public class PhaseHandler implements IHasForgeLog {
                             for (Card c : untapFromCancel) {
                                 c.setTapped(false);
                             }
+                            game.fireEvent(new GameEventCardStatsChanged(untapFromCancel));
                             // might have been sacrificed while paying
                             combat.removeAbsentCombatants();
                             combat.initConstraints();
@@ -1233,6 +1234,7 @@ public class PhaseHandler implements IHasForgeLog {
                 if (acted) {
                     // all opponents have to pass before stack is allowed to resolve; a team keeps priority (CR 805.5)
                     setPriority(teamLead(pPlayerPriority));
+                    updatePriorityForView();
                 }
                 // Don't copy last state if we're in the middle of rolling back a spell...
                 if (!rollback) {
@@ -1298,10 +1300,13 @@ public class PhaseHandler implements IHasForgeLog {
         if (game.getAge() == GameStage.RestartedByKarn) {
             setPhase(null);
             game.updatePhaseForView();
-            game.fireEvent(new GameEventGameRestarted(PlayerView.get(playerTurn)));
             return;
         }
 
+        updatePriorityForView();
+    }
+
+    private void updatePriorityForView() {
         for (final Player p : game.getPlayers()) {
             p.setHasPriority(getPriorityPlayer() == p);
         }

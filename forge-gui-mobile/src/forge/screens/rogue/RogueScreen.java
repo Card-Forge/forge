@@ -17,7 +17,7 @@ import java.util.function.Supplier;
 
 /**
  * A full-width Rogue Commander screen with its buttons at the bottom. Upright, the buttons stand in rows and a run
- * screen's run bar sits directly above them. Sideways, every button stands in one row, a run screen's menu button
+ * screen's run bar sits directly above them. Sideways, buttons normally stand in one row, a run screen's menu button
  * first.
  */
 public abstract class RogueScreen extends FScreen {
@@ -68,11 +68,17 @@ public abstract class RogueScreen extends FScreen {
         return row;
     }
 
+    /** Keeps separate button rows sideways when the screen needs its full navigation. */
+    protected boolean stackButtonsInLandscape() {
+        return false;
+    }
+
     protected abstract void layoutBody(float x, float y, float w, float h);
 
     /**
      * Sideways, a screen that places its own buttons, the run menu's among them, does so here and returns true; it then
-     * lays out its body too, and may show the run bar, compact, where it likes. menu and bar are null outside a run.
+     * lays out its body too, and may show the run bar, compact, where it likes. The menu is null if it has no items,
+     * and both menu and bar are null outside a run.
      */
     protected boolean layoutSideways(float width, float height, RogueButton menu, RogueRunBar bar) {
         return false;
@@ -147,6 +153,8 @@ public abstract class RogueScreen extends FScreen {
         }
         RogueScreen left = from;
         if (left == null) {
+            // A skipped animation frame can leave the touch area at the last slide offset.
+            screenPos.setPosition(0, 0);
             super.draw(g);
             return;
         }
@@ -324,18 +332,19 @@ public abstract class RogueScreen extends FScreen {
     @Override
     protected void doLayout(float startY, float width, float height) {
         float u = RogueLook.unit();
-        if (Forge.isLandscapeMode()) {
+        if (Forge.isLandscapeMode() && !stackButtonsInLandscape()) {
+            RogueButton visibleMenu = menuButton != null && !menuItems().isEmpty() ? menuButton : null;
             if (menuButton != null) {
-                menuButton.setVisible(true);
+                menuButton.setVisible(visibleMenu != null);
                 runBar.setVisible(false);
             }
-            if (layoutSideways(width, height, menuButton, runBar)) {
+            if (layoutSideways(width, height, visibleMenu, runBar)) {
                 chromeTop = height;
                 return;
             }
             List<RogueButton> row = new ArrayList<>();
-            if (menuButton != null) {
-                row.add(menuButton);
+            if (visibleMenu != null) {
+                row.add(visibleMenu);
             }
             row.addAll(wideRow());
             float total = 0;

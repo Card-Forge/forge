@@ -6,6 +6,7 @@ import forge.card.ColorSet;
 import forge.deck.CardPool;
 import forge.deck.Deck;
 import forge.gamemodes.rogue.CodexHelper;
+import forge.gamemodes.rogue.RogueCommanderDeckGenerator;
 import forge.gamemodes.rogue.RogueConfig;
 import forge.gamemodes.rogue.RogueCustomDeckGenerator;
 import forge.gamemodes.rogue.RogueDeck;
@@ -40,7 +41,7 @@ public enum CustomRunModification implements RogueEffect {
         @Override
         public RogueDeck createRogueDeck(RogueDeck selectedDeck, List<PaperCard> chosenCommanders,
                 BiFunction<RogueDeck, EffectResultContext, List<PaperCard>> selectCards) {
-            return RogueCustomDeckGenerator.generateForChosenCommander(chosenCommanders);
+            return RogueCommanderDeckGenerator.generateForChosenCommander(chosenCommanders);
         }
     },
     MANIA("custom:random_rogue_commander", "Mania",
@@ -48,7 +49,7 @@ public enum CustomRunModification implements RogueEffect {
         @Override
         public RogueDeck createRogueDeck(RogueDeck selectedDeck, List<PaperCard> chosenCommanders,
                 BiFunction<RogueDeck, EffectResultContext, List<PaperCard>> selectCards) {
-            return RogueCustomDeckGenerator.generate();
+            return RogueCommanderDeckGenerator.generate();
         }
     },
     RANDOM_START("custom:random_start", "Random Start",
@@ -56,7 +57,7 @@ public enum CustomRunModification implements RogueEffect {
         @Override
         public RogueDeck createRogueDeck(RogueDeck selectedDeck, List<PaperCard> chosenCommanders,
                 BiFunction<RogueDeck, EffectResultContext, List<PaperCard>> selectCards) {
-            return RogueCustomDeckGenerator.generateStartingDeck(selectedDeck);
+            return RogueCommanderDeckGenerator.generateStartingDeck(selectedDeck);
         }
     },
     RANDOM_REWARDS("custom:random_rewards", "Random Rewards",
@@ -64,7 +65,7 @@ public enum CustomRunModification implements RogueEffect {
         @Override
         public RogueDeck createRogueDeck(RogueDeck selectedDeck, List<PaperCard> chosenCommanders,
                 BiFunction<RogueDeck, EffectResultContext, List<PaperCard>> selectCards) {
-            return RogueCustomDeckGenerator.generateRewardPool(selectedDeck);
+            return RogueCommanderDeckGenerator.generateRewardPool(selectedDeck);
         }
     },
     RANDOM_PLANEBOUNDS("custom:random_planebounds", "Random Planebounds",

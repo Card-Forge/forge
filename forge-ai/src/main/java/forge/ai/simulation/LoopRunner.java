@@ -159,6 +159,10 @@ public final class LoopRunner {
         if (assault != null) {
             return assault;
         }
+        final SpellAbility imprintTurn = ImprintTurnPlan.next(ai, candidates, approve);
+        if (imprintTurn != null) {
+            return imprintTurn;
+        }
         final SpellAbility manaLoop = ManaLoopPlan.next(ai, candidates, approve);
         if (manaLoop != null) {
             return manaLoop;

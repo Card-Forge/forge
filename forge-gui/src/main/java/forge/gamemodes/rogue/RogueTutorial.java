@@ -123,8 +123,7 @@ public enum RogueTutorial {
       "You made it! You survived your first battle! I knew I could count on you, Commander.",
       "After winning a battle, choose cards from your Reward Pool to add to your deck.\n" +
           "By default, 7 random cards are offered, of which 1 is guaranteed to be of mythic rarity.",
-      "You can reroll for a new set of cards by spending Gold. The Gold cost increases by 2 for each " +
-          "reroll.\n" +
+      "You can reroll for a new set of cards once per reward by spending Gold.\n" +
           "Unchosen or rerolled cards leave the active Reward Pool and only return when there are not enough " +
           "cards left to offer.",
       "For each card added, you will also gain a 'Removal Credit' to remove an unwanted card from your " +
@@ -134,7 +133,7 @@ public enum RogueTutorial {
   BAZAAR(
       "The Bazaar",
       "Spend your earned Gold at the Bazaar to purchase new cards, price depending on Card rarity.",
-      "You can reroll for a new selection by spending Gold, increasing by 2 for each reroll.\n" +
+      "You can reroll for a new set of cards once per Bazaar by spending Gold.\n" +
           "Unbought or rerolled cards leave the active Reward Pool and only return when there are not enough " +
           "cards left to offer.",
       "For each card added, you will also gain a 'Removal Credit' to remove an unwanted card from your " +

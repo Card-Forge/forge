@@ -33,6 +33,7 @@ import forge.localinstance.properties.ForgeConstants;
 import forge.localinstance.skin.FSkinProp;
 
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -100,7 +101,8 @@ public class Assets implements Disposable {
     private Texture defaultImage, blackTexture;
     private TextureParameter textureParameter;
     private ObjectMap<String, Font> textrafonts;
-    private int cFB = 0, cFBVal = 0, cTM = 0, cTMVal = 0, cSF = 0, cSFVal = 0, cCF = 0, cCFVal = 0;
+    private int cFB = 0, cTM = 0, cSF = 0, cCF = 0, cSFVersion = -1;
+    private long cFBVal = 0, cTMVal = 0, cSFVal = 0, cCFVal = 0;
     private Texture whiteTexture, backdropTexture, grayTexture, holofoil, miniMapTexture, coinHead, coinTail;
     private FrameBuffer cardFrameBuffer, itemFrameBuffer;
     private GifAnimation gifAnimation;
@@ -418,7 +420,7 @@ public class Assets implements Disposable {
             return getBlackTexture();
         }
 
-        //internal path can be inside apk or jar..
+        // internal path can be inside apk or jar..
         if (!FileType.Absolute.equals(file.type()) || file.path().contains("fallback_skin")) {
             Texture f = fallback_skins().get(file.path());
             if (f == null) {
@@ -427,16 +429,30 @@ public class Assets implements Disposable {
             }
             return f;
         }
+
         Texture t = manager().get(file.path(), Texture.class, false);
+
         if (t == null) {
-            if (is2D)
-                manager().load(file.path(), Texture.class, new TextureParameter());
-            else
-                manager().load(file.path(), Texture.class, getTextureFilter());
+            TextureParameter filters = is2D ? new TextureParameter() : copyTextureParameter(getTextureFilter());
+            if (GuiBase.isIOS()) {
+                filters.textureData = TextureData.Factory.loadFromFile(file, filters.format, filters.genMipMaps);
+            }
+            manager().load(file.path(), Texture.class, filters);
             manager().finishLoadingAsset(file.path());
             t = manager().get(file.path(), Texture.class);
         }
         return t;
+    }
+
+    private TextureParameter copyTextureParameter(TextureParameter source) {
+        TextureParameter copy = new TextureParameter();
+        copy.format = source.format;
+        copy.genMipMaps = source.genMipMaps;
+        copy.minFilter = source.minFilter;
+        copy.magFilter = source.magFilter;
+        copy.wrapU = source.wrapU;
+        copy.wrapV = source.wrapV;
+        return copy;
     }
 
     public ParticleEffect getEffect(FileHandle file) {
@@ -777,8 +793,8 @@ public class Assets implements Disposable {
     }
 
     public class MemoryTrackingAssetManager extends AssetManager {
-        private int currentMemory;
-        private Map<String, Integer> memoryPerFile;
+        private long currentMemory;
+        private Map<String, Long> memoryPerFile;
 
         public MemoryTrackingAssetManager(FileHandleResolver resolver) {
             super(resolver);
@@ -788,22 +804,22 @@ public class Assets implements Disposable {
         }
 
         @SuppressWarnings("unchecked")
-        private int calculateTextureSize(AssetManager assetManager, String fileName, Class<?> type) {
+        private long calculateTextureSize(AssetManager assetManager, String fileName, Class<?> type) {
             if (!Forge.showFPS)
                 return 0;
             Texture texture = (Texture) assetManager.get(fileName, type);
             TextureData textureData = texture.getTextureData();
-            int textureSize = textureData.getWidth() * textureData.getHeight();
+            long textureSize = (long) textureData.getWidth() * textureData.getHeight();
             if (Forge.isTextureFilteringEnabled())
                 textureSize = textureSize + (textureSize / 3);
             memoryPerFile.put(fileName, calcTextureDataSize(textureSize, textureData.getFormat()));
 
-            return memoryPerFile.values().stream().mapToInt(Integer::intValue).sum() + calcFonts() +
+            return memoryPerFile.values().stream().mapToLong(Long::longValue).sum() + calcFonts() +
                 calculateObjectMaps(fallback_skins()) + calculateObjectMaps(tmxMap());
         }
 
         @SuppressWarnings("unchecked")
-        private int calculateObjectMaps(ObjectMap<?, Texture> objectMap) {
+        private long calculateObjectMaps(ObjectMap<?, Texture> objectMap) {
             if (!Forge.showFPS)
                 return 0;
             if (objectMap == null || objectMap.isEmpty())
@@ -820,10 +836,10 @@ public class Assets implements Disposable {
                 else
                     cFB = objectMap.size;
             }
-            int sum = 0;
+            long sum = 0;
             for (Texture texture : objectMap.values()) {
                 TextureData textureData = texture.getTextureData();
-                int textureSize = textureData.getWidth() * textureData.getHeight();
+                long textureSize = (long) textureData.getWidth() * textureData.getHeight();
                 if (Forge.isTextureFilteringEnabled())
                     textureSize = textureSize + (textureSize / 3);
                 sum += calcTextureDataSize(textureSize, textureData.getFormat());
@@ -835,42 +851,47 @@ public class Assets implements Disposable {
             return sum;
         }
 
-        private int calcFonts() {
+        private long calcFonts() {
             if (!Forge.showFPS)
                 return 0;
             final int count = (fonts == null ? 0 : fonts.size()) + (cardFonts == null ? 0 : cardFonts.size());
             if (count == 0)
                 return 0;
-            if (cSF == count)
+            final int version = FSkinFont.getFontVersion(); //read first, a font replaced while summing makes the next call sum again
+            if (cSF == count && cSFVersion == version)
                 return cSFVal;
             cSF = count;
-            int val = 0;
+            cSFVersion = version;
+            long val = 0;
+            IdentityHashMap<Texture, Boolean> countedTextures = new IdentityHashMap<>();
             if (fonts != null) {
                 for (FSkinFont sf : fonts.values()) {
-                    val += calcBitmapFont(sf.font);
+                    val += calcBitmapFont(sf.font, countedTextures);
                 }
             }
             if (cardFonts != null) {
                 for (FSkinFont sf : cardFonts.values()) {
-                    val += calcBitmapFont(sf.font);
+                    val += calcBitmapFont(sf.font, countedTextures);
                 }
             }
             cSFVal = val;
             return cSFVal;
         }
 
-        private int calcBitmapFont(BitmapFont bitmapFont) {
+        private long calcBitmapFont(BitmapFont bitmapFont, IdentityHashMap<Texture, Boolean> countedTextures) {
             if (bitmapFont == null)
                 return 0;
-            int val = 0;
+            long val = 0;
             for (TextureRegion tr : bitmapFont.getRegions()) {
                 Texture t = tr.getTexture();
-                val += (t.getWidth() * t.getHeight()) * 4;
+                if (countedTextures.put(t, Boolean.TRUE) == null) {
+                    val += (long) t.getWidth() * t.getHeight() * 4L;
+                }
             }
             return val;
         }
 
-        private int calcTextureDataSize(int textureSize, Pixmap.Format format) {
+        private long calcTextureDataSize(long textureSize, Pixmap.Format format) {
             switch (format) {
                 case RGB565:
                 case RGBA4444:

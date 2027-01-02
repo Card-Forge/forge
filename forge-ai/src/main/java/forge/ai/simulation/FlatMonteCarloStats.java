@@ -40,7 +40,53 @@ public final class FlatMonteCarloStats {
     private static long totalNanos;
     private static long maxNanos;
 
+    // what making the copy of a game costs (every copy, the ones of a rollout and the ones of a search alike)
+    private static long[] copyNanos = new long[1024];
+    private static int copySamples;
+    private static long copies;
+    private static long copyTotalNanos;
+    private static long copyStateTotalNanos;
+    private static long copyMaxNanos;
+    private static long copyCardsTotal;
+
     private FlatMonteCarloStats() {
+    }
+
+    /**
+     * Called by the copier for every copy it makes.
+     *
+     * @param nanos      the whole copy
+     * @param stateNanos the part of it that copies the players' zones and cards
+     * @param cards      how many cards it copied
+     */
+    public static void noteCopy(final long nanos, final long stateNanos, final int cards) {
+        synchronized (LOCK) {
+            copies++;
+            copyTotalNanos += nanos;
+            copyStateTotalNanos += stateNanos;
+            copyMaxNanos = Math.max(copyMaxNanos, nanos);
+            copyCardsTotal += cards;
+            if (copySamples < MAX_LATENCY_SAMPLES) {
+                if (copySamples == copyNanos.length) {
+                    copyNanos = Arrays.copyOf(copyNanos, Math.min(MAX_LATENCY_SAMPLES, copySamples * 2));
+                }
+                copyNanos[copySamples++] = nanos;
+            }
+        }
+    }
+
+    /** One copy's time at the given percentile (0..100), in milliseconds; 0 when no copy was recorded. */
+    public static double getCopyPercentileMillis(final double percentile) {
+        final long[] sorted;
+        synchronized (LOCK) {
+            if (copySamples == 0) {
+                return 0;
+            }
+            sorted = Arrays.copyOf(copyNanos, copySamples);
+        }
+        Arrays.sort(sorted);
+        final int index = (int) Math.min(sorted.length - 1, Math.max(0, Math.ceil(percentile / 100.0 * sorted.length) - 1));
+        return sorted[index] / 1_000_000.0;
     }
 
     /** Forgets everything, e.g. between the arms of a benchmark. */
@@ -60,6 +106,12 @@ public final class FlatMonteCarloStats {
             landDecisions = 0;
             landChanges = 0;
             latencyCount = 0;
+            copySamples = 0;
+            copies = 0;
+            copyTotalNanos = 0;
+            copyStateTotalNanos = 0;
+            copyMaxNanos = 0;
+            copyCardsTotal = 0;
             decisions = 0;
             decidedByRollouts = 0;
             rollouts = 0;
@@ -355,6 +407,16 @@ public final class FlatMonteCarloStats {
                     "FLATMC-POINTS approved0=%d approved1=%d approved2=%d approved3plus=%d outOfBudget=%d targetVariants=%d extras=%d",
                     POINTS_BY_APPROVED[0], POINTS_BY_APPROVED[1], POINTS_BY_APPROVED[2], POINTS_BY_APPROVED[3], pointsOutOfBudget,
                     targetVariantCandidates, extraCandidatesTotal));
+            // copyShare: the time of all copies against that of the Monte Carlo decisions (copies of a search are in the first only)
+            sb.append('\n').append(String.format(java.util.Locale.ROOT,
+                    "FLATMC-COPY copies=%d avgMs=%.3f p50Ms=%.3f p95Ms=%.3f p99Ms=%.3f maxMs=%.3f avgCards=%.1f usPerCard=%.2f"
+                            + " cardsShare=%.2f copyShare=%.2f",
+                    copies, copies == 0 ? 0 : copyTotalNanos / 1e6 / copies, getCopyPercentileMillis(50),
+                    getCopyPercentileMillis(95), getCopyPercentileMillis(99), copyMaxNanos / 1e6,
+                    copies == 0 ? 0 : (double) copyCardsTotal / copies,
+                    copyCardsTotal == 0 ? 0 : copyTotalNanos / 1e3 / copyCardsTotal,
+                    copyTotalNanos == 0 ? 0 : (double) copyStateTotalNanos / copyTotalNanos,
+                    totalNanos == 0 ? 0 : (double) copyTotalNanos / totalNanos));
             sb.append('\n').append(String.format(java.util.Locale.ROOT, "FLATMC-LANDS decisions=%d changed=%d", landDecisions, landChanges));
             for (final Map.Entry<String, long[]> e : REACTIVE.entrySet()) {
                 final long[] r = e.getValue();

@@ -129,6 +129,8 @@ public enum TrackableProperty {
     StationLevels(TrackableTypes.StringType),
     Power(TrackableTypes.IntegerType),
     Toughness(TrackableTypes.IntegerType),
+    BasePower(TrackableTypes.IntegerType),
+    BaseToughness(TrackableTypes.IntegerType),
     Loyalty(TrackableTypes.StringType),
     Defense(TrackableTypes.StringType),
     FunctionalVariant(TrackableTypes.StringType),
@@ -144,15 +146,17 @@ public enum TrackableProperty {
     Keywords(TrackableTypes.KeywordCollectionViewType),
     HasAnnihilator(TrackableTypes.BooleanType),
     HasWard(TrackableTypes.BooleanType),
+    CantHaveKeyword(TrackableTypes.StringSetType),
 
-    BlockAdditional(TrackableTypes.IntegerType),
-    BlockAny(TrackableTypes.BooleanType),
     AbilityText(TrackableTypes.StringType),
     NonAbilityText(TrackableTypes.StringType),
+    BlockAdditional(TrackableTypes.IntegerType),
+    BlockAny(TrackableTypes.BooleanType),
     HasDivideDamage(TrackableTypes.BooleanType),
     FoilIndex(TrackableTypes.IntegerType),
 
-    CantHaveKeyword(TrackableTypes.StringSetType),
+    // for custom scripts
+    SoundEffect(TrackableTypes.StringType),
 
     //Player
     IsAI(TrackableTypes.BooleanType),

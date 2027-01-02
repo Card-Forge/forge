@@ -1,10 +1,12 @@
 package forge.gamemodes.net;
 
+import forge.game.card.CardView;
 import forge.trackable.Tracker;
 import forge.util.IHasForgeLog;
 import io.netty.handler.codec.serialization.ClassResolver;
 
 import java.io.*;
+import java.util.Map;
 
 /**
  * {@link ObjectInputStream} subclass used by {@link CompatibleObjectDecoder}
@@ -25,6 +27,7 @@ import java.io.*;
 public class CObjectInputStream extends ObjectInputStream implements IHasForgeLog {
     private final ClassResolver classResolver;
     private final Tracker tracker;
+    private final Map<Integer, CardView> replacedCards;
 
     /**
      * Resolution is enabled whenever a tracker is present. The encoder's
@@ -34,9 +37,15 @@ public class CObjectInputStream extends ObjectInputStream implements IHasForgeLo
      * ready for any frame.
      */
     CObjectInputStream(InputStream in, ClassResolver classResolver, Tracker tracker) throws IOException {
+        this(in, classResolver, tracker, null);
+    }
+
+    /** Also resolves an event's card that the packet replaced to the replaced copy, see {@link TrackableSerializer#resolve}. */
+    CObjectInputStream(InputStream in, ClassResolver classResolver, Tracker tracker, Map<Integer, CardView> replacedCards) throws IOException {
         super(in);
         this.classResolver = classResolver;
         this.tracker = tracker;
+        this.replacedCards = replacedCards;
         if (tracker != null) {
             enableResolveObject(true);
         }
@@ -90,6 +99,6 @@ public class CObjectInputStream extends ObjectInputStream implements IHasForgeLo
 
     @Override
     protected Object resolveObject(Object obj) throws IOException {
-        return TrackableSerializer.resolve(obj, tracker);
+        return TrackableSerializer.resolve(obj, tracker, replacedCards);
     }
 }

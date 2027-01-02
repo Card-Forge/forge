@@ -40,7 +40,7 @@ public class RogueRewardScreen extends RogueScreen {
         this.cards = cards;
         this.maxSelections = maxSelections;
         Localizer localizer = Localizer.getInstance();
-        grid = add(new RogueCardGrid(cards, picked::contains, this::toggle, false));
+        grid = add(new RogueCardGrid(cards, picked::contains, this::toggle, false, true));
         viewDeck = add(new RogueButton(localizer.getMessage("lblViewDeck"), null, RogueButton.State.NORMAL,
             () -> {
                 if (run != null) {

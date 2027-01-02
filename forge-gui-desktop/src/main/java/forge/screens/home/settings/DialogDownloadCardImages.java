@@ -214,7 +214,7 @@ public class DialogDownloadCardImages {
     /** Called after {@link #show()} to open straight into a confirmed bulk sync (e.g. the first-run prompt). */
     public void showAndAutoStartBulkSync() {
         show();
-        runBulkSync(ScryfallBulkDataSync.BULK_TYPE_DEFAULT_CARDS, null, "English", "en");
+        runBulkSync("English", "en");
     }
 
     private void applyPreferredLanguageAvailability(String langCode) {
@@ -231,21 +231,18 @@ public class DialogDownloadCardImages {
         final String langLabel = (String) cbxIndexLang.getSelectedItem();
         final String langCode = cardLangMapping.get(langLabel);
         final boolean english = langCode == null || "en".equalsIgnoreCase(langCode);
-        final String bulkDataType = english ? ScryfallBulkDataSync.BULK_TYPE_DEFAULT_CARDS : ScryfallBulkDataSync.BULK_TYPE_ALL_CARDS;
         final String message = english
-                ? localizer.getMessage("lblSyncBulkCardDataConfirm", ScryfallBulkDataSync.approxSizeLabel(bulkDataType))
+                ? localizer.getMessage("lblSyncBulkCardDataConfirm", ScryfallBulkDataSync.approxSizeLabel(langCode))
                 : localizer.getMessage("lblSyncBulkCardDataLangConfirm", langLabel,
-                        ScryfallBulkDataSync.approxSizeLabel(bulkDataType),
-                        ScryfallBulkDataSync.approxSizeLabel(ScryfallBulkDataSync.BULK_TYPE_DEFAULT_CARDS));
+                        ScryfallBulkDataSync.approxSizeLabel(langCode),
+                        ScryfallBulkDataSync.approxSizeLabel("en"));
         if (!SOptionPane.showConfirmDialog(message)) {
             return;
         }
-        runBulkSync(bulkDataType,
-                english ? null : new java.util.HashSet<>(java.util.Arrays.asList("en", langCode)),
-                langLabel, english ? "en" : langCode);
+        runBulkSync(langLabel, english ? "en" : langCode);
     }
 
-    private void runBulkSync(String bulkDataType, java.util.Set<String> allowedLangs, String langLabel, String langCode) {
+    private void runBulkSync(String langLabel, String langCode) {
         btnDownload.setEnabled(false);
         btnSyncBulkData.setEnabled(false);
         btnClearCdnCache.setEnabled(false);
@@ -258,7 +255,7 @@ public class DialogDownloadCardImages {
         bulkSyncProgress.setDescription("Starting...");
 
         FThreads.invokeInBackgroundThread(() -> {
-            int setCount = ScryfallBulkDataSync.sync(bulkDataType, allowedLangs,
+            int setCount = ScryfallBulkDataSync.sync(langCode,
                     (message, fraction) -> FThreads.invokeInEdtLater(() -> {
                         bulkSyncProgress.setDescription(message);
                         if (fraction >= 0) {

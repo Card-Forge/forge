@@ -384,7 +384,8 @@ public abstract class GameStage extends Stage {
             deckColors.skipToTheEnd();
             deckColors.setAlignment(Align.center);
             deckColors.setPosition(14, 44);
-            TextraLabel deckname = Controls.newTextraLabel(deck.getName());
+            // Textra reads square brackets as markup, and precon names carry set and year in brackets
+            TextraLabel deckname = Controls.newTextraLabel(deck.getName().replace("[", "[["));
             deckname.setAlignment(Align.center);
             deckname.setWrap(true);
             deckname.setWidth(80);
@@ -397,7 +398,7 @@ public abstract class GameStage extends Stage {
             dialog.getContentTable().add(group).height(100).width(100).center();
             dialog.getContentTable().row();
         } else {
-            TypingLabel label = Controls.newTypingLabel("[%120]" + Controls.colorIdToTypingString(DeckProxy.getColorIdentity(deck)).toUpperCase() + "\n[%]" + deck.getName());
+            TypingLabel label = Controls.newTypingLabel("[%120]" + Controls.colorIdToTypingString(DeckProxy.getColorIdentity(deck)).toUpperCase() + "\n[%]" + deck.getName().replace("[", "[["));
             label.skipToTheEnd();
             label.setAlignment(Align.center);
             dialog.getContentTable().add(label).align(Align.center);
@@ -515,6 +516,14 @@ public abstract class GameStage extends Stage {
         getViewport().setWorldSize(width, height);
     }
 
+    // not Viewport.update, which would widen the camera to the whole map set by setBounds
+    public void resizeScreen(int width, int height) {
+        getViewport().setScreenBounds(0, 0, width, height);
+        camera.viewportWidth = Scene.getViewWidth();
+        camera.viewportHeight = Scene.getViewHeight();
+        camera.update();
+    }
+
     public PlayerSprite getPlayerSprite() {
         if (player == null) {
             player = new PlayerSprite(this);
@@ -605,8 +614,8 @@ public abstract class GameStage extends Stage {
             }
         }
 
-        float halfWidth = Scene.getIntendedWidth() * camera.zoom / 2f;
-        float halfHeight = Scene.getIntendedHeight() * camera.zoom / 2f;
+        float halfWidth = Scene.getViewWidth() * camera.zoom / 2f;
+        float halfHeight = Scene.getViewHeight() * camera.zoom / 2f;
         float mapWidth = getViewport().getWorldWidth();
         float mapHeight = getViewport().getWorldHeight();
         // a map smaller than the zoomed-out view is centred rather than pinned to one edge

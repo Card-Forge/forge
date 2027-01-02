@@ -172,6 +172,8 @@ public class DamagePreventEffect extends SpellAbilityEffect {
             game.fireEvent(new GameEventPlayerStatsChanged((Player) o));
         }
 
+        // marked so that a copy of the game ends the shield with the turn too
+        eff.setSVar("EffectDuration", "EndOfTurn");
         game.getEndOfTurn().addUntil(new GameCommand() {
             private static final long serialVersionUID = 1L;
 

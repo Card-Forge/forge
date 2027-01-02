@@ -244,6 +244,8 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     private int timesSaddledThisTurn = 0;
     private CardCollection saddledByThisTurn;
 
+    private boolean diving = false;
+
     private boolean visitedThisTurn = false;
 
     private int classLevel = 1;
@@ -309,6 +311,8 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     private Player controller;
     private long controllerTimestamp;
     private NavigableMap<Long, Player> tempControllers = Maps.newTreeMap();
+    // when the temporary control ends, for the ones that a copy of the game must end too: "EOT" or "EndOfCombat"
+    private final Map<Long, String> tempControllerEnds = Maps.newHashMap();
 
     private String originalText = "", text = "";
     private String chosenType = "";
@@ -933,6 +937,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
 
     public boolean wasTurnedFaceUpThisTurn() {
         return turnedFaceUpThisTurn;
+    }
+    public void setTurnedFaceUpThisTurn(final boolean value) {
+        turnedFaceUpThisTurn = value;
     }
 
     public boolean canTransform(SpellAbility cause) {
@@ -1598,11 +1605,12 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         storedRolls.sort(null);
         view.updateStoredRolls(this);
     }
-    public final void replaceStoredRoll(final Map<Integer, Integer> replaceMap) {
-        for (Integer oldValue : replaceMap.keySet()) {
-            storedRolls.remove(oldValue);
-            storedRolls.add(replaceMap.get(oldValue));
+    public final void replaceStoredRoll(final List<Integer> replacement) {
+        if (storedRolls == null) {
+            storedRolls = Lists.newArrayList();
         }
+        storedRolls.clear();
+        storedRolls.addAll(replacement);
         storedRolls.sort(null);
         view.updateStoredRolls(this);
     }
@@ -1704,6 +1712,10 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
     public final boolean hasDoubleStrike() {
         return hasKeyword(Keyword.DOUBLE_STRIKE);
+    }
+    public final boolean hasDivideCombatDamage() {
+        return hasKeyword("You may assign CARDNAME's combat damage divided as you choose among " +
+                "defending player and/or any number of creatures they control.");
     }
     public final boolean hasSecondStrike() {
         return hasDoubleStrike() || !hasFirstStrike();
@@ -2010,6 +2022,20 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
 
     public final void setSVar(final String var, final String str) {
         currentState.setSVar(var, str);
+    }
+
+    // the SVars as getSVar reads them: what effects changed (the earliest timestamp first) over what the card has
+    public final Map<String, String> getEffectiveSVars() {
+        final Map<String, String> result = new TreeMap<>();
+        for (Map<String, String> map : changedSVars.values()) {
+            for (Map.Entry<String, String> e : map.entrySet()) {
+                result.putIfAbsent(e.getKey(), e.getValue());
+            }
+        }
+        for (Map.Entry<String, String> e : currentState.getSVars().entrySet()) {
+            result.putIfAbsent(e.getKey(), e.getValue());
+        }
+        return result;
     }
 
     public final void copyChangedSVarsFrom(Card other) {
@@ -2696,7 +2722,7 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
                         || keyword.startsWith("Bestow") || keyword.startsWith("Surge")
                         || keyword.startsWith("Transmute") || keyword.startsWith("Suspend")
                         || keyword.startsWith("Dash") || keyword.startsWith("Disturb")
-                        || keyword.equals("Undaunted")
+                        || keyword.equals("Undaunted") || keyword.equals("Schooling")
                         || keyword.startsWith("Cycling") || keyword.startsWith("TypeCycling")
                         || keyword.startsWith("Embalm") || keyword.equals("Prowess")
                         || keyword.startsWith("Strive") || keyword.startsWith("Escalate")
@@ -2910,8 +2936,11 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         if (solved) {
             sb.append("Solved\r\n");
         }
-        if (saddled) {
+        if (isSaddled()) {
             sb.append("Saddled\r\n");
+        }
+        if (isDiving()) {
+            sb.append("Diving\r\n");
         }
         if (isSuspected()) {
             sb.append("Suspected\r\n");
@@ -2962,7 +2991,7 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
             boolean hasMeldEffect = hasSVar("Meld")
                     || state.getNonManaAbilities().anyMatch(SpellAbilityPredicates.isApi(ApiType.Meld));
             String meld = this.getRules().getMeldWith();
-            if (meld != "" && !hasMeldEffect) {
+            if (!"".equals(meld) && !hasMeldEffect) {
                 sb.append("\r\n");
                 sb.append("(Melds with ").append(meld).append(".)");
                 sb.append("\r\n");
@@ -2984,6 +3013,8 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
                     disabled = getGame() != null && !trig.requirementsCheck(getGame());
                 }
                 String trigStr = trig.replaceAbilityText(trig.toString(), state);
+                // hidden triggers have no text, and empty gray tags would leave blank lines
+                if (trigStr.isEmpty()) continue;
                 if (disabled) sb.append(grayTag);
                 sb.append(trigStr.replaceAll("\\\\r\\\\n", "\r\n"));
                 if (disabled) sb.append(endTag);
@@ -3448,7 +3479,7 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
             if (sa.isLandAbility()) {
                 continue;
             }
-            if (sa.isBasicSpell() && sa.getPayCosts().isOnlyManaCost()) {
+            if (sa.isSpell() && sa.isBasicSpell() && sa.getPayCosts().isOnlyManaCost()) {
                 continue;
             }
             return false;
@@ -3716,6 +3747,7 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
 
     public final void setController(final Player player, final long tstamp) {
         tempControllers.clear();
+        tempControllerEnds.clear();
         controller = player;
         controllerTimestamp = tstamp;
         view.updateController(this);
@@ -3727,6 +3759,7 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public final void removeTempController(final long tstamp) {
+        tempControllerEnds.remove(tstamp);
         if (tempControllers.remove(tstamp) != null) {
             view.updateController(this);
         }
@@ -3734,6 +3767,7 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
 
     public final void removeTempController(final Player player) {
         boolean changed = false;
+        tempControllerEnds.keySet().removeIf(k -> tempControllers.get(k) == player);
         // Remove each key that yields this player
         while (tempControllers.values().remove(player)) {
             changed = true;
@@ -3743,13 +3777,45 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         }
     }
 
+    public final boolean hasTempControllers() {
+        return !tempControllers.isEmpty();
+    }
+
+    // what a copy of the game needs to end the temporary control the way this game does
+    public final Map<Long, Player> getTempControllers() {
+        return ImmutableMap.copyOf(tempControllers);
+    }
+
+    public final void setTempControllerEnd(final long tstamp, final String end) {
+        tempControllerEnds.put(tstamp, end);
+    }
+
+    public final String getTempControllerEnd(final long tstamp) {
+        return tempControllerEnds.get(tstamp);
+    }
+
+    // the controllers of a card of another game, with the players of this one in their place
+    public final void copyControllersFrom(final Card from, final Map<Player, Player> playerMap) {
+        tempControllers.clear();
+        tempControllerEnds.clear();
+        controller = from.controller == null ? null : playerMap.get(from.controller);
+        controllerTimestamp = from.controllerTimestamp;
+        tempControllerEnds.putAll(from.tempControllerEnds);
+        for (final Entry<Long, Player> e : from.tempControllers.entrySet()) {
+            tempControllers.put(e.getKey(), playerMap.get(e.getValue()));
+        }
+        view.updateController(this);
+    }
+
     public final void clearTempControllers() {
+        tempControllerEnds.clear();
         if (tempControllers.isEmpty()) { return; }
         tempControllers.clear();
         view.updateController(this);
     }
 
     public final void clearControllers() {
+        tempControllerEnds.clear();
         if (tempControllers.isEmpty() && controller == null) { return; }
         tempControllers.clear();
         controller = null;
@@ -3966,6 +4032,8 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
             String s = "Mode$ Continuous | AffectedDefined$ RememberedCard | EffectZone$ Command | RemoveType$ Creature";
             eff.addStaticAbility(s);
 
+            // marked so that a copy of the game ends it the same ways
+            eff.setSVar("EffectDuration", "UntilRememberedLeavesPlayOrUnattached");
             GameCommand until = () -> game.getAction().exileEffect(eff);
             addLeavesPlayCommand(until);
             addUnattachCommand(until);
@@ -6645,13 +6713,6 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     public final void setSaddledByThisTurn(final CardCollection saddlers) {
         saddledByThisTurn = saddlers;
     }
-    public void resetSaddled() {
-        final boolean changed = isSaddled();
-        setSaddled(false);
-        if (saddledByThisTurn != null) saddledByThisTurn = null;
-        timesSaddledThisTurn = 0;
-        if (changed) updateAbilityTextForView();
-    }
     public final boolean isSaddled() {
         return saddled;
     }
@@ -6659,6 +6720,29 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         this.saddled = saddled;
         if (saddled) timesSaddledThisTurn++;
         return true;
+    }
+
+    public void resetSaddled() {
+        final boolean changed = isSaddled();
+        setSaddled(false);
+        if (saddledByThisTurn != null) saddledByThisTurn = null;
+        timesSaddledThisTurn = 0;
+        if (changed) updateAbilityTextForView();
+    }
+
+    public final boolean isDiving() {
+        return diving;
+    }
+
+    public final boolean setDiving(final boolean diving) {
+        this.diving = diving;
+        return true;
+    }
+
+    public void resetDiving() {
+        final boolean changed = isDiving();
+        setDiving(false);
+        if (changed) updateAbilityTextForView();
     }
 
     public StaticAbility getSuspectedStatic() {
@@ -7309,6 +7393,7 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         resetExertedThisTurn();
         resetCrewed();
         resetSaddled();
+
         visitedThisTurn = false;
         resetMayPlayTurn();
         resetChosenModeTurn();
@@ -7473,7 +7558,8 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public void setSplitStateToPlayAbility(final SpellAbility sa) {
-        if (isInPlay()) {
+        // abilities of a face-down card must not reveal its face
+        if (isInPlay() || (isFaceDown() && !sa.isSpell() && !sa.isLandAbility())) {
             return;
         }
         if (sa.isBestow()) {

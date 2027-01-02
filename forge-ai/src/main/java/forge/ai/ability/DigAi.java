@@ -28,12 +28,12 @@ public class DigAi extends SpellAbilityAi {
     @Override
     protected AiAbilityDecision checkApiLogic(Player ai, SpellAbility sa) {
         final Game game = ai.getGame();
-        Player opp = AiAttackController.choosePreferredDefenderPlayer(ai);
         final Card host = sa.getHostCard();
         Player libraryOwner = ai;
 
         if (sa.usesTargeting()) {
             sa.resetTargets();
+            final Player opp = AiAttackController.choosePreferredDefenderPlayer(ai);
             if (!sa.canTarget(opp)) {
                 return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
             }

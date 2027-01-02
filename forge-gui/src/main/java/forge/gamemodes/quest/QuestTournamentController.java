@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.google.common.collect.ImmutableList;
-import com.google.common.collect.Lists;
 
 import forge.deck.DeckGroup;
 import forge.game.GameType;
@@ -13,12 +12,10 @@ import forge.gamemodes.quest.QuestDraftUtils.Mode;
 import forge.gamemodes.quest.QuestEventDraft.QuestDraftFormat;
 import forge.gamemodes.quest.data.QuestAchievements;
 import forge.gamemodes.quest.data.QuestPreferences;
-import forge.gamemodes.tournament.system.TournamentBracket;
+import forge.gamemodes.tournament.TournamentRunner;
 import forge.gamemodes.tournament.system.TournamentPairing;
-import forge.gamemodes.tournament.system.TournamentPlayer;
 import forge.gui.FThreads;
 import forge.gui.GuiBase;
-import forge.gui.interfaces.IGuiGame;
 import forge.gui.util.SGuiChoose;
 import forge.gui.util.SOptionPane;
 import forge.item.BoosterPack;
@@ -26,16 +23,18 @@ import forge.item.PaperCard;
 import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.localinstance.skin.FSkinProp;
 import forge.model.FModel;
+import forge.player.GamePlayerUtil;
 import forge.util.Localizer;
 import forge.util.TextUtil;
 import forge.util.ThreadUtil;
 import forge.util.storage.IStorage;
 
-public class QuestTournamentController {
+public class QuestTournamentController implements TournamentRunner.Host {
     private final IQuestTournamentView view;
     private final Localizer localizer = Localizer.getInstance();
     private boolean drafting = false;
-    private IGuiGame gui = null;
+    /** Runs the matches of the last tournament the player started a match in, or null. */
+    private TournamentRunner runner;
 
     public QuestTournamentController(IQuestTournamentView view0) {
         view = view0;
@@ -148,7 +147,6 @@ public class QuestTournamentController {
 
             if (draft.getPlayerPlacement() == 1) {
                 SOptionPane.showMessageDialog(localizer.getMessage("lblForPlacing") + placement + localizer.getMessage("lblHaveBeAwardToken"), localizer.getMessage("lblBonusToken"), FSkinProp.ICO_QUEST_NOTES);
-                FModel.getQuest().getAchievements().addDraftToken();
             }
 
         }
@@ -194,6 +192,8 @@ public class QuestTournamentController {
     }
 
     public void update() {
+        closeLeftTournament();
+
         if (FModel.getQuest().getAchievements() == null) {
             view.setMode(Mode.EMPTY);
             return;
@@ -219,8 +219,6 @@ public class QuestTournamentController {
         else {
             view.setMode(Mode.TOURNAMENT_ACTIVE);
         }
-
-        QuestDraftUtils.update(gui);
 
         switch (view.getMode()) {
         case SELECT_TOURNAMENT:
@@ -272,13 +270,9 @@ public class QuestTournamentController {
             return;
         }
 
-        if (QuestDraftUtils.TOURNAMENT_TOGGLE) {
-            updateTournamentActiveForBracket();
-            return;
-        }
-
+        final String[] standings = FModel.getQuest().getAchievements().getCurrentDraft().getStandings();
         for (int i = 0; i < 15; i++) {
-            String playerID = FModel.getQuest().getAchievements().getCurrentDraft().getStandings()[i];
+            String playerID = standings[i];
 
             int iconID = 0;
 
@@ -308,64 +302,6 @@ public class QuestTournamentController {
             view.getBtnLeaveTournament().setText(localizer.getMessage("btnLeaveTournament"));
         }
         else {
-            view.getBtnLeaveTournament().setText(localizer.getMessage("lblCollectPrizes"));
-        }
-    }
-
-    private void updateTournamentActiveForBracket() {
-        QuestEventDraft draft = FModel.getQuest().getAchievements().getCurrentDraft();
-        TournamentBracket bracket = draft.getBracket();
-
-        if (bracket == null) {
-            return;
-        }
-
-        // Combine finished pairings with active round pairings
-        List<TournamentPairing> allPairings = Lists.newArrayList();
-        allPairings.addAll(bracket.getCompletedPairings());
-        allPairings.addAll(bracket.getActivePairings());
-
-        int count = 0;
-        int playerCount = 0;
-        int lastWinner = 0;
-        for (TournamentPairing tp : allPairings) {
-            boolean first = true;
-            String playerID = "Undetermined";
-            int iconID = 0;
-            for(TournamentPlayer player : tp.getPairedPlayers()) {
-                if (player.getIndex() == -1) {
-                    playerID = FModel.getPreferences().getPref(FPref.PLAYER_NAME);
-                    if (FModel.getPreferences().getPref(FPref.UI_AVATARS).split(",").length > 0) {
-                        iconID = Integer.parseInt(FModel.getPreferences().getPref(FPref.UI_AVATARS).split(",")[0]);
-                    }
-                }
-                else{
-                    playerID = player.getPlayer().getName();
-                    iconID = player.getIndex();
-                }
-                view.updateTournamentBoxLabel(playerID, iconID, count, first);
-
-                if (tp.getWinner() != null && tp.getWinner().equals(player)) {
-                    // Temporarily fill in winner box
-                    lastWinner = playerCount;
-                    view.updateTournamentBoxLabel(player.getPlayer().getName(), player.getIndex(), playerCount/4 + 4, count%2 == 0);
-                }
-                first = false;
-                playerCount++;
-            }
-            count++;
-        }
-        if (!bracket.isTournamentOver()) {
-            for (int i = lastWinner/2+9 ; i < 15; i++) {
-                String playerID = "Undetermined";
-                int iconID = GuiBase.getInterface().getAvatarCount() - 1;
-                view.updateTournamentBoxLabel(playerID, iconID,  i / 2, i%2 == 0);
-            }
-        }
-
-        if (draft.playerHasMatchesLeft()) {
-            view.getBtnLeaveTournament().setText(localizer.getMessage("btnLeaveTournament"));
-        } else {
             view.getBtnLeaveTournament().setText(localizer.getMessage("lblCollectPrizes"));
         }
     }
@@ -412,13 +348,7 @@ public class QuestTournamentController {
     public boolean cancelDraft() {
         if (SOptionPane.showConfirmDialog(localizer.getMessage("lblLeaveDraftConfirm"), localizer.getMessage("lblLeaveDraft") + "?", localizer.getMessage("lblLeave"), localizer.getMessage("lblCancel"), false)) {
             drafting = false;
-
-            QuestController quest = FModel.getQuest();
-            QuestEventDraft draft = quest.getAchievements().getCurrentDraft();
-            quest.getAssets().addCredits(draft.getEntryFee());
-            quest.getAchievements().deleteDraft(draft);
-            quest.save();
-
+            FModel.getQuest().getAchievements().getCurrentDraft().cancel();
             return true;
         }
         return false;
@@ -449,22 +379,55 @@ public class QuestTournamentController {
             return;
         }
 
-        if (QuestDraftUtils.matchInProgress) {
+        if (runner != null && runner.onScreen() != null) {
             SOptionPane.showErrorDialog(localizer.getMessage("lblAlreadyMatchPleaseWait"));
             return;
         }
 
-        if (FModel.getQuestPreferences().getPrefInt(QuestPreferences.QPref.SIMULATE_AI_VS_AI_RESULTS) == 1 || GuiBase.getInterface().isLibgdxPort()) {
-            if (!QuestDraftUtils.injectRandomMatchOutcome(false)) {
-                gui = GuiBase.getInterface().getNewGuiGame();
-                QuestDraftUtils.startNextMatch(gui);
-            } else {
-                view.populate();
-                update();
-            }
-        } else {
-            gui = GuiBase.getInterface().getNewGuiGame();
-            QuestDraftUtils.startNextMatch(gui);
+        final QuestEventDraft draft = FModel.getQuest().getAchievements().getCurrentDraft();
+        if (runner == null || runner.isClosed() || runner.tournament() != draft.getTournament()) {
+            runner = new TournamentRunner(draft.createField(GamePlayerUtil.getGuiPlayer().getIdentity()), this);
         }
+        // The player can edit their deck between matches
+        runner.field().change(0, FModel.getQuest().getDraftDecks().get(QuestEventDraft.DECK_NAME).getHumanDeck());
+
+        runner.ready(0);
+        if (FModel.getQuestPreferences().getPrefInt(QuestPreferences.QPref.SIMULATE_AI_VS_AI_RESULTS) == 1 || GuiBase.getInterface().isLibgdxPort()) {
+            runner.finishWeighted();
+        } else {
+            runner.queueRound(true);
+        }
+    }
+
+    /** Stops the runner once its tournament is not the current one. A match still on screen stays open. */
+    private void closeLeftTournament() {
+        final QuestAchievements achievements = FModel.getQuest().getAchievements();
+        final QuestEventDraft draft = achievements == null ? null : achievements.getCurrentDraft();
+        if (runner != null && (draft == null || draft.getTournament() != runner.tournament())) {
+            try {
+                runner.close();
+            } catch (final InterruptedException ex) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+
+    @Override
+    public void open(final TournamentPairing pairing) {
+        final TournamentRunner opening = runner;
+        FThreads.invokeInEdtLater(() -> opening.hostMatch(pairing));
+    }
+
+    @Override
+    public void save() {
+        FThreads.invokeInEdtLater(() -> FModel.getQuest().save());
+    }
+
+    @Override
+    public void changed() {
+        FThreads.invokeInEdtLater(() -> {
+            update();
+            view.populate();
+        });
     }
 }
