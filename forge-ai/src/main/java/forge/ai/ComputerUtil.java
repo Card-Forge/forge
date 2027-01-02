@@ -702,7 +702,18 @@ public class ComputerUtil {
         } else {
             typeList = new CardCollection(ai.getCardsIn(cost.from));
         }
-        typeList = CardLists.getValidCards(typeList, cost.getType().split(";"), activate.getController(), activate, sa);
+        typeList = CardLists.getValidCards(typeList, cost.getTypeOfEach().split(";"), activate.getController(), activate, sa);
+        if (cost.getTypesAmong() > 0) {
+            typeList = CardLists.filter(typeList, CardPredicates.canExiledBy(sa, effect));
+            CardLists.sortByPowerAsc(typeList);
+            // X not chosen yet: as few cards as have the types
+            final int most = sa.getXManaCostPaid() == null ? cost.getTypesAmong() : amount;
+            CardCollection chosen = null;
+            for (int n = amount; chosen == null && n <= most; n++) {
+                chosen = CostExile.withTypesAmong(typeList, n, cost.getTypesAmong());
+            }
+            return chosen;
+        }
 
         return chooseExileFromList(ai, typeList, activate, amount, sa, effect);
     }

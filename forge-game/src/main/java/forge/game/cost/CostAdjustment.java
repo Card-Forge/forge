@@ -261,6 +261,8 @@ public class CostAdjustment {
 
                 final CardZoneTable table = new CardZoneTable();
                 final CardCollection mutableGrave = new CardCollection(activator.getCardsIn(ZoneType.Graveyard));
+                // cast from there, it is on the stack as its cost is paid (CR 601.2a), also when that is only tried
+                mutableGrave.remove(host);
                 final CardCollectionView toExile = activator.getController().chooseCardsToDelve(cost.getUnpaidShards(ManaCostShard.GENERIC), mutableGrave);
                 for (final Card c : toExile) {
                     cost.decreaseGenericMana(1);

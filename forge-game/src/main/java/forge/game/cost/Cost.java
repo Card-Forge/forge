@@ -1108,7 +1108,7 @@ public class Cost implements Serializable {
             }
         }
 
-        return true;
+        return CostDiscard.canPayTogether(this.getCostParts(), sa, payer);
     }
 
     public boolean hasXInAnyCostPart() {

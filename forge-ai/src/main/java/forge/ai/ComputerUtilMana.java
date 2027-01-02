@@ -1031,7 +1031,7 @@ public class ComputerUtilMana {
             if (saPayment == null) {
                 boolean lifeInsteadOfBlack = toPay.isBlack() && ai.hasKeyword("PayLifeInsteadOf:B");
                 if ((!toPay.isPhyrexian() && !lifeInsteadOfBlack)
-                        || !canPayLifeForManaShard(ai, sa, phyLifeToPay)) {
+                        || !canPayLifeForManaShard(ai, sa, phyLifeToPay + testLifeSpent)) {
                     // cannot pay
                     break;
                 }
@@ -1065,7 +1065,8 @@ public class ComputerUtilMana {
                 continue;
             }
 
-            if (test && saPayment != null && !canPayTestLifeCost(ai, saPayment, testLifeSpent)) {
+            // beside the life that Phyrexian mana takes (CR 119.4)
+            if (test && saPayment != null && !canPayTestLifeCost(ai, saPayment, testLifeSpent + phyLifeToPay - 2)) {
                 saExcludeList.add(saPayment);
                 continue;
             }

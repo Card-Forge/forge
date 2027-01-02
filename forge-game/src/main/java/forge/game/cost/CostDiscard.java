@@ -26,6 +26,9 @@ import forge.game.trigger.TriggerType;
 import forge.game.zone.ZoneType;
 import forge.util.TextUtil;
 
+import org.apache.commons.lang3.StringUtils;
+
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -123,6 +126,41 @@ public class CostDiscard extends CostPartWithList {
             }
         }
         return sb.toString();
+    }
+
+    /**
+     * CR 118.3: a card discarded for one part of a cost can't pay another (Foil: an Island card and another card). Every
+     * group of discard parts needs as many cards as it asks for among those that fit one of its parts. Only parts that name
+     * the cards to choose ("Random", "Hand", an amount X and the like are left to {@link #canPay}).
+     */
+    static boolean canPayTogether(final Iterable<CostPart> parts, final SpellAbility sa, final Player payer) {
+        final Card source = sa.getHostCard();
+        final List<CardCollection> fits = new ArrayList<>();
+        final List<Integer> amounts = new ArrayList<>();
+        for (final CostPart part : parts) {
+            if (part instanceof CostDiscard d && !d.payCostFromSource() && StringUtils.isNumeric(d.getAmount())
+                    && !d.getType().matches("Hand|LastDrawn|Random|.*(ChosenColor|SameName|DifferentNames|X).*")) {
+                final CardCollection fit = new CardCollection(
+                        CardLists.getValidCards(payer.getCardsIn(ZoneType.Hand), d.getType().split(";"), payer, source, sa));
+                fit.remove(source); // a card can't pay its own cost
+                fits.add(fit);
+                amounts.add(Integer.parseInt(d.getAmount()));
+            }
+        }
+        for (int group = 1; fits.size() > 1 && group < 1 << fits.size(); group++) {
+            final CardCollection cards = new CardCollection();
+            int needed = 0;
+            for (int i = 0; i < fits.size(); i++) {
+                if ((group & 1 << i) != 0) {
+                    cards.addAll(fits.get(i));
+                    needed += amounts.get(i);
+                }
+            }
+            if (cards.size() < needed) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /*

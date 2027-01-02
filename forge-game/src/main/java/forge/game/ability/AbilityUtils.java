@@ -20,6 +20,7 @@ import forge.game.card.sticker.Sticker;
 import forge.game.card.sticker.StickerKind;
 import forge.game.cost.Cost;
 import forge.game.cost.CostAdjustment;
+import forge.game.cost.CostExile;
 import forge.game.keyword.Keyword;
 import forge.game.keyword.KeywordInterface;
 import forge.game.keyword.KeywordWithCostAndType;
@@ -3075,6 +3076,16 @@ public class AbilityUtils implements IHasForgeParams {
             }
             if (cost != null && cost.hasManaCost() && !abXMin) {
                 min = cost.getCostMana().getXMin();
+            }
+        }
+
+        // (as many cards as have the card types the cost asks for among them: Nethergoyf's escape)
+        final CostExile exile = cost == null || !"X".equals(announce) ? null : cost.getCostPartByType(CostExile.class);
+        if (exile != null && exile.getTypesAmong() > 0) {
+            final CardCollectionView from = CardLists.getValidCards(ability.getActivatingPlayer().getCardsIn(exile.getFrom()),
+                    exile.getTypeOfEach().split(";"), ability.getActivatingPlayer(), host, ability);
+            while (min < from.size() && CostExile.withTypesAmong(from, min, exile.getTypesAmong()) == null) {
+                min++;
             }
         }
 
