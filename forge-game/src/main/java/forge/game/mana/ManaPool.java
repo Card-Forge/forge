@@ -245,6 +245,11 @@ public class ManaPool extends ManaConversionMatrix implements Iterable<Mana> {
                 continue;
             }
 
+            // another mana of this color may pay what this one can't (Jegantha's can't pay generic costs)
+            if (!manaCost.isNeeded(mana, this)) {
+                continue;
+            }
+
             manaFound = mana;
             break;
         }

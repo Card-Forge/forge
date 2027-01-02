@@ -731,7 +731,7 @@ public class ComputerUtilMana {
     private static ManaCostShard shardForTriggeredMana(ManaCostBeingPaid cost, ManaCostShard toPay, SpellAbility saPayment, Player ai,
             Multimap<ManaCostShard, SpellAbility> sourcesForShards) {
         final ManaCostBeingPaid rest = new ManaCostBeingPaid(cost);
-        payMultipleMana(rest, predictManaReplacement(saPayment, ai, toPay), ai);
+        payMultipleMana(rest, predictManaReplacement(saPayment, ai, toPay), ai, activeManaPart(saPayment).getManaPart());
         return rest.isPaid() || rest.getUnpaidShards(toPay) == cost.getUnpaidShards(toPay) ? toPay : getNextShardToPay(rest, sourcesForShards);
     }
 
@@ -1009,6 +1009,9 @@ public class ComputerUtilMana {
             }
             // Manabarbs and its kin: this is the final ordering, after mana preferences and multi-mana requirements
             saList = painfulSourcesLast(saList, ai, painSources);
+            if (cost.getUnpaidShards().stream().anyMatch(ManaCostShard::isGeneric)) {
+                saList = colorsOnlySourcesFirst(saList);
+            }
 
             SpellAbility saPayment = saList.isEmpty() ? null : chooseManaAbility(cost, sa, ai, toPay, saList, checkPlayable || !test, paymentList);
 
@@ -1113,7 +1116,11 @@ public class ComputerUtilMana {
                 }
 
                 String manaProduced = predictMana(saPayment, ai, toPay, triggeredShard);
-                payMultipleMana(cost, manaProduced, ai);
+                final String own = predictManaReplacement(saPayment, ai, toPay);
+                payMultipleMana(cost, own, ai, activeManaPart(saPayment).getManaPart());
+                if (manaProduced.length() > own.length()) {
+                    payMultipleMana(cost, manaProduced.substring(own.length()).trim(), ai); // what a trigger adds is not mana of this source
+                }
                 testLifeSpent += getLifeCost(saPayment);
                 // the mana to activate the ability has to come from the remaining sources
                 if (manaCostToActivate > 0) {
@@ -1282,6 +1289,13 @@ public class ComputerUtilMana {
         }
         final List<SpellAbility> list = new ArrayList<>(candidates);
         list.sort(Comparator.comparingInt((SpellAbility ma) -> damage.get(ma)));
+        return list;
+    }
+
+    // mana that can't pay generic costs (Jegantha, the Wellspring) pays the colors, so other sources are left for the rest
+    private static Collection<SpellAbility> colorsOnlySourcesFirst(final Collection<SpellAbility> candidates) {
+        final List<SpellAbility> list = new ArrayList<>(candidates);
+        list.sort(Comparator.comparing(ma -> activeManaPart(ma).getManaPart().meetsManaShardRestrictions(ManaCostShard.GENERIC, (byte) 0)));
         return list;
     }
 
@@ -1493,7 +1507,7 @@ public class ComputerUtilMana {
 
         // what the cost will look like once the filter has produced its mana
         final ManaCostBeingPaid remaining = new ManaCostBeingPaid(cost);
-        payMultipleMana(remaining, predictMana(filter, ai, toPay), ai);
+        payMultipleMana(remaining, predictMana(filter, ai, toPay), ai, activeManaPart(filter).getManaPart());
 
         final ManaCost toActivate = getManaCostToActivate(filter);
         final Set<SpellAbility> tried = new HashSet<>();
@@ -1715,7 +1729,8 @@ public class ComputerUtilMana {
 
         final SpellAbility part = activeManaPart(ma);
         final AbilityManaPart m = part.getManaPart();
-        if (!m.meetsManaRestrictions(sa)) {
+        // (mana that can't pay generic costs: the shard's own colors aside)
+        if (!m.meetsManaRestrictions(sa) || !m.meetsManaShardRestrictions(toPay, toPay.getColorMask())) {
             return false;
         }
 
@@ -1929,11 +1944,16 @@ public class ComputerUtilMana {
      * @return a boolean.
      */
     private static String payMultipleMana(ManaCostBeingPaid testCost, String mana, final Player p) {
+        return payMultipleMana(testCost, mana, p, null);
+    }
+
+    /** The same with mana {@code source} makes (null: any), which may not pay every part of a cost. */
+    private static String payMultipleMana(ManaCostBeingPaid testCost, String mana, final Player p, final AbilityManaPart source) {
         List<String> unused = new ArrayList<>(4);
         for (String manaPart : TextUtil.split(mana, ' ')) {
             if (StringUtils.isNumeric(manaPart)) {
                 for (int i = Integer.parseInt(manaPart); i > 0; i--) {
-                    boolean wasNeeded = testCost.ai_payMana("1", p.getManaPool());
+                    boolean wasNeeded = testCost.ai_payMana("1", p.getManaPool(), source);
                     if (!wasNeeded) {
                         unused.add(Integer.toString(i));
                         break;
@@ -1941,7 +1961,7 @@ public class ComputerUtilMana {
                 }
             } else {
                 String color = MagicColor.toShortString(manaPart);
-                boolean wasNeeded = testCost.ai_payMana(color, p.getManaPool());
+                boolean wasNeeded = testCost.ai_payMana(color, p.getManaPool(), source);
                 if (!wasNeeded) {
                     unused.add(color);
                 }
