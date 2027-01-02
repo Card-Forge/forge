@@ -101,7 +101,8 @@ public final class Gauntlet implements GauntletRun.Kept {
     }
 
     private static String longDate(final String date) {
-        final Locale locale = Locale.forLanguageTag(FModel.getPreferences().getPref(FPref.UI_LANGUAGE));
+        final String[] language = FModel.getPreferences().getPref(FPref.UI_LANGUAGE).split("-");
+        final Locale locale = new Locale(language[0], language[1]);
         try {
             return switch (date.length()) {
                 case 7 -> YearMonth.parse(date).format(DateTimeFormatter.ofPattern("LLLL yyyy", locale));
