@@ -4,6 +4,7 @@ import forge.card.mana.ManaAtom;
 import forge.game.GameActionUtil;
 import forge.game.Game;
 import forge.game.card.Card;
+import forge.game.card.CounterEnumType;
 import forge.game.mana.Mana;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
@@ -280,5 +281,49 @@ public class AIIntegrationTests extends AITest {
         Card exiled = addCardToZone("Runeclaw Bear", p, ZoneType.Exile);
         p.getZone(ZoneType.Exile).resetCardsAddedThisTurn();
         AssertJUnit.assertFalse(exiled.hasProperty("ExiledWithSourceLKI", p, source, null));
+    }
+
+    @Test
+    public void testTriggerWithTwoTargetsMovesCounterToBetterCreature() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(1);
+        addCard("Tidus, Yuna's Guardian", p);
+        Card bears = addCard("Grizzly Bears", p);
+        bears.setCounters(CounterEnumType.P1P1, 3);
+        // worth nothing on either creature, so the AI has to pick the right kind of counter too
+        bears.setCounters(CounterEnumType.CHARGE, 1);
+        Card drake = addCard("Wind Drake", p);
+
+        this.playUntilPhase(game, PhaseType.COMBAT_BEGIN);
+        game.getStack().addAllTriggeredAbilitiesToStack();
+        AssertJUnit.assertEquals("the trigger should be on the stack", 1, game.getStack().size());
+        AssertJUnit.assertEquals("source first, then the creature that gets the counter",
+                List.of(bears, drake), game.getStack().peekAbility().getTargets().getTargetCards());
+
+        this.playUntilStackClear(game);
+        AssertJUnit.assertEquals(2, bears.getCounters(CounterEnumType.P1P1));
+        AssertJUnit.assertEquals(1, drake.getCounters(CounterEnumType.P1P1));
+        AssertJUnit.assertEquals(0, drake.getCounters(CounterEnumType.CHARGE));
+    }
+
+    @Test
+    public void testTriggerWithTwoTargetsIsDeclinedWithoutGain() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(1);
+        addCard("Tidus, Yuna's Guardian", p);
+        Card bears = addCard("Grizzly Bears", p);
+        bears.setCounters(CounterEnumType.P1P1, 3);
+        // detained creatures are worth less, but that has nothing to do with the counter
+        addCard("Centaur Courser", p).detain(game.getPlayers().get(0));
+
+        this.playUntilPhase(game, PhaseType.COMBAT_BEGIN);
+        game.getStack().addAllTriggeredAbilitiesToStack();
+        // the "may" is only asked on resolution, the targets are needed before that
+        AssertJUnit.assertEquals("the trigger should be on the stack", 1, game.getStack().size());
+        AssertJUnit.assertEquals("two different targets",
+                2, game.getStack().peekAbility().getTargets().getTargetCards().size());
+
+        this.playUntilStackClear(game);
+        AssertJUnit.assertEquals(3, bears.getCounters(CounterEnumType.P1P1));
     }
 }
