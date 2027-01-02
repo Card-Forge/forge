@@ -114,11 +114,16 @@ public class MyRandom {
 
     /**
      * Sets the random provider for the current thread (and threads it spawns
-     * afterwards). Used for deterministic simulation.
+     * afterwards). Each game sets its own, and simulations set a seeded one.
      * @param random the random
      */
     public static void setRandom(Random random) {
         MyRandom.random.set(random instanceof CountingRandom ? (CountingRandom) random : new CountingRandom(random));
+    }
+
+    /** Draws from the current thread's source, but counts its draws apart from the thread's own stream. */
+    public static Random newCountedStream() {
+        return new CountingRandom(random.get().delegate);
     }
 
     public static int[] splitIntoRandomGroups(final int value, final int numGroups) {

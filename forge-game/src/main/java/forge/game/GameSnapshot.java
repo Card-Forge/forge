@@ -290,7 +290,7 @@ public class GameSnapshot {
         if (!restore) {
             // Card copies keep their original ids, so the fresh-id counters have to
             // move with them or ids handed out later would collide.
-            toGame.dangerouslySyncCardIdCounters(fromGame);
+            toGame.dangerouslySyncIdCounters(fromGame);
         }
 
         // TODO countersAddedThisTurn

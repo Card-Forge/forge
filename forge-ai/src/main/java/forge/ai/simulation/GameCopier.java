@@ -592,7 +592,7 @@ public class GameCopier {
         // Card.compareTo and id-keyed collections; renumbering makes forked
         // games deterministically diverge from the mainline). Sync the fresh-id
         // counters first so ids created during or after the copy cannot collide.
-        newGame.dangerouslySyncCardIdCounters(origGame);
+        newGame.dangerouslySyncIdCounters(origGame);
         newGame.EXPERIMENTAL_RESTORE_SNAPSHOT = origGame.EXPERIMENTAL_RESTORE_SNAPSHOT;
         newGame.AI_TIMEOUT = origGame.AI_TIMEOUT;
         newGame.setAge(origGame.getAge());

@@ -57,6 +57,7 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
 
@@ -208,7 +209,7 @@ public final class TournamentSession implements IHasForgeLog {
                     table.setLimitedType(field.format());
                 }
                 table.getSlot(local.webSeat()).setAiProfile(field.player(screen).aiProfile());
-                table.startPrepared(new PreparedMatch(field.rules(), null, players, me), local.webSeat());
+                table.startPrepared(new PreparedMatch(field.rules(), null, players, me), Map.of(me, local.webSeat()));
                 if (watching) {
                     local.spectate();
                 }

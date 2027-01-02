@@ -70,7 +70,7 @@ public final class CardDb implements ICardDatabase, IDeckGenPool {
     // left out of the card pools but still found by name, so decks holding them keep working
     private volatile Set<String> hiddenCards = Collections.emptySet();
 
-    private final Map<String, Boolean> nonLegendaryCreatureNames = Maps.newHashMap();
+    private final Map<String, Boolean> nonLegendaryCreatureNames = new ConcurrentHashMap<>();
 
     public enum CardArtPreference implements Comparator<CardEdition> {
         LATEST_ART_ALL_EDITIONS(false, true, false),

@@ -183,7 +183,7 @@ public class MagicStack /* extends MyObservable */ implements Iterable<SpellAbil
     }
 
     public final void add(SpellAbility sp) {
-        add(sp, null, SpellAbilityStackInstance.nextId());
+        add(sp, null, game.nextStackInstanceId());
     }
     public final void add(SpellAbility sp, int id) {
         add(sp, null, id);

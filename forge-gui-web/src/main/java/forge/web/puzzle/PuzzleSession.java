@@ -5,14 +5,12 @@ import forge.card.CardDb;
 import forge.card.CardEdition;
 import forge.game.player.RegisteredPlayer;
 import forge.game.zone.ZoneType;
-import forge.gamemodes.match.HostedMatch;
 import forge.gamemodes.match.PreparedMatch;
 import forge.gamemodes.net.server.FServerManager;
 import forge.gamemodes.net.server.RemoteClientGuiGame;
 import forge.gamemodes.net.server.ServerGameLobby;
 import forge.gamemodes.puzzle.Puzzle;
 import forge.gamemodes.puzzle.PuzzleIO;
-import forge.gui.GuiBase;
 import forge.item.PaperCard;
 import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.model.FModel;
@@ -161,18 +159,18 @@ public final class PuzzleSession {
         final ServerGameLobby table = local.openAlone(session.playerName(), gui);
         final int seat = local.webSeat();
         final RemoteClientGuiGame seatGui = (RemoteClientGuiGame) FServerManager.getInstance().getGui(seat);
-        final HostedMatch match = GuiBase.getInterface().hostMatch();
         final AtomicBoolean briefed = new AtomicBoolean();
-        match.setStartGameHook(() -> {
-            puzzle.applyToGame(match.getGame());
-            // A restart runs this again, and the player has read the briefing by then
-            if (briefed.compareAndSet(false, true)) {
-                // Nothing sends the board while the game waits
-                seatGui.updateGameView();
-                gui.awaitStart();
-            }
+        table.startPrepared(prepared, Map.of(human, seat), match -> {
+            match.setStartGameHook(() -> {
+                puzzle.applyToGame(match.getGame());
+                // A restart runs this again, and the player has read the briefing by then
+                if (briefed.compareAndSet(false, true)) {
+                    // Nothing sends the board while the game waits
+                    seatGui.updateGameView();
+                    gui.awaitStart();
+                }
+            });
+            match.setEndGameHook(() -> puzzle.savePuzzleSolve(match.getGame().getOutcome().isWinner(me)));
         });
-        match.setEndGameHook(() -> puzzle.savePuzzleSolve(match.getGame().getOutcome().isWinner(me)));
-        table.startPrepared(match, prepared, seat);
     }
 }

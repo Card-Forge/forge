@@ -2635,10 +2635,15 @@ public class GameAction {
 
     // Invokes given runnable in Game thread pool - used to start game and perform actions from UI (when game-0 waits for input)
     public void invoke(final Runnable proc) {
-        if (ThreadUtil.isGameThread()) {
+        // Undo compares draw counts, so everything run through here draws from this game's own stream
+        final Runnable onGameRandom = () -> {
+            MyRandom.setRandom(game.getRandom());
             proc.run();
+        };
+        if (ThreadUtil.isGameThread()) {
+            onGameRandom.run();
         } else {
-            ThreadUtil.invokeInGameThread(proc);
+            ThreadUtil.invokeInGameThread(onGameRandom);
         }
     }
 

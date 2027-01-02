@@ -110,7 +110,9 @@ public class ProtocolGuiGame extends NetworkGuiGame implements IHasForgeLog {
      */
     public void resetSync() {
         initialSyncSent = false;
-        syncManager.reset();
+        synchronized (syncManager) {
+            syncManager.reset();
+        }
         // Only a game that has not begun will fire the GameEventGameStarted that registers its objects
         final GameView gameView = getGameView();
         objectsRegistered = gameView != null && gameView.getTurn() > 0;
@@ -206,26 +208,28 @@ public class ProtocolGuiGame extends NetworkGuiGame implements IHasForgeLog {
             return;
         }
 
-        // A checksum mismatch, or delta sync turned off, re-sends every object instead of only the changes
-        if (resyncPending || !useDeltaSync) {
-            resyncPending = false;
-            syncManager.resendAll();
-        }
-
         // If events are pending, the batch flush bundles dirty props with
         // them into applyDelta — skip the redundant graph walk here.
         if (forwarder != null && forwarder.hasPendingEvents()) {
             flushPendingEvents();
             return;
         }
-        DeltaPacket delta = syncManager.collectDeltas(gameView);
-        if (!delta.isEmpty()) {
-            if (flush) {
-                sender.send(ProtocolMethod.applyDelta, delta);
-            } else {
-                sender.write(ProtocolMethod.applyDelta, delta);
+        // A match that is quit sends its last update from the EDT while the game thread can still send its own
+        synchronized (syncManager) {
+            // A checksum mismatch, or delta sync turned off, re-sends every object instead of only the changes
+            if (resyncPending || !useDeltaSync) {
+                resyncPending = false;
+                syncManager.resendAll();
             }
-            onDeltaSent(delta, List.of(), gameView);
+            DeltaPacket delta = syncManager.collectDeltas(gameView);
+            if (!delta.isEmpty()) {
+                if (flush) {
+                    sender.send(ProtocolMethod.applyDelta, delta);
+                } else {
+                    sender.write(ProtocolMethod.applyDelta, delta);
+                }
+                onDeltaSent(delta, List.of(), gameView);
+            }
         }
     }
 
@@ -541,44 +545,46 @@ public class ProtocolGuiGame extends NetworkGuiGame implements IHasForgeLog {
                 events.stream().collect(Collectors.groupingBy(e -> e.getClass().getSimpleName(), LinkedHashMap::new, Collectors.counting()))
                         .entrySet().stream().map(e -> e.getValue() == 1 ? e.getKey() : e.getKey() + " x" + e.getValue())
                         .collect(Collectors.joining(", ")));
-        // When GameEventGameStarted arrives, prepareAllZones has completed —
-        // commanders are placed and zones are populated. Register consumers on
-        // any objects not yet tracked (without clearing dirty bits).
-        if (!objectsRegistered) {
-            for (GameEvent ev : events) {
-                if (ev instanceof forge.game.event.GameEventGameStarted) {
-                    GameView gv = getGameView();
-                    if (gv != null) {
-                        syncManager.registerNewObjects(gv);
-                        objectsRegistered = true;
+        synchronized (syncManager) {
+            // When GameEventGameStarted arrives, prepareAllZones has completed —
+            // commanders are placed and zones are populated. Register consumers on
+            // any objects not yet tracked (without clearing dirty bits).
+            if (!objectsRegistered) {
+                for (GameEvent ev : events) {
+                    if (ev instanceof forge.game.event.GameEventGameStarted) {
+                        GameView gv = getGameView();
+                        if (gv != null) {
+                            syncManager.registerNewObjects(gv);
+                            objectsRegistered = true;
+                        }
+                        break;
                     }
-                    break;
                 }
             }
-        }
-        // Before openView's full state, events are dropped as while paused
-        if (!initialSyncSent) {
-            return;
-        }
-        // Undo writes fields directly, bypassing dirty tracking, so like a resync it re-sends every object.
-        // This path calls collectDeltas itself, so it checks for a resend as updateGameView does.
-        if (resyncPending || !useDeltaSync || events.stream().anyMatch(e -> e instanceof GameEventSnapshotRestored r && !r.start())) {
-            resyncPending = false;
-            syncManager.resendAll();
-        }
-        if (objectsRegistered) {
-            // Bundle events with delta so they're applied atomically:
-            // delta properties first, then events forwarded.
-            GameView gameView = getGameView();
-            if (gameView != null) {
-                DeltaPacket delta = syncManager.collectDeltas(gameView);
-                delta.setEvents(encodeEvents(events, gameView.getTracker(), syncManager.getConsumerId()));
-                sender.send(ProtocolMethod.applyDelta, delta);
-                onDeltaSent(delta, events, gameView);
+            // Before openView's full state, events are dropped as while paused
+            if (!initialSyncSent) {
+                return;
             }
-        } else {
-            updateGameView(false);
-            sendEventsOnly(events);
+            // Undo writes fields directly, bypassing dirty tracking, so like a resync it re-sends every object.
+            // This path calls collectDeltas itself, so it checks for a resend as updateGameView does.
+            if (resyncPending || !useDeltaSync || events.stream().anyMatch(e -> e instanceof GameEventSnapshotRestored r && !r.start())) {
+                resyncPending = false;
+                syncManager.resendAll();
+            }
+            if (objectsRegistered) {
+                // Bundle events with delta so they're applied atomically:
+                // delta properties first, then events forwarded.
+                GameView gameView = getGameView();
+                if (gameView != null) {
+                    DeltaPacket delta = syncManager.collectDeltas(gameView);
+                    delta.setEvents(encodeEvents(events, gameView.getTracker(), syncManager.getConsumerId()));
+                    sender.send(ProtocolMethod.applyDelta, delta);
+                    onDeltaSent(delta, events, gameView);
+                }
+            } else {
+                updateGameView(false);
+                sendEventsOnly(events);
+            }
         }
     }
 

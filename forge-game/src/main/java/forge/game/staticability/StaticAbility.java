@@ -52,9 +52,6 @@ import forge.util.*;
  * The Class StaticAbility.
  */
 public class StaticAbility extends CardTraitBase implements IIdentifiable, Cloneable, Comparable<StaticAbility> {
-    private static int maxId = 0;
-    private static int nextId() { return ++maxId; }
-
     private int id;
 
     protected EnumSet<ZoneType> validHostZones;
@@ -246,7 +243,7 @@ public class StaticAbility extends CardTraitBase implements IIdentifiable, Clone
      *            the host
      */
     private StaticAbility(final Map<String, String> params, final Card host, CardState state) {
-        this.id = nextId();
+        this.id = nextId(host, Game::nextStaticAbilityId);
         this.originalMapParams.putAll(params);
         this.mapParams.putAll(params);
         this.hostCard = host;
@@ -607,7 +604,7 @@ public class StaticAbility extends CardTraitBase implements IIdentifiable, Clone
         StaticAbility clone = null;
         try {
             clone = (StaticAbility) clone();
-            clone.id = lki ? id : nextId();
+            clone.id = lki ? id : nextId(host, Game::nextStaticAbilityId);
 
             copyHelper(clone, host, lki || keepTextChanges);
 

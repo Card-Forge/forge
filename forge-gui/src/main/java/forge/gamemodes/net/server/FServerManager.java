@@ -1,5 +1,6 @@
 package forge.gamemodes.net.server;
 
+import com.google.common.collect.Iterables;
 import forge.LobbyPlayer;
 import forge.ai.PlayerControllerAi;
 import forge.game.Game;
@@ -62,6 +63,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.IntPredicate;
 import java.util.function.Predicate;
 
 public final class FServerManager implements IHasForgeLog, HostingServer.Server {
@@ -433,8 +435,7 @@ public final class FServerManager implements IHasForgeLog, HostingServer.Server 
         if (!HostingServer.isHosting() || localLobby == null || loopbackOnly) {
             return AfkTimeout.NOOP;
         }
-        final HostedMatch hostedMatch = localLobby.getHostedMatch();
-        if (hostedMatch == null || controller.getGame() != hostedMatch.getGame()) {
+        if (!localLobby.isHosting(controller.getGame())) {
             // Input belongs to a side-game the host started while waiting (e.g. local vs AI)
             return AfkTimeout.NOOP;
         }
@@ -635,12 +636,11 @@ public final class FServerManager implements IHasForgeLog, HostingServer.Server 
         }
     }
 
-    public void clearPlayerGuis() {
-        for (final RemoteClient client : clients.values()) {
-            client.setGui(null);
-        }
-        for (final RemoteClient client : disconnectedClients.values()) {
-            client.setGui(null);
+    public void clearPlayerGuis(final IntPredicate seats) {
+        for (final RemoteClient client : Iterables.concat(clients.values(), disconnectedClients.values())) {
+            if (seats.test(client.getIndex())) {
+                client.setGui(null);
+            }
         }
     }
 
@@ -837,10 +837,7 @@ public final class FServerManager implements IHasForgeLog, HostingServer.Server 
         final RemoteClient client = disconnectedClients.remove(target);
         final Timer timer = reconnectTimers.remove(target);
         if (timer != null) { timer.cancel(); }
-        if (isMatchActive()) {
-            convertToAI(client);
-        }
-        localLobby.disconnectPlayer(client.getIndex());
+        giveSeatToAI(client);
         broadcast(new MessageEvent(String.format("Host forced AI takeover for %s.", target)));
         return true;
     }
@@ -932,19 +929,10 @@ public final class FServerManager implements IHasForgeLog, HostingServer.Server 
         final RemoteClient client = disconnectedClients.remove(username);
         if (client == null) { return; }
 
-        // If match already ended, just clean up
-        if (!isMatchActive()) {
-            localLobby.disconnectPlayer(client.getIndex());
-            return;
+        netLog.info("[Reconnect] Timeout for {}.", username);
+        if (giveSeatToAI(client)) {
+            broadcast(MessageEvent.warning(String.format("%s did not reconnect in time. AI has taken over.", username)));
         }
-
-        netLog.info("[Reconnect] Timeout for {}. Converting to AI.", username);
-        convertToAI(client);
-
-        // Reset lobby slot
-        localLobby.disconnectPlayer(client.getIndex());
-
-        broadcast(MessageEvent.warning(String.format("%s did not reconnect in time. AI has taken over.", username)));
     }
 
     /**
@@ -954,12 +942,26 @@ public final class FServerManager implements IHasForgeLog, HostingServer.Server 
     public void replaceWithAI(final int slotIndex) {
         final RemoteClient client = getClientBySlotIndex(slotIndex);
         // The client is deregistered first. Otherwise closing its connection would park the seat for a reconnect
-        if (client == null || !isMatchActive() || !clients.values().remove(client)) { return; }
+        if (client == null || !localLobby.isPlaying(slotIndex) || !clients.values().remove(client)) { return; }
         client.getReplyPool().cancelAll();
         pauseRemoteClientGuiGame(client);
-        convertToAI(client);
-        localLobby.disconnectPlayer(slotIndex);
+        giveSeatToAI(client);
         broadcast(new MessageEvent(String.format("Host forced AI takeover for %s.", client.getUsername())));
+    }
+
+    /** The player loses the seat, and the AI plays on if the seat's match still runs. Returns whether it does. */
+    private boolean giveSeatToAI(final RemoteClient client) {
+        final int slotIndex = client.getIndex();
+        final HostedMatch hostedMatch = localLobby.getHostedMatch(slotIndex);
+        final boolean playing = localLobby.isPlaying(slotIndex);
+        if (playing) {
+            convertToAI(client);
+        }
+        localLobby.disconnectPlayer(slotIndex);
+        if (hostedMatch != null) {
+            hostedMatch.quitIfAbandoned();
+        }
+        return playing;
     }
 
     public void convertToAI(final RemoteClient client) {
@@ -967,7 +969,7 @@ public final class FServerManager implements IHasForgeLog, HostingServer.Server 
         final PlayerControllerHuman pch = findRemoteController(slotIndex);
         // The instanceof check filters out LOCAL host slots — only convert remote players
         if (pch == null || !(pch.getGui() instanceof RemoteClientGuiGame)) { return; }
-        final HostedMatch hostedMatch = localLobby.getHostedMatch();
+        final HostedMatch hostedMatch = localLobby.getHostedMatch(slotIndex);
         if (hostedMatch == null) { return; }
         final Game game = hostedMatch.getGame();
         if (game == null) { return; }

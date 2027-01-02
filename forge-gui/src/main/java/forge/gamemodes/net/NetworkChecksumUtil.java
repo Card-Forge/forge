@@ -318,7 +318,7 @@ public final class NetworkChecksumUtil {
     }
 
     /** Cached arrays to avoid repeated allocation from values(). */
-    private static Set<TrackableProperty> eligibleProperties = null;
+    private static volatile Set<TrackableProperty> eligibleProperties = null;
     private static TrackableProperty[] allProperties = null;
 
     /**
@@ -339,7 +339,7 @@ public final class NetworkChecksumUtil {
         if (eligibleProperties != null) {
             return eligibleProperties;
         }
-        eligibleProperties = EnumSet.noneOf(TrackableProperty.class);
+        final Set<TrackableProperty> eligible = EnumSet.noneOf(TrackableProperty.class);
         for (TrackableProperty prop : getAllProperties()) {
             TrackableType<?> type = prop.getType();
             if (type == TrackableTypes.CardStateViewType
@@ -348,9 +348,10 @@ public final class NetworkChecksumUtil {
                     || type == TrackableTypes.StackItemViewListType) {
                 continue;
             }
-            eligibleProperties.add(prop);
+            eligible.add(prop);
         }
-        return eligibleProperties;
+        eligibleProperties = eligible;
+        return eligible;
     }
 
     private static TrackableProperty[] getAllProperties() {

@@ -724,7 +724,7 @@ public class UnifiedNetworkHarness implements IHasForgeLog {
         // Clear player GUIs between games
         if (server != null) {
             try {
-                server.clearPlayerGuis();
+                server.clearPlayerGuis(index -> true);
             } catch (Exception e) {
                 // Ignore
             }

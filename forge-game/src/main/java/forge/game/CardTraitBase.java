@@ -3,6 +3,8 @@ package forge.game;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.ToIntFunction;
 
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -49,6 +51,9 @@ public abstract class CardTraitBase implements GameObject, IHasCardView, IHasSVa
         "WerewolfUntransformCondition",
     };
 
+    // Traits of cards outside a game count up from the bottom, so they never share an id with a trait in one
+    private static final AtomicInteger nextGamelessId = new AtomicInteger(Integer.MIN_VALUE);
+
     /** The host card. */
     protected Card hostCard;
     protected CardState cardState = null;
@@ -70,6 +75,11 @@ public abstract class CardTraitBase implements GameObject, IHasCardView, IHasSVa
     protected Map<String, String> intrinsicChangedTextTypes = Maps.newHashMap();
     protected Map<String, String> changedTextColors = Maps.newHashMap();
     protected Map<String, String> changedTextTypes = Maps.newHashMap();
+
+    protected static int nextId(final Card host, final ToIntFunction<Game> counter) {
+        final Game game = host == null ? null : host.getGame();
+        return game == null ? nextGamelessId.getAndIncrement() : counter.applyAsInt(game);
+    }
 
     /** Keys of descriptive (text) parameters. */
     private static final ImmutableList<String> descriptiveKeys = ImmutableList.<String>builder()

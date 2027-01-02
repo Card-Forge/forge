@@ -4,13 +4,16 @@ import forge.deck.CardPool;
 import forge.deck.Deck;
 import forge.deck.DeckSection;
 import forge.game.GameType;
+import forge.game.player.RegisteredPlayer;
 import forge.gamemodes.limited.BoosterDraft;
 import forge.gamemodes.limited.LimitedPoolType;
 import forge.gamemodes.limited.SealedCardPoolGenerator;
 import forge.gamemodes.limited.SealedDeckBuilder;
 import forge.gamemodes.match.GameLobby;
+import forge.gamemodes.match.HostedMatch;
 import forge.gamemodes.match.LobbySlot;
 import forge.gamemodes.match.LobbySlotType;
+import forge.gamemodes.match.PreparedMatch;
 import forge.gamemodes.net.draft.BoosterDraftHost;
 import forge.gamemodes.net.EventFormat;
 import forge.gamemodes.net.EventParticipant;
@@ -29,6 +32,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 public final class ServerGameLobby extends GameLobby implements IHasForgeLog {
@@ -159,19 +163,27 @@ public final class ServerGameLobby extends GameLobby implements IHasForgeLog {
     }
 
     @Override
+    public HostedMatch startPrepared(final PreparedMatch match, final Map<RegisteredPlayer, Integer> seats, final Consumer<HostedMatch> beforeStart) {
+        for (final int seat : seats.values()) {
+            // A dropped player's seat stays taken while it waits for a reconnect
+            if (getSlot(seat).getType() == LobbySlotType.REMOTE && FServerManager.getInstance().findClientByIndex(seat) == null) {
+                throw new IllegalStateException("Seat " + seat + " has no connected player");
+            }
+        }
+        return super.startPrepared(match, seats, beforeStart);
+    }
+
+    @Override
     protected void onGameStarted() {
     }
 
     @Override
-    protected void onMatchOver() {
-        for (int i = 0; i < getNumberOfSlots(); i++) {
-            final LobbySlot slot = getSlot(i);
-            if (slot != null) {
-                slot.setIsReady(false);
-            }
+    protected void onMatchOver(final HostedMatch match) {
+        for (final LobbySlot seat : match.getSeats()) {
+            seat.setIsReady(false);
         }
-        super.onMatchOver();
-        FServerManager.getInstance().clearPlayerGuis();
+        super.onMatchOver(match);
+        FServerManager.getInstance().clearPlayerGuis(index -> match.getSeats().contains(getSlot(index)));
         FServerManager.getInstance().updateLobbyState();
     }
 

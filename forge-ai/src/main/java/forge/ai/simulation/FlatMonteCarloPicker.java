@@ -107,7 +107,7 @@ public final class FlatMonteCarloPicker {
      * between rollouts, and a rollout is a series of heuristic decisions of its own, so one slow position could
      * otherwise take several times the budget (5 s were seen with the 2.5 s desktop budget).
      */
-    private static volatile long rolloutDeadlineNanos = Long.MAX_VALUE;
+    private static final ThreadLocal<Long> rolloutDeadlineNanos = ThreadLocal.withInitial(() -> Long.MAX_VALUE);
     private static final int ROLLOUT_DEADLINE_FACTOR = 2;
     /** Decisions slower than this are written down in the statistics, with where the time went. */
     private static final long SLOW_DECISION_NANOS = TimeUnit.MILLISECONDS.toNanos(2500);
@@ -122,7 +122,7 @@ public final class FlatMonteCarloPicker {
     }
 
     private static void checkRolloutDeadline() {
-        if (System.nanoTime() > rolloutDeadlineNanos) {
+        if (System.nanoTime() > rolloutDeadlineNanos.get()) {
             throw new RolloutTooSlow();
         }
     }
@@ -530,7 +530,7 @@ public final class FlatMonteCarloPicker {
             reportFailure(e);
             return new Result(heuristicChoice, heuristicChoice == null, false, 0, 0, System.nanoTime() - start, "error");
         } finally {
-            rolloutDeadlineNanos = Long.MAX_VALUE;
+            rolloutDeadlineNanos.remove();
         }
     }
 
@@ -562,7 +562,7 @@ public final class FlatMonteCarloPicker {
         }
         final long softDeadline = start + budget;
         final long hardDeadline = start + HARD_DEADLINE_FACTOR * budget;
-        rolloutDeadlineNanos = start + ROLLOUT_DEADLINE_FACTOR * budget;
+        rolloutDeadlineNanos.set(start + ROLLOUT_DEADLINE_FACTOR * budget);
         final long baseSeed = MyRandom.getRandom().nextLong();
 
         final int playoutPlays = playoutLength(player, cfg);
@@ -2016,7 +2016,7 @@ public final class FlatMonteCarloPicker {
             reportFailure(e);
             return new Result(null, false, false, 0, 0, System.nanoTime() - start, "error");
         } finally {
-            rolloutDeadlineNanos = Long.MAX_VALUE;
+            rolloutDeadlineNanos.remove();
         }
     }
 

@@ -81,7 +81,7 @@ public class ControlWinLose {
                 openHomeScreen = true;
                 MatchController.getHostedMatch().subGameCount--;
             }
-            MatchController.getHostedMatch().endCurrentGame();
+            MatchController.getHostedMatch().quit();
         } catch (NullPointerException e) {}
         view.hide();
         if (openHomeScreen || humancount == 0)

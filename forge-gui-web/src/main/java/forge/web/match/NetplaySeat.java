@@ -343,7 +343,7 @@ public final class NetplaySeat implements IHasForgeLog {
         }
         // The GUIs of all seats are held on the one server, so only the host may clear them
         if (hosted != null) {
-            server.clearPlayerGuis();
+            server.clearPlayerGuis(index -> true);
         }
         hosted = null;
         joined = null;
