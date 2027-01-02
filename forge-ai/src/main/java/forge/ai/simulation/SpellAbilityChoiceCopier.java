@@ -1,5 +1,6 @@
 package forge.ai.simulation;
 
+import forge.ai.HarmonizeAiPayment;
 import forge.game.GameActionUtil;
 import forge.game.GameObject;
 import forge.game.keyword.KeywordInterface;
@@ -29,6 +30,9 @@ final class SpellAbilityChoiceCopier {
         }
 
         copyKeywordChoices(source, destination);
+        if (!HarmonizeAiPayment.copySelectedPayment(source, destination)) {
+            return null;
+        }
         destination.setCastFromPlayEffect(source.isCastFromPlayEffect());
         destination.setXManaCostPaid(source.getXManaCostPaid());
         return copyChosenModes(source, destination) ? destination : null;

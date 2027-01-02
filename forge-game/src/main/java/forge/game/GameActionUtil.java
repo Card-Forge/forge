@@ -747,14 +747,12 @@ public final class GameActionUtil {
             }
         }
 
-        if (sa.isHarmonize()) {
+        if (sa.isHarmonize() && !sa.hasOptionalKeywordAmount(sa.getKeyword())) {
             CardCollectionView creatures = activator.getCreaturesInPlay();
             if (!creatures.isEmpty()) {
                 int max = Aggregates.max(creatures, Card::getNetPower);
                 int n = pc.chooseNumber(sa, "Choose power of creature to tap", 0, max);
-                final String harmonizeCost = "tapXType<1/Creature.powerEQ" + n + "/creature for Harmonize>";
-                final Cost cost = new Cost(harmonizeCost, false);
-
+                final Cost cost = new Cost("tapXType<1/Creature.powerEQ" + n + "/creature for Harmonize>", false);
                 if (pc.addKeywordCost(sa, cost, sa.getKeyword(), "Tap creature?")) {
                     if (result == null) {
                         result = sa.copy();

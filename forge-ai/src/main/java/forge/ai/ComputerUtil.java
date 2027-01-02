@@ -89,6 +89,7 @@ public class ComputerUtil {
     private static final double DEVOUR_SACRIFICE_VALUE_FACTOR = 0.8;
 
     public static boolean handlePlayingSpellAbility(final Player ai, SpellAbility sa, Consumer<SpellAbility> chooseTargets) {
+        sa = HarmonizeAiPayment.prepare(sa, ai);
         final Card source = sa.getHostCard();
         final Game game = source.getGame();
         if (!ComputerUtilCost.canPaySourceStateCost(sa, ai)) {
@@ -273,6 +274,7 @@ public class ComputerUtil {
     }
 
     public static final boolean playStack(SpellAbility sa, final Player ai, final Game game) {
+        sa = HarmonizeAiPayment.prepare(sa, ai);
         if (!ComputerUtilCost.canPayCost(sa, ai, false)) {
             return false;
         }
@@ -308,6 +310,9 @@ public class ComputerUtil {
     }
 
     public static final boolean playNoStack(final Player ai, SpellAbility sa, final Game game, final boolean effect) {
+        if (!effect) {
+            sa = HarmonizeAiPayment.prepare(sa, ai);
+        }
         // TODO: We should really restrict what doesn't use the Stack
         if (!ComputerUtilCost.canPayCost(sa, ai, effect)) {
             return false;
