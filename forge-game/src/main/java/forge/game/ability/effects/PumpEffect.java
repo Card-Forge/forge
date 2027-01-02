@@ -276,8 +276,11 @@ public class PumpEffect extends SpellAbilityEffect {
                 sb.append(plural ? "gain " : "gains ");
             }
 
+            final String keywordName = tgts.size() == 1 && tgts.get(0) instanceof Card
+                    ? ((Card) tgts.get(0)).getName()
+                    : tgts.size() > 1 ? "them" : sa.getHostCard().getName();
             for (int i = 0; i < keywords.size(); i++) {
-                sb.append(keywordText(keywords.get(i), sa.getHostCard().getName()));
+                sb.append(keywordText(keywords.get(i), keywordName));
                 sb.append(keywords.size() > 2 && i+1 != keywords.size() ? ", " : "");
                 sb.append(keywords.size() == 2 && i == 0 ? " " : "");
                 sb.append(i+2 == keywords.size() ? "and " : "");
