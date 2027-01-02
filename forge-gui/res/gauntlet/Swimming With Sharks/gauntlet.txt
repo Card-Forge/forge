@@ -1,0 +1,2 @@
+[metadata]
+Description=Tournament players' decks, mostly Elves, Kithkin and Merfolk.

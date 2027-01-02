@@ -2,10 +2,18 @@ package forge.gamemodes.gauntlet;
 
 import java.io.File;
 import java.text.SimpleDateFormat;
+import java.time.DateTimeException;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.format.DateTimeFormatter;
+import java.time.format.FormatStyle;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
+
+import org.apache.commons.lang3.StringUtils;
 
 import forge.PlayerIdentity;
 import forge.deck.Deck;
@@ -25,23 +33,67 @@ import forge.gamemodes.tournament.system.TournamentPairing;
 import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.model.FModel;
 import forge.player.GamePlayerUtil;
+import forge.util.FileSection;
 
 /** A list of opponents' decks in a folder of its own, and the player's run against them if they started one. */
 public final class Gauntlet implements GauntletRun.Kept {
+    /**
+     * What a gauntlet's details file says about it. Each field is null if the file leaves it out. name is a contest's name, if that is not
+     * its folder's. date is a year, a month or a day, such as 2021-10. contest is the folder of the contest that a started gauntlet copies.
+     */
+    public record Details(String name, String description, String format, String date, String contest) {
+        static final Details NONE = new Details(null, null, null, null, null);
+
+        static Details parse(final List<String> lines) {
+            final FileSection section = FileSection.parse(FileSection.parseSections(lines).getOrDefault("metadata", List.of()), FileSection.EQUALS_KV_SEPARATOR);
+            return new Details(StringUtils.trimToNull(section.get("Name")), StringUtils.trimToNull(section.get("Description")),
+                    StringUtils.trimToNull(section.get("Format")), StringUtils.trimToNull(section.get("Date")), StringUtils.trimToNull(section.get("Contest")));
+        }
+    }
+
     private File folder;
+    private final Details details;
     private final List<Deck> decks;
     private TournamentField run;
     private long lastPlayed;
 
-    Gauntlet(final File folder, final List<Deck> decks, final TournamentField run) {
+    Gauntlet(final File folder, final Details details, final List<Deck> decks, final TournamentField run) {
         this.folder = folder;
+        this.details = details;
         this.decks = decks;
         this.run = run;
         lastPlayed = savedAt();
     }
 
+    /** The folder's name, which names one of the player's gauntlets. A contest is shown by its title. */
     public String getName() {
         return folder.getName();
+    }
+
+    public String getTitle() {
+        return details.name() == null ? getName() : details.name();
+    }
+
+    /** The title followed by its date, such as "Modern Metagame (October 2021)", or the title alone if it has no date. */
+    public String getDatedTitle() {
+        return details.date() == null ? getTitle() : getTitle() + " (" + longDate(details.date()) + ")";
+    }
+
+    private static String longDate(final String date) {
+        final Locale locale = Locale.forLanguageTag(FModel.getPreferences().getPref(FPref.UI_LANGUAGE));
+        try {
+            return switch (date.length()) {
+                case 7 -> YearMonth.parse(date).format(DateTimeFormatter.ofPattern("LLLL yyyy", locale));
+                case 10 -> LocalDate.parse(date).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(locale));
+                default -> date;
+            };
+        } catch (final DateTimeException ex) {
+            return date;
+        }
+    }
+
+    public Details getDetails() {
+        return details;
     }
 
     public File getFolder() {
@@ -138,6 +190,6 @@ public final class Gauntlet implements GauntletRun.Kept {
 
     @Override
     public String toString() {
-        return getName() + " (" + decks.size() + " opponents)";
+        return getDatedTitle() + " (" + decks.size() + " opponents)";
     }
 }

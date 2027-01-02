@@ -116,6 +116,21 @@ public class TournamentFieldTest extends AITest {
         assertEquals(GauntletIO.read(dir).getDecks().stream().map(Deck::getName).toList(), List.of("One", "Two", "Ten", "Extra"));
     }
 
+    @Test
+    public void gauntletDetailsAreReadFromItsFolder() throws IOException {
+        initAndCreateGame();
+        File dir = Files.createTempDirectory("gauntlet").toFile();
+        Deck deck = new Deck("One");
+        deck.getMain().add("Forest", 1);
+        DeckSerializer.writeDeck(deck, new File(dir, "01 One.dck"));
+        assertEquals(GauntletIO.read(dir).getTitle(), dir.getName());
+        Files.writeString(new File(dir, "gauntlet.txt").toPath(), "[metadata]\nName=Modern Metagame\nDescription=Ranked decks from weakest to strongest.\nDate=2021-10\nFormat=\n");
+        Gauntlet g = GauntletIO.read(dir);
+        assertEquals(g.getTitle(), "Modern Metagame");
+        assertEquals(g.getDatedTitle(), "Modern Metagame (October 2021)");
+        assertEquals(g.getDetails(), new Gauntlet.Details("Modern Metagame", "Ranked decks from weakest to strongest.", null, "2021-10", null));
+    }
+
     /** The old file has one win over three opponents. */
     @Test
     public void oldGauntletKeepsItsPlace() throws IOException {

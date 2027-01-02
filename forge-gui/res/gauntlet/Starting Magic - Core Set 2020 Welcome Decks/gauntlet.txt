@@ -1,0 +1,4 @@
+[metadata]
+Name=Core Set 2020 Welcome Decks
+Description=One deck for each color.
+Date=2019-07
