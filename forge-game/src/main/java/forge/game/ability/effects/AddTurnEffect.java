@@ -84,7 +84,7 @@ public class AddTurnEffect extends SpellAbilityEffect {
         eff.addReplacementEffect(re);
 
         game.getAction().moveToCommand(eff, sa);
-        game.getEndOfTurn().addUntil(() -> game.getAction().exileEffect(eff));
+        endEffectAtEndOfTurn(game, eff);
     }
 
 }

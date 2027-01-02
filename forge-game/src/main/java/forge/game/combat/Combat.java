@@ -82,7 +82,11 @@ public class Combat {
     public Combat(Combat combat, IEntityMap map) {
         playerWhoAttacks = map.map(combat.playerWhoAttacks);
         for (GameEntity entry : combat.attackableEntries.get()) {
-            attackableEntries.get().add(map.map(entry));
+            // a planeswalker that was a token and has left the game is no longer there to be attacked
+            final GameEntity mapped = map.mapIfPresent(entry);
+            if (mapped != null) {
+                attackableEntries.get().add(mapped);
+            }
         }
 
         HashMap<AttackingBand, AttackingBand> bandsMap = new HashMap<>();

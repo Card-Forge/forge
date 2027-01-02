@@ -16,6 +16,7 @@
     <properties>
         <!-- Read by the npm test run below; -DskipTests on the command line overrides it -->
         <skipTests>false</skipTests>
+        <web.checkstyle.skip>false</web.checkstyle.skip>
         <!-- The packaged launchers pass these, as desktop's do -->
         <mandatory.java.args>-Xmx4096m -Dio.netty.tryReflectionSetAccessible=true -Dfile.encoding=UTF-8</mandatory.java.args>
         <addopen.java.args>--add-opens java.base/java.util=ALL-UNNAMED --add-opens java.base/java.lang=ALL-UNNAMED --add-opens java.base/java.lang.reflect=ALL-UNNAMED --add-opens java.base/java.text=ALL-UNNAMED --add-opens java.base/java.math=ALL-UNNAMED --add-opens java.base/java.util.concurrent=ALL-UNNAMED --add-opens java.base/java.net=ALL-UNNAMED --add-opens java.base/java.nio=ALL-UNNAMED --add-opens java.base/jdk.internal.misc=ALL-UNNAMED --add-opens java.base/sun.nio.ch=ALL-UNNAMED</addopen.java.args>
@@ -55,8 +56,8 @@
                             <goal>timestamp-property</goal>
                         </goals>
                         <configuration>
-                            <name>month.date</name>
-                            <pattern>MM.dd</pattern>
+                            <name>build.date</name>
+                            <pattern>yyyy.MM.dd</pattern>
                         </configuration>
                     </execution>
                     <execution>
@@ -69,7 +70,7 @@
                             <name>snapshot-version</name>
                             <value>${revision}</value>
                             <regex>-SNAPSHOT</regex>
-                            <replacement>-SNAPSHOT-${month.date}</replacement>
+                            <replacement>-SNAPSHOT-${build.date}</replacement>
                             <failIfNoMatch>false</failIfNoMatch>
                         </configuration>
                     </execution>
@@ -81,6 +82,14 @@
                         </goals>
                     </execution>
                 </executions>
+            </plugin>
+            <!-- A property of its own, so CI can pass -Dcheckstyle.skip for the other modules and still check this one -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-checkstyle-plugin</artifactId>
+                <configuration>
+                    <skip>${web.checkstyle.skip}</skip>
+                </configuration>
             </plugin>
             <!-- Writes src/main/ts/protocol.gen.ts from the protocol's Java records once they compile, and
                  src/main/ts/text.gen.ts from the language keys the TypeScript uses, for the TypeScript type check

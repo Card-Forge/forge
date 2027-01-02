@@ -1,21 +1,18 @@
 package forge.screens.gauntlet;
 
-import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
 import forge.Forge;
 import forge.assets.FSkinFont;
+import forge.deck.Deck;
 import forge.deck.DeckType;
 import forge.deck.FDeckChooser;
 import forge.game.GameType;
-import forge.game.player.RegisteredPlayer;
-import forge.gamemodes.gauntlet.GauntletData;
 import forge.gamemodes.gauntlet.GauntletIO;
+import forge.gamemodes.gauntlet.GauntletRun;
 import forge.gamemodes.gauntlet.GauntletUtil;
-import forge.model.FModel;
-import forge.player.GamePlayerUtil;
 import forge.screens.LaunchScreen;
 import forge.screens.home.NewGameMenu;
 import forge.toolbox.FLabel;
@@ -90,8 +87,7 @@ public class NewGauntletScreen extends LaunchScreen {
                                 return;
                             }
 
-                            GauntletData gauntlet = GauntletUtil.createCommanderGauntlet(userDeck, numOpponents, allowedDeckTypes, null);
-                            launchGauntlet(gauntlet);
+                            launchGauntlet(GauntletIO.nextName(GauntletIO.PREFIX_COMMANDER), GauntletUtil.commanderDecks(numOpponents, allowedDeckTypes), true, userDeck);
                         });
                     });
             chooser.show(null, false); /*setting selectMax to true will select all available option*/
@@ -126,8 +122,7 @@ public class NewGauntletScreen extends LaunchScreen {
                                 return;
                             }
 
-                            GauntletData gauntlet = GauntletUtil.createQuickGauntlet(userDeck, numOpponents, allowedDeckTypes, null);
-                            launchGauntlet(gauntlet);
+                            launchGauntlet(GauntletIO.nextName(GauntletIO.PREFIX_QUICK), GauntletUtil.quickDecks(numOpponents, allowedDeckTypes, null), false, userDeck);
                         });
                     });
             chooser.show(null, false); /*setting selectMax to true will select all available option*/
@@ -138,9 +133,7 @@ public class NewGauntletScreen extends LaunchScreen {
         GuiChoose.getInteger(Forge.getLocalizer().getMessage("lblHowManyOpponents"), 3, 50, numOpponents -> {
             if (numOpponents == null) { return; }
 
-            GauntletData gauntlet = new GauntletData();
-            gauntlet.setDecks(new ArrayList<>());
-            promptForAiDeck(gauntlet, numOpponents);
+            promptForAiDeck(new ArrayList<>(), false, numOpponents);
         });
     }
 
@@ -148,78 +141,48 @@ public class NewGauntletScreen extends LaunchScreen {
         GuiChoose.getInteger(Forge.getLocalizer().getMessage("lblHowManyOpponents"), 3, 50, numOpponents -> {
             if (numOpponents == null) { return; }
 
-            GauntletData gauntlet = new GauntletData(true);
-            gauntlet.setDecks(new ArrayList<>());
-            promptForAiDeck(gauntlet, numOpponents);
+            promptForAiDeck(new ArrayList<>(), true, numOpponents);
         });
     }
 
-    private void promptForAiDeck(final GauntletData gauntlet, final int numOpponents) {
-        final int opponentNum = gauntlet.getDecks().size() + 1;
-        final GameType gameType = gauntlet.isCommanderGauntlet() ? GameType.CommanderGauntlet : GameType.Gauntlet;
+    private void promptForAiDeck(final List<Deck> decks, final boolean commander, final int numOpponents) {
+        final int opponentNum = decks.size() + 1;
+        final GameType gameType = commander ? GameType.CommanderGauntlet : GameType.Gauntlet;
         FDeckChooser.promptForDeck(Forge.getLocalizer().getMessage("lblSelectDeckForOpponent") + " " + opponentNum + " / " + numOpponents, gameType, true, aiDeck -> {
             if (aiDeck == null) { return; }
 
-            gauntlet.getDecks().add(aiDeck);
-            gauntlet.getEventNames().add(aiDeck.getName());
+            decks.add(aiDeck);
 
             if (opponentNum < numOpponents) {
-                promptForAiDeck(gauntlet, numOpponents);
+                promptForAiDeck(decks, commander, numOpponents);
             }
             else {
                 //once all ai decks have been selected, prompt for user deck
                 FDeckChooser.promptForDeck(Forge.getLocalizer().getMessage("lblSelectYourDeck"), gameType, false, userDeck -> {
                     if (userDeck == null) { return; }
 
-                    gauntlet.setUserDeck(userDeck);
-                    GauntletUtil.setDefaultGauntletName(gauntlet, GauntletIO.PREFIX_CUSTOM);
-                    launchGauntlet(gauntlet);
+                    launchGauntlet(GauntletIO.nextName(GauntletIO.PREFIX_CUSTOM), decks, commander, userDeck);
                 });
             }
         });
     }
 
     private void createGauntletContest() {
-        final File[] files = GauntletIO.getGauntletFilesLocked();
-        final List<GauntletData> contests = new ArrayList<>();
-        for (final File f : files) {
-            GauntletData gd = GauntletIO.loadGauntlet(f);
-            if (gd != null) {
-                contests.add(gd);
-            }
-        }
-
-        GuiChoose.oneOrNone(Forge.getLocalizer().getMessage("lblSelectGauntletContest"), contests, contest -> {
+        GuiChoose.oneOrNone(Forge.getLocalizer().getMessage("lblSelectGauntletContest"), GauntletIO.contests(), contest -> {
             if (contest == null) { return; }
 
-            FDeckChooser.promptForDeck(Forge.getLocalizer().getMessage("lblSelectYourDeck"), GameType.Gauntlet, false, userDeck -> {
+            FDeckChooser.promptForDeck(Forge.getLocalizer().getMessage("lblSelectYourDeck"), contest.isCommander() ? GameType.CommanderGauntlet : GameType.Gauntlet, false, userDeck -> {
                 if (userDeck == null) { return; }
 
                 //create copy of contest to use as gauntlet
-                GauntletData gauntlet = new GauntletData();
-                gauntlet.setDecks(new ArrayList<>(contest.getDecks()));
-                gauntlet.setEventNames(new ArrayList<>(contest.getEventNames()));
-                gauntlet.setUserDeck(userDeck);
-                GauntletUtil.setDefaultGauntletName(gauntlet, contest.getDisplayName() + "_");
-                launchGauntlet(gauntlet);
+                launchGauntlet(GauntletIO.freeName(contest.getName()), contest.getDecks(), contest.isCommander(), userDeck);
             });
         });
     }
 
-    private void launchGauntlet(GauntletData gauntlet) {
-        if (gauntlet == null) { return; }
-        FModel.setGauntletData(gauntlet);
-        gauntlet.reset();
-        List<RegisteredPlayer> players = new ArrayList<>();
-        RegisteredPlayer humanPlayer;
-        if (gauntlet.isCommanderGauntlet()) {
-            humanPlayer = RegisteredPlayer.forCommander(gauntlet.getUserDeck()).setPlayer(GamePlayerUtil.getGuiPlayer());
-            players.add(RegisteredPlayer.forCommander(gauntlet.getDecks().get(gauntlet.getCompleted())).setPlayer(GamePlayerUtil.createAiPlayer()));
-        } else {
-            humanPlayer = new RegisteredPlayer(gauntlet.getUserDeck()).setPlayer(GamePlayerUtil.getGuiPlayer());
-            players.add(new RegisteredPlayer(gauntlet.getDecks().get(gauntlet.getCompleted())).setPlayer(GamePlayerUtil.createAiPlayer()));
+    private void launchGauntlet(final String name, final List<Deck> decks, final boolean commander, final Deck userDeck) {
+        if (GauntletRun.canStart()) {
+            GauntletRun.start(GauntletIO.create(name, decks, commander, userDeck));
         }
-        players.add(humanPlayer);
-        gauntlet.startRound(players, humanPlayer);
     }
 }

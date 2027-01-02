@@ -1,20 +1,15 @@
 package forge.screens.home.gauntlet;
 
 import java.awt.event.ActionListener;
-import java.io.File;
-import java.util.ArrayList;
-import java.util.List;
 
 import javax.swing.SwingUtilities;
 
-import forge.deck.Deck;
 import forge.game.player.RegisteredPlayer;
-import forge.gamemodes.gauntlet.GauntletData;
+import forge.gamemodes.gauntlet.Gauntlet;
 import forge.gamemodes.gauntlet.GauntletIO;
+import forge.gamemodes.gauntlet.GauntletRun;
 import forge.gui.SOverlayUtils;
 import forge.gui.framework.ICDoc;
-import forge.model.FModel;
-import forge.player.GamePlayerUtil;
 
 /**
  * Controls the "gauntlet contests" submenu in the home UI.
@@ -57,53 +52,24 @@ public enum CSubmenuGauntletContests implements ICDoc {
     }
 
     private void updateData() {
-        final File[] files = GauntletIO.getGauntletFilesLocked();
-        final List<GauntletData> data = new ArrayList<>();
-        if (files != null) {
-            for (final File f : files) {
-                final GauntletData gd = GauntletIO.loadGauntlet(f);
-                if (gd != null) {
-                    data.add(gd);
-                }
-            }
-        }
-
-        view.getGauntletLister().setGauntlets(data);
+        view.getGauntletLister().setGauntlets(GauntletIO.contests());
         view.getGauntletLister().setSelectedIndex(0);
     }
 
     /** */
     private void startGame() {
-        final GauntletData gd = view.getGauntletLister().getSelectedGauntlet();
-        final Deck userDeck;
-
-        if (gd.getUserDeck() != null) {
-            userDeck = gd.getUserDeck();
-        } else {
-            final RegisteredPlayer player = view.getLstDecks().getPlayer();
-            if (player == null) { // no deck selected
-                return;
-            }
-            userDeck = player.getDeck();
-            gd.setUserDeck(userDeck);
+        final Gauntlet contest = view.getGauntletLister().getSelectedGauntlet();
+        final RegisteredPlayer player = view.getLstDecks().getPlayer();
+        if (contest == null || player == null || !GauntletRun.canStart()) {
+            return;
         }
-
-        gd.stamp();
-        FModel.setGauntletData(gd);
 
         SwingUtilities.invokeLater(() -> {
             SOverlayUtils.startGameOverlay();
             SOverlayUtils.showOverlay();
         });
 
-        final Deck aiDeck = gd.getDecks().get(gd.getCompleted());
-
-        final List<RegisteredPlayer> starter = new ArrayList<>();
-        final RegisteredPlayer human = new RegisteredPlayer(gd.getUserDeck()).setPlayer(GamePlayerUtil.getGuiPlayer());
-        starter.add(human);
-        starter.add(new RegisteredPlayer(aiDeck).setPlayer(GamePlayerUtil.createAiPlayer()));
-
-        gd.startRound(starter, human);
+        GauntletRun.start(GauntletIO.create(GauntletIO.freeName(contest.getName()), contest.getDecks(), contest.isCommander(), player.getDeck()));
 
         SwingUtilities.invokeLater(SOverlayUtils::hideOverlay);
     }

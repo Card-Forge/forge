@@ -1878,6 +1878,25 @@ public final class FlatMonteCarloPicker {
     }
 
     /**
+     * Set to false (-Dforge.flatmc.allowCopyIssues=true) to simulate in copies that the copier says differ from the
+     * game, as it did before the copier reported what it cannot copy.
+     */
+    static volatile boolean declineUnsoundCopies = !Boolean.getBoolean("forge.flatmc.allowCopyIssues");
+
+    /**
+     * What a copy of the game is known to get wrong, or null if the copier reported nothing (or declining is turned
+     * off). A line that is valued in such a copy is valued in a different game from the real one, so its candidate is
+     * left out of the comparison: when that is the heuristic's own play the decision falls back to the heuristics,
+     * as it does for a copy that cannot be made at all.
+     */
+    public static String unsoundCopy(final GameCopier copier) {
+        if (!declineUnsoundCopies || copier.getIssues().isEmpty()) {
+            return null;
+        }
+        return String.join(",", new TreeSet<>(copier.getIssues()));
+    }
+
+    /**
      * One sample of one candidate.
      *
      * @return the value of the position reached, or null if this candidate cannot be simulated
@@ -1894,6 +1913,16 @@ public final class FlatMonteCarloPicker {
             final Game simGame = sim.getSimulatedGameState();
             final Player simAi = sim.getSimulatedAiPlayer();
             simGame.AI_TIMEOUT = Math.min(simGame.AI_TIMEOUT, ROLLOUT_AI_TIMEOUT_SECONDS);
+            // before the hidden cards are re-dealt: after that a different hand or library is intended
+            if (SimAudit.ENABLED) {
+                SimAudit.recordCopyDifferences(CopyEquivalence.diff(player.getGame(), simGame, sim.getGameCopier()));
+            }
+            // after the audit has seen the copy, so that it still learns what the gate declines
+            final String unsound = unsoundCopy(sim.getGameCopier());
+            if (unsound != null) {
+                lastRolloutProblem = "copy " + unsound;
+                return null;
+            }
             HiddenInfoShuffler.shuffle(simGame, sim.getGameCopier(), player, new Random(seed ^ HIDDEN_INFO_SALT));
 
             final Long value;

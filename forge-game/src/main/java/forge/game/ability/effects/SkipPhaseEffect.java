@@ -92,6 +92,8 @@ public class SkipPhaseEffect extends SpellAbilityEffect {
             re.setOverridingAbility(exile);
         }
         if (duration != null) {
+            // marked so that a copy of the game ends it too: this turn is all that "NextThisTurn" lasts
+            eff.setSVar("EffectDuration", isNextThisTurn ? "EndOfTurn" : duration);
             addUntilCommand(sa, () -> game.getAction().exileEffect(eff));
         }
         eff.addReplacementEffect(re);

@@ -56,6 +56,46 @@ public class TriggerHandler {
         game = gameState;
     }
 
+    /** The delayed triggers that are waiting for their event, including those a player has yet to receive. */
+    public final List<Trigger> getPendingDelayedTriggers() {
+        final List<Trigger> all = new ArrayList<>(delayedTriggers);
+        all.addAll(playerDefinedDelayedTriggers.values());
+        return all;
+    }
+
+    /**
+     * Gives another game's trigger handler a copy of each delayed trigger that is waiting here, in the same list it waits in
+     * (the ones of this turn only, the ones a player has yet to receive, the others).
+     *
+     * @param copier makes the copy of a trigger for the other game, or null when it cannot
+     * @param playerMapper the other game's counterpart of a player
+     * @return the triggers that could not be copied
+     */
+    public final List<Trigger> copyDelayedTriggersTo(final TriggerHandler target, final java.util.function.UnaryOperator<Trigger> copier,
+                                                     final java.util.function.UnaryOperator<Player> playerMapper) {
+        final List<Trigger> failed = new ArrayList<>();
+        for (final Trigger t : delayedTriggers) {
+            final Trigger c = copier.apply(t);
+            if (c == null) {
+                failed.add(t);
+                continue;
+            }
+            target.delayedTriggers.add(c);
+            if (thisTurnDelayedTriggers.contains(t)) {
+                target.thisTurnDelayedTriggers.add(c);
+            }
+        }
+        for (final Map.Entry<Player, Trigger> e : playerDefinedDelayedTriggers.entries()) {
+            final Trigger c = copier.apply(e.getValue());
+            if (c == null) {
+                failed.add(e.getValue());
+                continue;
+            }
+            target.playerDefinedDelayedTriggers.put(playerMapper.apply(e.getKey()), c);
+        }
+        return failed;
+    }
+
     public final void registerDelayedTrigger(final Trigger trig) {
         delayedTriggers.add(trig);
     }

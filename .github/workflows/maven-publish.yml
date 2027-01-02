@@ -166,10 +166,11 @@ jobs:
 
           echo "version_code=${new_version}" >> $GITHUB_OUTPUT
           
-      - name: ♻️ Restore {revision} in child POMs
+      - name: ♻️ Restore {revision} in POMs
         run: |
-          find . -name pom.xml ! -path "./pom.xml" | while read -r pom; do
-            sed -i -E 's|<version>2\.0+\.[0-9]+(-SNAPSHOT)?</version>|<version>${revision}</version>|' "$pom"
+          # the first version in each pom is Forge's own, later ones belong to plugins and dependencies
+          find . -name pom.xml | while read -r pom; do
+            sed -i -E '0,/<version>/s|<version>.*</version>|<version>${revision}</version>|' "$pom"
           done
 
       - name: 💾 Commit restored {revision}

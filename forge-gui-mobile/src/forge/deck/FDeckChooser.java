@@ -22,7 +22,8 @@ import forge.assets.ImageCache;
 import forge.deck.io.DeckPreferences;
 import forge.game.GameType;
 import forge.game.player.RegisteredPlayer;
-import forge.gamemodes.gauntlet.GauntletData;
+import forge.gamemodes.gauntlet.GauntletIO;
+import forge.gamemodes.gauntlet.GauntletRun;
 import forge.gamemodes.gauntlet.GauntletUtil;
 import forge.gamemodes.limited.CommanderDraftUtil;
 import forge.gamemodes.match.HostedMatch;
@@ -1581,15 +1582,10 @@ public class FDeckChooser extends FScreen {
                             }
 
                             FThreads.invokeInEdtLater(() -> LoadingOverlay.show(Forge.getLocalizer().getMessage("lblLoadingNewGame"), true, () -> {
-                                GauntletData gauntlet = GauntletUtil.createQuickGauntlet(userDeck, numOpponents, allowedDeckTypes, netCat);
-                                FModel.setGauntletData(gauntlet);
-
-                                List<RegisteredPlayer> players = new ArrayList<>();
-                                RegisteredPlayer humanPlayer = new RegisteredPlayer(userDeck).setPlayer(GamePlayerUtil.getGuiPlayer());
-                                players.add(humanPlayer);
-                                players.add(new RegisteredPlayer(gauntlet.getDecks().get(gauntlet.getCompleted())).setPlayer(GamePlayerUtil.createAiPlayer()));
-
-                                gauntlet.startRound(players, humanPlayer);
+                                if (GauntletRun.canStart()) {
+                                    GauntletRun.start(GauntletIO.create(GauntletIO.nextName(GauntletIO.PREFIX_QUICK),
+                                            GauntletUtil.quickDecks(numOpponents, allowedDeckTypes, netCat), false, userDeck));
+                                }
                             }));
                         });
                     });

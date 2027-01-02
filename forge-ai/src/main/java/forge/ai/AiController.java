@@ -100,6 +100,8 @@ public class AiController {
     private int lastAttackAggression;
     private List<SpellAbility> skipped;
     // flat Monte Carlo bookkeeping: time spent on rollouts during one turn, to keep slow devices responsive
+    /** -Dflatmc.trace=true: what the reactive decisions had to choose from and why a play was left out. */
+    private static final boolean TRACE_DECISIONS = Boolean.getBoolean("flatmc.trace");
     private int flatMcTurn = -1;
     private int simultaneousValakutDamageTriggers;
     private long flatMcTurnSpentNanos;
@@ -2550,6 +2552,10 @@ public class AiController {
         // Monte Carlo on the opponent's turn (or in response to their spell): then the heuristic counter is only one of
         // the candidates, to be compared with passing and with what else the AI could do with the mana.
         final FlatMonteCarloPicker.Mode reactiveMode = reactiveMonteCarloMode(mustRespond);
+        if (TRACE_DECISIONS) {
+            System.err.println("[flatmc priority] phase=" + game.getPhaseHandler().getPhase() + " mustRespond=" + mustRespond
+                    + " reactiveMode=" + reactiveMode + " stack=" + game.getStack().size() + " playable=" + saList);
+        }
         SpellAbility heuristicCounter = null;
         if (!game.getStack().isEmpty()) {
             SpellAbility counter = chooseCounterSpell(getPlayableCounters(cards));
@@ -2949,6 +2955,10 @@ public class AiController {
             approved.removeIf(sa -> FlatMonteCarloPicker.pointlessKeywordTrick(player, sa));
         }
         final List<SpellAbility> shown = FlatMonteCarloPicker.diversify(approved, cfg.maxCandidates);
+        if (TRACE_DECISIONS) {
+            System.err.println("[flatmc reactive " + mode + "] heuristic counter=" + heuristicCounter + " approved=" + approved
+                    + " shown=" + shown + " extras=" + extras);
+        }
         FlatMonteCarloStats.noteReactivePoint(mode, shown.size() + extras.size());
         if (shown.isEmpty() && extras.isEmpty()) {
             return null; // nothing to do with this priority: pass, at no cost
@@ -3077,6 +3087,9 @@ public class AiController {
                 approved.add(sa);
             } else {
                 FlatMonteCarloStats.noteRejected("ComboGuard:" + problem);
+                if (TRACE_DECISIONS) {
+                    System.err.println("[flatmc guard] " + sa + " rejected: " + problem);
+                }
             }
         }
         for (final SpellAbility sa : new ArrayList<>(extras)) {
@@ -3104,6 +3117,9 @@ public class AiController {
         FlatMonteCarloStats.record(result);
         flatMcTurnSpentNanos += result.elapsedNanos;
         noteFlatMcOutcome(result.reason);
+        if (TRACE_DECISIONS) {
+            System.err.println("[flatmc result " + mode + "] " + result.reason + " hold=" + result.hold + " choice=" + result.choice);
+        }
         if (result.hold) {
             return null; // pass priority with the mana still available
         }

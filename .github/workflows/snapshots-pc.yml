@@ -71,25 +71,12 @@ jobs:
         run: |
           mkdir izpack
           # move bz2 and jar from work dir to izpack dir
-          mv /home/runner/work/forge/forge/forge-installer/*/*.{bz2,jar} izpack/
+          # name them after the version the clients look up
+          version=$(cat /home/runner/work/forge/forge/forge-gui-desktop/target/classes/version.txt)
+          mv /home/runner/work/forge/forge/forge-installer/target/forge-installer-*.jar "izpack/forge-installer-${version}.jar"
+          mv /home/runner/work/forge/forge/forge-installer/target/forge-installer-*.tar.bz2 "izpack/forge-installer-${version}.tar.bz2"
           # move desktop build.txt to izpack
           mv /home/runner/work/forge/forge/forge-gui-desktop/target/classes/build.txt izpack/
-          cd izpack
-          d=$(date +%m.%d)
-          # rename files and append date
-          for file in *.jar; do
-            bname="${file%.*}"
-            echo "file renamed to ${bname}-${d}.jar"
-            mv "${bname}.jar" "${bname}-${d}.jar"
-          done
-          for file in *.bz2; do
-            # remove .bz2
-            fname="${file%.*}"
-            # remove .tar
-            bname="${fname%.*}"
-            echo "file renamed to ${bname}-${d}.tar.bz2"
-            mv "${fname}.bz2" "${bname}-${d}.tar.bz2"
-          done
 
       - name: 📂 Sync files
         uses: SamKirkland/FTP-Deploy-Action@v4.3.4
