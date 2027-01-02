@@ -1069,6 +1069,9 @@ public class AttachAi extends SpellAbilityAi {
             && !sa.usesTargeting()) {
             // Sword of the Meek: comes back from the graveyard, then attaches itself to the 1/1 that entered
             return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+        } else if (sa.hasParam("PlayerChoices")) {
+            // Lynde, Cheerful Tormentor: the player is only chosen on resolution, see chooseSinglePlayer
+            return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
         }
         return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
     }
