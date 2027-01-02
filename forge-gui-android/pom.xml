@@ -4,8 +4,6 @@
     <properties>
         <timestamp>${maven.build.timestamp}</timestamp>
         <maven.build.timestamp.format>yyyy-MM-dd HH:mm:ss</maven.build.timestamp.format>
-        <android.manifest.versionCodeUpdateFromVersion>true</android.manifest.versionCodeUpdateFromVersion>
-        <android.manifestMerger.versionDigits>2,2,4,2</android.manifestMerger.versionDigits>
         <packaging.type>jar</packaging.type>
         <build.min.memory>-Xms1024m</build.min.memory>
         <build.max.memory>-Xmx1536m</build.max.memory>
@@ -59,9 +57,21 @@
                             <goal>timestamp-property</goal>
                         </goals>
                         <configuration>
-                            <!-- generate MonthDate code to month.date property -->
-                            <name>month.date</name>
-                            <pattern>MM.dd</pattern>
+                            <!-- generate build date to build.date property -->
+                            <name>build.date</name>
+                            <pattern>yyyy.MM.dd</pattern>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>version-code</id>
+                        <phase>initialize</phase>
+                        <goals>
+                            <goal>timestamp-property</goal>
+                        </goals>
+                        <configuration>
+                            <!-- Android refuses an update with a lower versionCode, and older builds went up to 200171231, so the hour is needed -->
+                            <name>android.manifestMerger.versionCode</name>
+                            <pattern>yyyyMMddHH</pattern>
                         </configuration>
                     </execution>
                     <execution>
@@ -75,7 +85,7 @@
                             <name>snapshot-version</name>
                             <value>${revision}</value>
                             <regex>-SNAPSHOT</regex>
-                            <replacement>-SNAPSHOT-${month.date}</replacement>
+                            <replacement>-SNAPSHOT-${build.date}</replacement>
                             <failIfNoMatch>false</failIfNoMatch>
                         </configuration>
                     </execution>
@@ -853,7 +863,6 @@
                                     <goal>manifest-update</goal>
                                 </goals>
                                 <configuration>
-                                    <versionCodeUpdateFromVersion>false</versionCodeUpdateFromVersion>
                                     <manifestApplicationLabel>Forge (dev)</manifestApplicationLabel>
                                     <manifestProviderAuthorities>
                                         <io.sentry.android.core.SentryInitProvider>${app.id.dev}.SentryInitProvider</io.sentry.android.core.SentryInitProvider>

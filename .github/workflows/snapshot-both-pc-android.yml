@@ -93,12 +93,14 @@ jobs:
           export DISPLAY=":1"
           Xvfb :1 -screen 0 800x600x8 &
           export _JAVA_OPTIONS="-Xmx2g"
-          d=$(date +%m.%d)
           # build both desktop and android
           mvn -U -B clean -P windows-linux,android-release-build install -e -Dcardforge-repo.username=${{ secrets.FTP_USERNAME }} -Dcardforge-repo.password=${{ secrets.FTP_PASSWORD }} -Dandroid.sdk.path=/usr/local/lib/android/sdk -Dandroid.buildToolsVersion=36.0.0
           mkdir izpack
           # move bz2 and jar from work dir to izpack dir
-          mv /home/runner/work/forge/forge/forge-installer/*/*.{bz2,jar} izpack/
+          # name them after the version the clients look up
+          version=$(cat /home/runner/work/forge/forge/forge-gui-desktop/target/classes/version.txt)
+          mv /home/runner/work/forge/forge/forge-installer/target/forge-installer-*.jar "izpack/forge-installer-${version}.jar"
+          mv /home/runner/work/forge/forge/forge-installer/target/forge-installer-*.tar.bz2 "izpack/forge-installer-${version}.tar.bz2"
           # move desktop build.txt and version.txt to izpack
           mv /home/runner/work/forge/forge/forge-gui-desktop/target/classes/*.txt izpack/
           # move android apk and assets.zip
@@ -107,20 +109,6 @@ jobs:
           mv /home/runner/work/forge/forge/forge-gui-android/target/cardsfolder.zip izpack/
           mv /home/runner/work/forge/forge/forge-gui-android/target/assets.manifest.gz izpack/
           cd izpack
-          # rename files and append date
-          for file in *.jar; do
-            bname="${file%.*}"
-            echo "file renamed to ${bname}-${d}.jar"
-            mv "${bname}.jar" "${bname}-${d}.jar"
-           done
-           for file in *.bz2; do
-            # remove .bz2
-            fname="${file%.*}"
-            # remove .tar
-            bname="${fname%.*}"
-            echo "file renamed to ${bname}-${d}.tar.bz2"
-            mv "${fname}.bz2" "${bname}-${d}.tar.bz2"
-          done
           ls
         env:
           GITHUB_TOKEN: ${{ github.token }}

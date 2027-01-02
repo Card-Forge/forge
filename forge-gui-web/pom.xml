@@ -55,8 +55,8 @@
                             <goal>timestamp-property</goal>
                         </goals>
                         <configuration>
-                            <name>month.date</name>
-                            <pattern>MM.dd</pattern>
+                            <name>build.date</name>
+                            <pattern>yyyy.MM.dd</pattern>
                         </configuration>
                     </execution>
                     <execution>
@@ -69,7 +69,7 @@
                             <name>snapshot-version</name>
                             <value>${revision}</value>
                             <regex>-SNAPSHOT</regex>
-                            <replacement>-SNAPSHOT-${month.date}</replacement>
+                            <replacement>-SNAPSHOT-${build.date}</replacement>
                             <failIfNoMatch>false</failIfNoMatch>
                         </configuration>
                     </execution>

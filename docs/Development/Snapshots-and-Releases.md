@@ -7,6 +7,12 @@ These run daily at around 2pm ET time for people looking for them. The upload sc
 
 The latest daily snapshots can be found [here](https://github.com/Card-Forge/forge/releases/tag/daily-snapshots)
 
+## Version Numbers
+The version is `versionCode` in the root `pom.xml`, such as `2.0.17`. The release workflow raises the last number after each release.
+* A release is named after the version, such as `2.0.17`.
+* A snapshot adds its build date as year.month.day, such as `2.0.17-SNAPSHOT-2027.01.01`.
+* Android's own `versionCode` is a hidden number made from the build date and hour in UTC, such as `2027010118`. Android refuses to install an update with a lower number. Nobody edits it by hand.
+
 ## Releases
 Currently (as of Dec 2023), Desktop releases run an automated script with a few manual pieces. 
 
@@ -22,21 +28,10 @@ It would be useful for other people to be comfortable with the release process. 
 * Run the https://github.com/Card-Forge/forge/actions/workflows/maven-publish.yml workflow on the new branch
 2. Verify
 * After it completes, download the finished package. Extract it and do a quick verification that it works.
-3. For snapshot updates, a few files currently need manual updates. Check out this PR for an example: https://github.com/Card-Forge/forge/pull/4293/files
-(Hopefully in the next few iterations, we'll have this automated during the release)
-* forge-gui-desktop/pom.xml 
-* fromRef
-* forge-gui-android/AndroidManifest.xml
-* android::versionCode
-* android::versionName
-* forge-gui-android/pom.xml
-* alpha-version
-* forge-gui-mobile/src/forge/Forge.java
-* CURRENT_VERSION
-4. Merge
+3. Merge
 * Create a PR from your branch and get it merged as quickly as you can (ideally before other PRs are merged). 
 * The workflow creates the release and uploads its files. Check that they include the files listed under [Incremental Updates](#incremental-updates).
-5. Marketing
+4. Marketing
 * Advertise in the #announcements channel in the Discord
 
 ## Incremental Updates
