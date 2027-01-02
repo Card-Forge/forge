@@ -14,8 +14,9 @@ Your own versions of these go in the `custom` folder of your Forge user director
 - Fantasy blocks - custom/blockdata/fantasyblocks.txt
 - Chaos draft themes - custom/blockdata/chaosdraftthemes.txt
 - Puzzle - custom/puzzle/*.pzl
+- Gauntlet contests - custom/gauntlet/contest name/*.dck
 
-One with the same name as an original replaces it. For puzzles, the file name has to match, and for chaos draft themes, the tag.
+One with the same name as an original replaces it. For puzzles, the file name has to match, for gauntlet contests, the folder name, and for chaos draft themes, the tag.
 
 All formats:
 
@@ -27,6 +28,7 @@ All formats:
 - Blocks - blocks.txt, fantasyblocks.txt, chaosdraftthemes.txt
 - Formats - type/name.txt
 - Puzzle - .pzl
+- Gauntlet contests - gauntlet/contest name/*.dck
 - Quest
   - Theme - .thm
   - Worlds - World folder/worlds.txt
@@ -41,3 +43,10 @@ All formats:
   - Regions - regions.txt
   - Sets - sets.txt
   - Events - set/_events.txt
+
+# Gauntlet contests
+A contest is a folder in `res/gauntlet/`, and the folder name is the name players see. It holds one `.dck` file per opponent, in the same format as any other deck.
+
+Opponents are played in the order of the number at the start of the file name, such as `01 Elves.dck` and `02 Goblins.dck`. Files without a number come last, in order of name. The opponent is shown by the `Name` in the deck, or by the file name if the deck has none.
+
+To add a contest, make a new folder and put the decks in it. To change one, edit, add, remove or renumber its decks.

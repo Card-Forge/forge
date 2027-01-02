@@ -1,208 +1,246 @@
 package forge.gamemodes.gauntlet;
 
-import com.thoughtworks.xstream.XStream;
-import com.thoughtworks.xstream.converters.ConversionException;
-import com.thoughtworks.xstream.converters.Converter;
-import com.thoughtworks.xstream.converters.MarshallingContext;
-import com.thoughtworks.xstream.converters.UnmarshallingContext;
-import com.thoughtworks.xstream.io.HierarchicalStreamReader;
-import com.thoughtworks.xstream.io.HierarchicalStreamWriter;
-import com.thoughtworks.xstream.security.NoTypePermission;
-import com.thoughtworks.xstream.security.NullPermission;
-import com.thoughtworks.xstream.security.PrimitiveTypePermission;
+import java.io.File;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import org.apache.commons.lang3.StringUtils;
+
 import forge.deck.CardPool;
 import forge.deck.Deck;
 import forge.deck.DeckSection;
-import forge.gui.error.BugReporter;
-import forge.item.PaperCard;
+import forge.deck.io.DeckFileHeader;
+import forge.deck.io.DeckSerializer;
+import forge.gamemodes.quest.QuestUtil;
+import forge.gamemodes.tournament.TournamentField;
+import forge.gamemodes.tournament.TournamentSaves;
 import forge.localinstance.properties.ForgeConstants;
-import forge.model.FModel;
-import forge.util.IgnoringXStream;
-import org.apache.commons.lang3.StringUtils;
+import forge.util.FileSection;
+import forge.util.FileUtil;
+import forge.util.IHasForgeLog;
 
-import java.io.*;
-import java.nio.file.Files;
-import java.util.*;
-import java.util.Map.Entry;
-import java.util.zip.GZIPInputStream;
-import java.util.zip.GZIPOutputStream;
-
-public class GauntletIO {
+/**
+ * The folders gauntlets are kept in, one each. A folder holds the opponents' decks, numbered in the order they are played, and the
+ * player's run once they start one.
+ */
+public class GauntletIO implements IHasForgeLog {
     /** Prompt in text field for new (unsaved) built gauntlets. */
     public static final String TXF_PROMPT = "[New Gauntlet]";
-    /** suffix for all gauntlet data files */
-    public static final String SUFFIX_DATA = ".dat";
-    /** Prefix for quick gauntlet save files. */
     public static final String PREFIX_QUICK = "Quick_";
-    /** Prefix for custom gauntlet save files. */
     public static final String PREFIX_CUSTOM = "Custom_";
-    /** Prefix for commander gauntlet save files. */
     public static final String PREFIX_COMMANDER = "Commander_";
-    /** Regex for locked gauntlet save files. */
-    public static final String PREFIX_LOCKED = "LOCKED_";
 
-    protected static XStream getSerializer(final boolean isIgnoring) {
-        final XStream xStream = isIgnoring ? new IgnoringXStream() : new XStream();
-        // clear out existing permissions and set our own
-        xStream.addPermission(NoTypePermission.NONE);
-        // allow some basics
-        xStream.addPermission(NullPermission.NULL);
-        xStream.addPermission(PrimitiveTypePermission.PRIMITIVES);
-        xStream.allowTypeHierarchy(String.class);
-        xStream.allowTypeHierarchy(EnumMap.class);
-        xStream.allowTypeHierarchy(ArrayList.class);
-        xStream.allowTypeHierarchy(CardPool.class);
-        xStream.allowTypeHierarchy(SortedSet.class);
-        xStream.allowTypeHierarchy(Deck.class);
-        xStream.allowTypeHierarchy(TreeMap.class);
-        xStream.allowTypeHierarchy(LinkedHashMap.class);
-        xStream.allowTypeHierarchy(List.class);
-        xStream.allowTypeHierarchy(DeckSection.class);
-        //bypass invalid reference to allow loading earlier saves of xstream
-        xStream.ignoreUnknownElements();
-        xStream.setMode(XStream.NO_REFERENCES);
-        xStream.omitField(Deck.class, "unplayableAI");
-        // allow any type from the same package
-        xStream.allowTypesByWildcard(new String[] {
-                GauntletIO.class.getPackage().getName()+".*",
-                String.class.getPackage().getName()+".*"
-        });
-        xStream.registerConverter(new DeckSectionToXml());
-        xStream.autodetectAnnotations(true);
+    private static final String SUFFIX_DECK = ".dck";
+    private static final Pattern DECK_NUMBER = Pattern.compile("^(\\d{1,9})(?!\\d)");
+    private static final int MAX_DECK_FILE_NAME = 100;
 
-        // Alias for renamed
-        xStream.aliasPackage("forge.gauntlet", GauntletIO.class.getPackage().getName());
-        return xStream;
-    }
-
-    public static File getGauntletFile(final String name) {
-        return new File(ForgeConstants.GAUNTLET_DIR.userPrefLoc, name + SUFFIX_DATA);
-    }
-
-    public static File getGauntletFile(final GauntletData gd) {
-        return getGauntletFile(gd.getName());
-    }
-
-    public static File[] getGauntletFilesUnlocked(final String prefix) {
-        final FilenameFilter filter = (dir, name) -> ((prefix == null || name.startsWith(prefix)) && name.endsWith(SUFFIX_DATA));
-
-        final File folder = new File(ForgeConstants.GAUNTLET_DIR.userPrefLoc);
-        return folder.listFiles(filter);
-    }
-
-    public static File[] getGauntletFilesLocked() {
-        final FilenameFilter filter = (dir, name) -> (name.startsWith(PREFIX_LOCKED) && name.endsWith(SUFFIX_DATA));
-
-        final File folder = new File(ForgeConstants.GAUNTLET_DIR.defaultLoc);
-        return folder.listFiles(filter);
-    }
-
-    public static GauntletData loadGauntlet(final File xmlSaveFile) {
-        boolean isCorrupt = false;
-        try (GZIPInputStream zin = new GZIPInputStream(Files.newInputStream(xmlSaveFile.toPath()));
-             InputStreamReader reader = new InputStreamReader(zin)) {
-            final GauntletData data = (GauntletData)GauntletIO.getSerializer(true).fromXML(reader);
-
-            final String filename = xmlSaveFile.getName();
-            data.setName(filename.substring(0, filename.length() - SUFFIX_DATA.length()));
-            return data;
-        } catch (final IOException e) {
-            e.printStackTrace();
-        } catch (final ConversionException e) {
-            BugReporter.reportException(e);
-        } catch (final Exception e) { //if there's a non-IO exception, delete the corrupt file
-            e.printStackTrace();
-            isCorrupt = true;
-        }
-
-        if (isCorrupt) {
-            try {
-                xmlSaveFile.delete();
-            } catch (final Exception e) {
-                System.out.println("error delete corrupt gauntlet file: " + e);
+    /** The player's gauntlets. A run found already over is settled first. */
+    public static List<Gauntlet> list() {
+        final List<Gauntlet> out = new ArrayList<>();
+        for (final Gauntlet g : readAll(userDir())) {
+            if (!g.settle()) {
+                out.add(g);
             }
         }
-        return null;
+        return out;
     }
 
-    public static void saveGauntlet(final GauntletData gd0) {
-        try {
-            final XStream xStream = GauntletIO.getSerializer(false);
-            GauntletIO.savePacked(xStream, gd0);
-        } catch (final Exception ex) {
-            throw new RuntimeException(ex);
+    /** The contests shipped with Forge and the player's own. One of the player's replaces a shipped one with the same name. */
+    public static List<Gauntlet> contests() {
+        final Map<String, Gauntlet> contests = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        for (final String dir : List.of(ForgeConstants.GAUNTLET_DIR, ForgeConstants.USER_CUSTOM_GAUNTLET_DIR)) {
+            readAll(new File(dir)).forEach(g -> contests.put(g.getName(), g));
         }
+        return new ArrayList<>(contests.values());
     }
 
-    private static void savePacked(final XStream xStream0, final GauntletData gd0) throws IOException {
-        try(final BufferedOutputStream bout = new BufferedOutputStream(Files.newOutputStream(getGauntletFile(gd0).toPath()));
-            final GZIPOutputStream zout = new GZIPOutputStream(bout)) {
-            xStream0.toXML(gd0, zout);
-            zout.flush();
-        }
-    }
-
-    private static class DeckSectionToXml implements Converter {
-        @SuppressWarnings("rawtypes")
-        @Override
-        public boolean canConvert(final Class clasz) {
-            return clasz.equals(CardPool.class);
-        }
-
-        @Override
-        public void marshal(final Object source, final HierarchicalStreamWriter writer, final MarshallingContext context) {
-            for (final Entry<PaperCard, Integer> e : (CardPool) source) {
-                writeCardPrinted(e.getKey(), e.getValue(), writer);
-            }
-        }
-
-        @Override
-        public Object unmarshal(final HierarchicalStreamReader reader, final UnmarshallingContext context) {
-            final CardPool result = new CardPool();
-            while (reader.hasMoreChildren()) {
-                reader.moveDown();
-                final String sCnt = reader.getAttribute("n");
-                final int cnt = StringUtils.isNumeric(sCnt) ? Integer.parseInt(sCnt) : 1;
-                final String nodename = reader.getNodeName();
-
-                if ("string".equals(nodename)) {
-                    result.add(FModel.getMagicDb().getCommonCards().getCard(reader.getValue()));
-                } else if ("card".equals(nodename)) { // new format
-                    result.add(readCardPrinted(reader), cnt);
+    private static List<Gauntlet> readAll(final File dir) {
+        final File[] folders = dir.listFiles(f -> f.isDirectory() && !f.getName().startsWith("."));
+        final List<Gauntlet> out = new ArrayList<>();
+        if (folders != null) {
+            for (final File folder : folders) {
+                final Gauntlet g = read(folder);
+                if (g != null) {
+                    out.add(g);
                 }
-                reader.moveUp();
             }
-
-            return result;
         }
+        return out;
+    }
 
-        private static void writeCardPrinted(final PaperCard cref, final Integer count, final HierarchicalStreamWriter writer) {
-            writer.startNode("card");
-            writer.addAttribute("c", cref.getName());
-            writer.addAttribute("s", cref.getEdition());
-            if (cref.isFoil()) {
-                writer.addAttribute("foil", "1");
+    /** Null if the folder holds no gauntlet. A file that cannot be read is logged and left out. */
+    public static Gauntlet read(final File folder) {
+        final File[] files = folder.listFiles((dir, name) -> name.endsWith(SUFFIX_DECK));
+        if (files == null) {
+            return null;
+        }
+        Arrays.sort(files, Comparator.comparingInt(GauntletIO::deckNumber).thenComparing(File::getName));
+        final List<Deck> decks = new ArrayList<>();
+        for (final File f : files) {
+            try {
+                final Map<String, List<String>> sections = FileSection.parseSections(FileUtil.readFile(f));
+                final List<String> header = sections.computeIfAbsent("metadata", s -> new ArrayList<>());
+                // The deck's own name comes later in the section, so it replaces this one
+                header.add(0, DeckFileHeader.NAME + "=" + StringUtils.removeEnd(f.getName(), SUFFIX_DECK));
+                final Deck deck = DeckSerializer.fromSections(sections);
+                if (deck.isEmpty()) {
+                    guiLog.warn("Gauntlet deck {} has no cards", f);
+                } else {
+                    decks.add(deck);
+                }
+            } catch (final RuntimeException ex) {
+                guiLog.warn(ex, "Gauntlet deck {} could not be read", f);
             }
-            writer.addAttribute("i", Integer.toString(cref.getArtIndex()));
-            writer.addAttribute("n", count.toString());
-            writer.endNode();
         }
-
-        private static PaperCard readCardPrinted(final HierarchicalStreamReader reader) {
-            final String name = reader.getAttribute("c");
-            final String set = reader.getAttribute("s");
-            final String sIndex = reader.getAttribute("i");
-            final short index = StringUtils.isNumeric(sIndex) ? Short.parseShort(sIndex) : 0;
-            final boolean foil = "1".equals(reader.getAttribute("foil"));
-            PaperCard card = FModel.getMagicDb().getOrLoadCommonCard(name, set, index, foil);
-            if (null == card) {
-                //get same replacement card from any edition due to Edition updates/changes if it exists (ie  Ugin, the Ineffable from edition PSLD, Mana Crypt from edition FS, Timeless Lotus from edition ???).
-                card = FModel.getMagicDb().getCommonCards().getCard(name);
-                if (card == null) //if the card is not found, notify via log instead of crashing
-                    System.err.println("Warning: Unsupported card found in gauntlet save: " + name + " from edition " + set +". It will be removed from the gauntlet save.");
-                //throw new RuntimeException("Unsupported card found in gauntlet save: " + name + " from edition " + set);
+        final TournamentField run = TournamentSaves.load(TournamentSaves.poolSave(folder));
+        if (decks.isEmpty() && run != null) {
+            // The run has its own copies
+            for (int seat = 1; seat < run.tournament().view().entrants().size(); seat++) {
+                decks.add(run.deck(seat));
             }
-            return card;
         }
+        return decks.isEmpty() ? null : new Gauntlet(folder, decks, run);
+    }
+
+    private static int deckNumber(final File f) {
+        final Matcher number = DECK_NUMBER.matcher(f.getName());
+        return number.find() ? Integer.parseInt(number.group(1)) : Integer.MAX_VALUE;
+    }
+
+    /** Makes one of the player's gauntlets, in place of any with the same name. userDeck is null if they have still to choose it. */
+    public static Gauntlet create(final String name, final List<Deck> decks, final boolean commander, final Deck userDeck) {
+        try {
+            return write(userDir(), name, decks, commander, userDeck, 0, 0);
+        } catch (final IOException ex) {
+            throw new UncheckedIOException(ex);
+        }
+    }
+
+    /** lastPlayed dates the run, or is 0 for now. */
+    static Gauntlet write(final File dir, final String name, final List<Deck> decks, final boolean commander, final Deck userDeck,
+            final int wins, final long lastPlayed) throws IOException {
+        // A crash part-way through must not leave half a gauntlet under its real name
+        final File temp = new File(dir, "." + name + ".tmp");
+        FileUtil.deleteDirectory(temp);
+        FileUtil.ensureDirectoryExists(temp);
+        final List<Deck> written = new ArrayList<>();
+        for (final Deck d : decks) {
+            // The copy fills in fields that a deck from an old file lacks
+            final Deck deck = new Deck(d);
+            if (!commander) {
+                deck.putSection(DeckSection.Commander, new CardPool());
+            }
+            written.add(deck);
+            FileUtil.replaceFile(new File(temp, deckFileName(written.size(), deck)), String.join("\n", DeckSerializer.serializeDeck(deck)));
+        }
+        final Gauntlet gauntlet = new Gauntlet(temp, written, null);
+        if (userDeck != null) {
+            gauntlet.newRun(userDeck, wins);
+            if (lastPlayed > 0) {
+                TournamentSaves.poolSave(temp).setLastModified(lastPlayed);
+            }
+        }
+        final File old = find(dir, name);
+        final File aside = new File(dir, "." + name + ".old");
+        if (old != null) {
+            // Moved whole, as deleting it can stop half-way at a file that is open
+            FileUtil.deleteDirectory(aside);
+            FileUtil.moveOver(old.toPath(), aside.toPath());
+        }
+        final File folder = new File(dir, name);
+        FileUtil.moveOver(temp.toPath(), folder.toPath());
+        FileUtil.deleteDirectory(aside);
+        gauntlet.setFolder(folder);
+        return gauntlet;
+    }
+
+    private static String deckFileName(final int number, final Deck deck) {
+        final String name = deck.getName().replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "").trim();
+        return String.format(Locale.ROOT, "%02d %s", number, StringUtils.left(name, MAX_DECK_FILE_NAME)).trim() + SUFFIX_DECK;
+    }
+
+    /** Keeps a save that is damaged or belongs to another pool as a .bak file, out of the way of a new run. */
+    public static void setRunAside(final File folder) {
+        final File save = TournamentSaves.poolSave(folder);
+        if (!save.isFile()) {
+            return;
+        }
+        try {
+            FileUtil.moveOver(save.toPath(), new File(folder, freeName(folder, save.getName() + ".bak")).toPath());
+        } catch (final IOException ex) {
+            throw new UncheckedIOException(ex);
+        }
+    }
+
+    /** Does nothing if the gauntlet is gone, as a quick one can be before a list shows it. */
+    public static void rename(final Gauntlet gauntlet, final String name) {
+        if (!gauntlet.getFolder().isDirectory()) {
+            return;
+        }
+        final File folder = new File(gauntlet.getFolder().getParentFile(), name);
+        try {
+            FileUtil.moveOver(gauntlet.getFolder().toPath(), folder.toPath());
+        } catch (final IOException ex) {
+            throw new UncheckedIOException(ex);
+        }
+        gauntlet.setFolder(folder);
+    }
+
+    public static void delete(final Gauntlet gauntlet) {
+        FileUtil.deleteDirectory(gauntlet.getFolder());
+    }
+
+    /** The part of a typed name that can name a folder. It can be empty. */
+    public static String cleanName(final String typed) {
+        return QuestUtil.cleanString(typed).trim();
+    }
+
+    public static boolean isTaken(final String name) {
+        return find(userDir(), name) != null;
+    }
+
+    private static File find(final File dir, final String name) {
+        final File[] found = dir.listFiles((d, n) -> n.equalsIgnoreCase(name));
+        return found == null || found.length == 0 ? null : found[0];
+    }
+
+    /** The name, with a number added if it is taken. */
+    public static String freeName(final String name) {
+        return freeName(userDir(), name);
+    }
+
+    /** The name, with a number added if dir already has it. */
+    public static String freeName(final File dir, final String name) {
+        String free = name;
+        for (int i = 2; find(dir, free) != null; i++) {
+            free = name + " " + i;
+        }
+        return free;
+    }
+
+    /** The prefix with the first number that is not taken. */
+    public static String nextName(final String prefix) {
+        final File dir = userDir();
+        int i = 1;
+        while (find(dir, prefix + i) != null) {
+            i++;
+        }
+        return prefix + i;
+    }
+
+    private static File userDir() {
+        final File dir = new File(ForgeConstants.USER_GAUNTLET_DIR);
+        FileUtil.ensureDirectoryExists(dir);
+        GauntletData.convertOld(dir);
+        return dir;
     }
 }

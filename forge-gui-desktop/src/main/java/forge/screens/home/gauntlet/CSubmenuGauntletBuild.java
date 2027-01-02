@@ -1,23 +1,17 @@
 package forge.screens.home.gauntlet;
 
-import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
-import javax.swing.JFileChooser;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingUtilities;
-import javax.swing.filechooser.FileFilter;
 
 import org.apache.commons.lang3.ArrayUtils;
 
 import forge.deck.Deck;
-import forge.gamemodes.gauntlet.GauntletData;
-import forge.gamemodes.gauntlet.GauntletIO;
+import forge.gamemodes.gauntlet.Gauntlet;
 import forge.gui.UiCommand;
 import forge.gui.framework.ICDoc;
-import forge.localinstance.properties.ForgeConstants;
-import forge.toolbox.FOptionPane;
 
 /**
  * Controls the "build gauntlet" submenu in the home UI.
@@ -32,24 +26,6 @@ public enum CSubmenuGauntletBuild implements ICDoc {
 
     private final VSubmenuGauntletBuild view = VSubmenuGauntletBuild.SINGLETON_INSTANCE;
     private final List<Deck> workingDecks = new ArrayList<>();
-    private final File openStartDir = new File(ForgeConstants.GAUNTLET_DIR.userPrefLoc);
-
-    private final FileFilter filterDAT = new FileFilter() {
-        @Override
-        public boolean accept(final File f) {
-            if (f.isDirectory()) {
-                return true;
-            }
-
-            final String filename = f.getName();
-            return (!filename.startsWith(GauntletIO.PREFIX_QUICK) && filename.endsWith(GauntletIO.SUFFIX_DATA));
-        }
-
-        @Override
-        public String getDescription() {
-            return "Forge data file .dat";
-        }
-    };
 
     private final UiCommand cmdAddDeck = this::addDeck;
     private final UiCommand cmdRemoveDeck = this::removeDeck;
@@ -128,7 +104,7 @@ public enum CSubmenuGauntletBuild implements ICDoc {
     private void deckDown() {
         final int oldIndex = view.getLstRight().getSelectedIndex();
 
-        if (oldIndex == workingDecks.size() - 1) { return; }
+        if (oldIndex == -1 || oldIndex == workingDecks.size() - 1) { return; }
 
         final Deck movingDeck = workingDecks.remove(oldIndex);
         workingDecks.add(oldIndex + 1, movingDeck);
@@ -149,74 +125,22 @@ public enum CSubmenuGauntletBuild implements ICDoc {
     }
 
     private boolean saveGauntlet() {
-        final String name = view.getTxfFilename().getText();
-        final GauntletData gd;
+        final String name = GauntletBuilds.save(view.getTxfFilename().getText(), workingDecks, false);
+        if (name == null) { return false; }
 
-        // Warn if no name
-        if (name.isEmpty()) {
-            FOptionPane.showMessageDialog(
-                    "Please name your gauntlet using the 'Gauntlet Name' box.",
-                    "Save Error!",
-                    FOptionPane.ERROR_ICON);
-            return false;
-        }
-
-        final File f = new File(ForgeConstants.GAUNTLET_DIR.userPrefLoc + name + ".dat");
-        // Confirm if overwrite
-        if (f.exists()) {
-            if (!FOptionPane.showConfirmDialog(
-                    "There is already a gauntlet named '" + name + "'.\n"
-                            + "All progress and data will be overwritten. Continue?",
-                    "Overwrite Gauntlet?")) { return false; }
-
-            gd = GauntletIO.loadGauntlet(f);
-            if (gd == null) { return false; }
-        }
-        // Confirm if a new gauntlet will be created
-        else {
-            if (!FOptionPane.showConfirmDialog(
-                    "This will create a new gauntlet named '" + name + "'. Continue?",
-                    "Create Gauntlet?")) { return false; }
-
-            gd = new GauntletData();
-        }
-
-        final List<String> names = new ArrayList<>();
-        for (final Deck d : workingDecks) {
-            names.add(d.getName());
-        }
-
-        gd.setEventNames(names);
-        gd.setDecks(workingDecks);
-        gd.setName(name);
-        gd.reset();
-
+        view.getTxfFilename().setText(name);
         view.getLblSave().setVisible(false);
-
         return true;
     }
 
     private boolean openGauntlet() {
-        final File file;
-        final JFileChooser open = new JFileChooser(openStartDir);
-        open.setDialogTitle("Import Deck");
-        open.addChoosableFileFilter(this.filterDAT);
-        final int returnVal = open.showOpenDialog(null);
+        final Gauntlet gauntlet = GauntletBuilds.open(false);
+        if (gauntlet == null) { return false; }
 
-        if (returnVal == JFileChooser.APPROVE_OPTION) {
-            file = open.getSelectedFile();
-        }
-        else {
-            return false;
-        }
+        workingDecks.clear();
+        workingDecks.addAll(gauntlet.getDecks());
 
-        final GauntletData gd = GauntletIO.loadGauntlet(file);
-        if (gd == null) { return false; }
-
-        this.workingDecks.clear();
-        this.workingDecks.addAll(gd.getDecks());
-
-        view.getTxfFilename().setText(file.getName().substring(0, file.getName().lastIndexOf('.')));
+        view.getTxfFilename().setText(gauntlet.getName());
         dumpDecksIntoList();
         return true;
     }

@@ -10,8 +10,7 @@ import java.util.List;
 import javax.swing.JPanel;
 import javax.swing.SwingConstants;
 
-import forge.gamemodes.gauntlet.GauntletData;
-import forge.gamemodes.gauntlet.GauntletIO;
+import forge.gamemodes.gauntlet.Gauntlet;
 import forge.gui.UiCommand;
 import forge.toolbox.FLabel;
 import forge.toolbox.FSkin;
@@ -41,11 +40,11 @@ public class ContestGauntletLister extends JPanel {
         this.setLayout(new MigLayout("insets 0, gap 0, wrap"));
     }
 
-    public void setGauntlets(final List<GauntletData> gd0) {
+    public void setGauntlets(final List<Gauntlet> gd0) {
         this.removeAll();
         final List<RowPanel> tempRows = new ArrayList<>();
-        final List<GauntletData> sorted = new ArrayList<>(gd0);
-        sorted.sort(Comparator.comparing(GauntletData::getName));
+        final List<Gauntlet> sorted = new ArrayList<>(gd0);
+        sorted.sort(Comparator.comparing(Gauntlet::getName));
 
         // Title row
         // Note: careful with the widths of the rows here;
@@ -56,40 +55,22 @@ public class ContestGauntletLister extends JPanel {
         rowTitle.add(new FLabel.Builder().build(),
                 "w 30px!, h 20px!, gap 1% 0 5px 0");
         rowTitle.add(new FLabel.Builder().text("Name").fontAlign(SwingConstants.LEFT).build(),
-                "w 98% - 350px!, h 20px!, gap 20px 0 5px 0");
-        rowTitle.add(new FLabel.Builder().text("Last Activity").fontAlign(SwingConstants.CENTER).build(),
-                "w 100px!, h 20px!, gap 0 0 5px 0");
+                "w 98% - 150px!, h 20px!, gap 20px 0 5px 0");
         rowTitle.add(new FLabel.Builder().text("Opponents").fontAlign(SwingConstants.CENTER).build(),
-                "w 100px!, h 20px!, gap 0 0 5px 0");
-        rowTitle.add(new FLabel.Builder().text("Progress").fontAlign(SwingConstants.CENTER).build(),
                 "w 100px!, h 20px!, gap 0 0 5px 0");
         this.add(rowTitle, "w 98%!, h 30px!, gapleft 1%");
 
         RowPanel row;
         String name;
-        String progress;
-        for (final GauntletData gd : sorted) {
+        for (final Gauntlet gd : sorted) {
             name = gd.getName();
-            name = name.substring(GauntletIO.PREFIX_LOCKED.length());
-
-            progress = Math.round(
-                    ((double) gd.getCompleted() / (double) gd.getDecks().size()) * 100) + " %";
-
-            if (gd.getUserDeck() == null) {
-                progress = "---";
-            }
 
             row = new RowPanel(gd);
             row.setToolTipText(name);
 
             row.add(new FLabel.Builder().fontAlign(SwingConstants.LEFT).text(name).build(),
-                    "w 98% - 350px!, h 20px!, gap 20px 0 5px 0");
-            row.add(new FLabel.Builder().text(gd.getTimestamp()).fontAlign(SwingConstants.CENTER).build(),
-                    "w 100px!, h 20px!, gap 0 0 5px 0");
+                    "w 98% - 150px!, h 20px!, gap 20px 0 5px 0");
             row.add(new FLabel.Builder().text(String.valueOf(gd.getDecks().size()))
-                    .fontAlign(SwingConstants.CENTER).build(),
-                    "w 100px!, h 20px!, gap 0 0 5px 0");
-            row.add(new FLabel.Builder().text(progress)
                     .fontAlign(SwingConstants.CENTER).build(),
                     "w 100px!, h 20px!, gap 0 0 5px 0");
             this.add(row, "w 98%!, h 30px!, gap 1% 0 0 0");
@@ -100,26 +81,26 @@ public class ContestGauntletLister extends JPanel {
         revalidate();
     }
 
-    public GauntletData getSelectedGauntlet() {
+    public Gauntlet getSelectedGauntlet() {
         if (previousSelect == null) {
             return null;
         }
         else {
-            return previousSelect.getGauntletData();
+            return previousSelect.getGauntlet();
         }
     }
 
     private class RowPanel extends SkinnedPanel {
         private boolean selected = false;
-        private final GauntletData gauntletData;
+        private final Gauntlet gauntlet;
 
-        public RowPanel(final GauntletData gd0) {
+        public RowPanel(final Gauntlet gd0) {
             super();
             setOpaque(false);
             setBackground(new Color(0, 0, 0, 0));
             setLayout(new MigLayout("insets 0, gap 0"));
             this.setBorder(new FSkin.MatteSkinBorder(0, 0, 1, 0, clrBorders));
-            gauntletData = gd0;
+            gauntlet = gd0;
 
             this.addMouseListener(new MouseAdapter() {
                 @Override
@@ -153,8 +134,8 @@ public class ContestGauntletLister extends JPanel {
             return selected;
         }
 
-        public GauntletData getGauntletData() {
-            return gauntletData;
+        public Gauntlet getGauntlet() {
+            return gauntlet;
         }
     }
 

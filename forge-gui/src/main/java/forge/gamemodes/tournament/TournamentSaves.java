@@ -28,10 +28,6 @@ public final class TournamentSaves implements IHasForgeLog {
 
     /** A kept tournament. savedOn is the day it was last saved. */
     public record SaveFile(Tournament.Saved tournament, TournamentField.Saved field, String savedOn) {
-        public SaveFile(final Tournament.Saved tournament, final TournamentField.Saved field) {
-            this(tournament, field, LocalDate.now().toString());
-        }
-
         public SaveFile named(final String name) {
             return new SaveFile(tournament.named(name), field, savedOn);
         }
@@ -79,6 +75,21 @@ public final class TournamentSaves implements IHasForgeLog {
         return null;
     }
 
+    /** A saved tournament ready to go on with, or null if there is none or it cannot be read. */
+    public static TournamentField load(final File f) {
+        final SaveFile file = read(f);
+        try {
+            return file == null ? null : TournamentField.fromSaved(Tournament.fromSaved(file.tournament()), file.field());
+        } catch (final RuntimeException ex) {
+            guiLog.error(ex, "Saved tournament {} could not be loaded", f);
+            return null;
+        }
+    }
+
+    public static void write(final File f, final TournamentField field) {
+        write(f, new SaveFile(field.tournament().save(), field.save(), LocalDate.now().toString()));
+    }
+
     public static synchronized void write(final File f, final SaveFile file) {
         FileUtil.replaceFile(f, GSON.toJson(file));
     }
@@ -90,6 +101,14 @@ public final class TournamentSaves implements IHasForgeLog {
     /** Where the tournament being played with a pool is saved. */
     public static File poolSave(final File poolFolder) {
         return new File(poolFolder, POOL_SAVE);
+    }
+
+    /** Copies the tournament being played with a pool, if there is one, to the folder of the pool's new name. */
+    public static void copyPoolSave(final File from, final File to, final String newName) {
+        final SaveFile file = read(poolSave(from));
+        if (file != null) {
+            write(poolSave(to), file.named(newName));
+        }
     }
 
     /** The tournament chosen for a pool, or null. */

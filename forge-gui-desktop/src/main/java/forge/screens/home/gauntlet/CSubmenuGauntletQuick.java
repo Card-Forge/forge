@@ -6,13 +6,14 @@ import java.util.List;
 
 import javax.swing.SwingUtilities;
 
+import forge.deck.Deck;
 import forge.deck.DeckType;
 import forge.game.player.RegisteredPlayer;
-import forge.gamemodes.gauntlet.GauntletData;
+import forge.gamemodes.gauntlet.GauntletIO;
+import forge.gamemodes.gauntlet.GauntletRun;
 import forge.gamemodes.gauntlet.GauntletUtil;
 import forge.gui.SOverlayUtils;
 import forge.gui.framework.ICDoc;
-import forge.player.GamePlayerUtil;
 
 /**
  * Controls the "quick gauntlet" submenu in the home UI.
@@ -55,6 +56,9 @@ public enum CSubmenuGauntletQuick implements ICDoc {
         if (player == null) { // no deck selected
             return;
         }
+        if (!GauntletRun.canStart()) {
+            return;
+        }
 
         // Start game overlay
         SwingUtilities.invokeLater(() -> {
@@ -62,7 +66,6 @@ public enum CSubmenuGauntletQuick implements ICDoc {
             SOverlayUtils.showOverlay();
         });
 
-        // Find appropriate filename for new save, create and set new save file.
         final List<DeckType> allowedDeckTypes = new ArrayList<>();
         if (view.getBoxColorDecks().isSelected()) { allowedDeckTypes.add(DeckType.COLOR_DECK); }
         if (view.getBoxStandardColorDecks().isSelected()) { allowedDeckTypes.add(DeckType.STANDARD_COLOR_DECK); }
@@ -80,14 +83,8 @@ public enum CSubmenuGauntletQuick implements ICDoc {
         if (view.getBoxQuestDecks().isSelected()) { allowedDeckTypes.add(DeckType.QUEST_OPPONENT_DECK); }
         if (view.getBoxPreconDecks().isSelected()) { allowedDeckTypes.add(DeckType.PRECONSTRUCTED_DECK); }
 
-        final GauntletData gd = GauntletUtil.createQuickGauntlet(player.getDeck(), view.getSliOpponents().getValue(), allowedDeckTypes, null);
-
-        final List<RegisteredPlayer> starter = new ArrayList<>();
-        final RegisteredPlayer human = player.setPlayer(GamePlayerUtil.getGuiPlayer());
-        starter.add(human);
-        starter.add(new RegisteredPlayer(gd.getDecks().get(gd.getCompleted())).setPlayer(GamePlayerUtil.createAiPlayer()));
-
-        gd.startRound(starter, human);
+        final List<Deck> decks = GauntletUtil.quickDecks(view.getSliOpponents().getValue(), allowedDeckTypes, null);
+        GauntletRun.start(GauntletIO.create(GauntletIO.nextName(GauntletIO.PREFIX_QUICK), decks, false, player.getDeck()));
 
         SwingUtilities.invokeLater(SOverlayUtils::hideOverlay);
     }
