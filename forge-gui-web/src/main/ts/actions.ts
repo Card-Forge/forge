@@ -2,7 +2,7 @@
 
 import type {
   AutoDecisionAction, CatalogueQuery, DeckOp, DeckQuery, DevAction, DeviceDeckText, EditorEdit, EventSetup, ImportCommit, PhaseType, SealedCreate, DraftStart, Send, SetSeat,
-  EventFormat, GameType, MatchAction, PoolPlayMode, Settings, TableTourney, YieldAction,
+  DeckType, EventFormat, GameType, MatchAction, PoolPlayMode, Settings, TableTourney, YieldAction,
 } from './protocol';
 import { openedDeck } from './route';
 
@@ -95,6 +95,17 @@ export interface PageActions {
   puzzlesOpen(): void;
   puzzlesLeave(): void;
   puzzleStart(id: string): void;
+
+  gauntletsOpen(): void;
+  gauntletsLeave(): void;
+  /** Goes back from the open gauntlet to the list. */
+  gauntletClose(): void;
+  gauntletStart(contest: string, deck: string): void;
+  gauntletQuick(commander: boolean, opponents: number, types: DeckType[], games: number, deck: string): void;
+  /** Continues a saved gauntlet, or starts it again with a deck. The open one starts again once its run is over, with or without a deck. */
+  gauntletPlay(name: string, deck?: string): void;
+  gauntletRename(name: string, to: string): void;
+  gauntletDelete(name: string): void;
 
   /** Starts a finished match again from its first game. */
   restartGame(): void;
@@ -262,6 +273,14 @@ export function createActions(send: Send): PageActions {
     puzzlesOpen: () => send({ t: 'puzzlesOpen' }),
     puzzlesLeave: () => send({ t: 'puzzlesLeave' }),
     puzzleStart: id => send({ t: 'puzzleStart', id }),
+    gauntletsOpen: () => send({ t: 'gauntletsOpen' }),
+    gauntletsLeave: () => send({ t: 'gauntletsLeave' }),
+    gauntletClose: () => send({ t: 'gauntletClose' }),
+    gauntletStart: (contest, deck) => send({ t: 'gauntletStart', contest, deck }),
+    gauntletQuick: (commander, opponents, types, games, deck) => send({ t: 'gauntletQuick', commander, opponents, types, games, deck }),
+    gauntletPlay: (name, deck) => send({ t: 'gauntletPlay', name, deck }),
+    gauntletRename: (name, to) => send({ t: 'gauntletRename', name, to }),
+    gauntletDelete: name => send({ t: 'gauntletDelete', name }),
     restartGame: () => send({ t: 'nextGame', decision: 'NEW' }),
     setFormat: format => send({ t: 'setFormat', format }),
     setVariant: (variant, on) => send({ t: 'setVariant', variant, on }),

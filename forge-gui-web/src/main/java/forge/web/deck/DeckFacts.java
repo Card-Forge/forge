@@ -78,6 +78,12 @@ public final class DeckFacts {
         return CardCatalog.letters(DeckProxy.getColorIdentity(deck));
     }
 
+    /** The image key of the card the deck lists show for a deck, or null. */
+    public static String cover(final Deck deck) {
+        final PaperCard card = new DeckProxy(deck, null, null, null).getCoverCard();
+        return card == null ? null : card.getImageKey(false);
+    }
+
     /** What the panel shows about a deck next to its card list. The types use the editor's own headings, so the two agree. */
     public static DeckStats stats(final Deck deck) {
         final CardPool main = deck.get(DeckSection.Main);

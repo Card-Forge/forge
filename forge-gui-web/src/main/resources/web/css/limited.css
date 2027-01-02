@@ -1,4 +1,4 @@
-/* The Limited pages. This file covers the play-kind chooser on the start page, the saved pools, the setup form, the opponents list and the puzzles. */
+/* The Limited pages. This file covers the play-kind chooser on the start page, the saved pools, the setup form, the opponents list, the puzzles and the gauntlets. */
 
 .chooser { max-width: 920px; margin: 0 auto; display: grid; gap: 14px; }
 .chooser-kinds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
@@ -419,3 +419,55 @@ section:first-child > .puzzle-group { margin-top: 0; }
 /* The space left under the details is for the dock */
 .puzzle-details { position: sticky; top: 16px; max-height: calc(100vh - 76px); overflow: hidden auto; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
 .puzzle-details .brief-goal { display: grid; gap: 12px; }
+
+/* The gauntlets list uses the puzzles' rules above. The right padding keeps the text clear of a completed row's tick. */
+.puzzle-tools .gt-quick { padding: 7px 14px; }
+.puzzle-row.gt-row { padding-right: 48px; }
+.gt-round { color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+.gt-tick { position: absolute; top: 9px; right: 10px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #1f7a4d; color: #fff; }
+.gt-tick svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.gt-opps { max-height: 262px; overflow-y: auto; overscroll-behavior: contain; margin: 0 -18px; padding: 4px 18px; border-block: 1px solid var(--line); list-style: none; font-size: 13px; scrollbar-width: thin; }
+.gt-opps li { display: grid; grid-template-columns: 26px minmax(0, 1fr); padding: 4px 0; }
+.gt-opps span { color: var(--faint); font-variant-numeric: tabular-nums; }
+.gt-track { display: block; flex: 1; height: 8px; border-radius: 4px; background: var(--surface-3); overflow: hidden; }
+.gt-track i { display: block; height: 100%; border-radius: 4px; background: var(--accent-2); }
+.puzzle-details .shelf-rename { flex-wrap: wrap; position: relative; z-index: 1; }
+.puzzle-details .shelf-rename input { flex-basis: 100%; }
+.puzzle-details .shelf-rename button { flex: 1; }
+.gt-manage { position: relative; z-index: 1; display: flex; gap: 8px; }
+.gt-manage button { flex: 1; }
+.gt-count { display: flex; align-items: center; gap: 12px; }
+.gt-count input { width: 80px; padding: 8px 10px; }
+.gt-count button { margin-left: auto; }
+.tiles.gt-types { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+.gt-types .tile-choice[aria-pressed="true"] { background: var(--accent-soft); }
+.gt-done { display: flex; justify-content: flex-end; margin-top: 10px; }
+
+/* An open gauntlet: the next opponent's panel beside the opponents to come, then those beaten */
+.limited-page > .gt-progress { grid-row: 4; justify-self: center; width: min(100% - 40px, 960px); display: flex; align-items: center; gap: 14px; margin: 0 0 18px; color: var(--muted); font-size: 13px; white-space: nowrap; }
+.limited-page > .gt-progress + .tourney { grid-row: 5; }
+.gt-split { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
+.gt-panel { order: 1; position: sticky; top: 16px; overflow: hidden; border: 1px solid var(--accent-2); border-radius: 12px; background: var(--surface); }
+.gt-panel.lost { border-color: var(--line-bright); }
+.gt-pic { position: relative; }
+.gt-pic .brief-pic { aspect-ratio: 4 / 3; }
+.gt-panel.lost .brief-pic img { filter: grayscale(.8) brightness(.6); }
+.gt-panel.won .brief-pic img { filter: brightness(.45); }
+.gt-cup { position: absolute; inset: 0; margin: auto; width: 110px; height: 110px; fill: none; stroke: var(--accent-2); stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+.gt-words { display: grid; gap: 7px; justify-items: start; padding: 16px 18px 18px; }
+.gt-words .kicker { color: var(--accent-2); }
+.gt-panel.lost .kicker { color: var(--muted); }
+.gt-words h2 { margin: 0; font-size: 24px; line-height: 1.15; text-wrap: balance; }
+.gt-words button { width: 100%; }
+.gt-words .primary { margin-top: 8px; padding: 10px 34px; font-size: 15px; }
+.gt-bands { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.gt-bands li { position: relative; display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: 12px; height: 46px; padding: 0 16px; overflow: hidden; border-radius: 8px; background: var(--surface); isolation: isolate; }
+.gt-bands .brief-pic { position: absolute; z-index: -1; inset: 0 0 0 45%; background: none; mask-image: linear-gradient(90deg, transparent, #000 75%); }
+.gt-bands .brief-pic img { object-position: 50% 28%; }
+.gt-bands .n { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.gt-bands .n svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 3; }
+.gt-bands b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14.5px; font-weight: 600; }
+.gt-bands small { font-size: 13px; }
+.gt-bands.won li { height: 36px; }
+.gt-bands.won .n { color: var(--text); }
+.gt-bands.won b { color: var(--muted); font-weight: 400; }

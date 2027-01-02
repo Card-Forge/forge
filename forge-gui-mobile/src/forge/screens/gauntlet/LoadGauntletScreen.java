@@ -19,6 +19,7 @@ import forge.gamemodes.gauntlet.GauntletIO;
 import forge.gamemodes.gauntlet.GauntletRun;
 import forge.gui.FThreads;
 import forge.gui.util.SOptionPane;
+import forge.player.GamePlayerUtil;
 import forge.screens.LaunchScreen;
 import forge.screens.LoadingOverlay;
 import forge.screens.home.LoadGameMenu;
@@ -99,7 +100,7 @@ public class LoadGauntletScreen extends LaunchScreen {
             FDeckChooser.promptForDeck(Forge.getLocalizer().getMessage("lblSelectGauntletDeck"), gauntlet.isCommander()
                     ? GameType.CommanderGauntlet : GameType.Gauntlet, false, result -> {
                         if (result != null) {
-                            selected.newRun(result, 0);
+                            selected.newRun(result, GamePlayerUtil.getGuiPlayer().getIdentity(), 0);
                         }
                     });
             return;

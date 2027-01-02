@@ -12,6 +12,7 @@ import forge.game.GameEntityView;
 import forge.game.card.CardView;
 import forge.game.player.PlayerView;
 import forge.gamemodes.net.DeltaPacket;
+import forge.gamemodes.tournament.Tournament.Decided;
 
 import java.lang.annotation.Annotation;
 import java.lang.annotation.ElementType;
@@ -128,11 +129,11 @@ public final class MessageJson {
         }
     }
 
-    /** Whether a component may be null. An engine record such as GameLogEntry cannot carry the mark, so the card or player it names may be null. */
+    /** Whether a component may be null. An engine record such as GameLogEntry cannot carry the mark, so the card or player it names may be null, and so may how a tournament's match was decided. */
     static boolean mayBeNull(final RecordComponent c) {
         final Class<?> holder = c.getDeclaringRecord().getEnclosingClass();
         return c.isAnnotationPresent(Nullable.class)
-                || (holder == null || !HOLDERS.contains(holder)) && GameEntityView.class.isAssignableFrom(c.getType());
+                || (holder == null || !HOLDERS.contains(holder)) && (GameEntityView.class.isAssignableFrom(c.getType()) || c.getType() == Decided.class);
     }
 
     static JsonElement toJson(final Object value) {

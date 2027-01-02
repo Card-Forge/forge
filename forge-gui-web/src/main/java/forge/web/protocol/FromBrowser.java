@@ -3,6 +3,7 @@ package forge.web.protocol;
 import com.google.gson.JsonElement;
 import forge.card.DraftOptions.DoublePick;
 import forge.deck.DeckSection;
+import forge.deck.DeckType;
 import forge.game.GameType;
 import forge.game.phase.PhaseType;
 import forge.gamemodes.match.DrawOfferMessage;
@@ -29,6 +30,7 @@ public final class FromBrowser {
     /** Messages that are only a name. */
     public enum Plain { decks, join, lobby, leaveLobby, addresses, cardSets, excludedSets, netDecks, limitedLeave, poolClose, draftDiscard,
         tourneyReady, tourneyNext, tourneyEdit, tourneyWeighted, tourneySimulateAll, tourneyEnd, tourneySaves, eventStart, eventNew, puzzlesOpen, puzzlesLeave,
+        gauntletsOpen, gauntletsLeave, gauntletClose,
         ok, cancel, endTurn, stopYield, autoPass, undo, concede, macroRepeat,
         editorClose, editorUndo }
 
@@ -77,6 +79,29 @@ public final class FromBrowser {
     /** Starts the puzzle with this id, from the list of puzzles. */
     @Command("puzzleStart")
     public record PuzzleStart(String id) {
+    }
+
+    /** Starts a contest, named by its id, with one of the listed decks. */
+    @Command("gauntletStart")
+    public record GauntletStart(String contest, String deck) {
+    }
+
+    /** Starts a gauntlet against decks of the chosen types, for Commander or Constructed. */
+    @Command("gauntletQuick")
+    public record GauntletQuick(boolean commander, int opponents, List<DeckType> types, int games, String deck) {
+    }
+
+    /** Continues a saved gauntlet, or with a deck starts it from its first opponent. The open one starts again once its run is over, with the same deck unless another is given. */
+    @Command("gauntletPlay")
+    public record GauntletPlay(String name, @Nullable String deck) {
+    }
+
+    @Command("gauntletRename")
+    public record GauntletRename(String name, String to) {
+    }
+
+    @Command("gauntletDelete")
+    public record GauntletDelete(String name) {
     }
 
     public enum SeatAction { openSeat, aiSeat, removeSeat }

@@ -86,19 +86,21 @@ function Chooser({ who, model, actions, back }: { who: 'play' | 'friends'; model
       {computer && (
         <div class="chooser-kinds">
           <Kind id="puzzles" name={t('lblPuzzles')} blurb={t('lblWebMenuPuzzlesBlurb')} onClick={() => actions.puzzlesOpen()} />
+          <Kind id="gauntlets" name={t('lblGauntlets')} blurb={t('lblWebMenuGauntletsBlurb')} onClick={() => actions.gauntletsOpen()} />
         </div>
       )}
     </div>
   );
 }
 
-// A fanned deck for Constructed. Two packs passing between players for Draft. An opened pack with cards rising out for Sealed. A jigsaw piece for Puzzles
+// A fanned deck for Constructed. Two packs passing between players for Draft. An opened pack with cards rising out for Sealed. A jigsaw piece for Puzzles. A chain of opponents for Gauntlets
 const KIND_ICONS: Record<string, ComponentChildren> = {
   constructed: <><rect x="16" y="11" width="21" height="29" rx="3" /><path d="M12 15v21M8 19v13" /></>,
   draft: <><rect x="7" y="16" width="14" height="22" rx="2" /><rect x="27" y="16" width="14" height="22" rx="2" /><path d="M17 9h13l-3-3M31 45H18l3 3" /></>,
   sealed: <><path d="M13 22v19h22V22" /><path d="M13 22l2.75-2.5 2.75 2.5 2.75-2.5 2.75 2.5 2.75-2.5 2.75 2.5 2.75-2.5 2.75 2.5" />
     <rect x="16" y="6" width="10" height="15" rx="1.5" transform="rotate(-12 21 13.5)" /><rect x="23" y="5" width="10" height="15" rx="1.5" transform="rotate(10 28 12.5)" /></>,
   puzzles: <path d="M9 17h9.5a5.5 5.5 0 1 1 9 0H37v9.5a5.5 5.5 0 1 0 0 9V41H9z" />,
+  gauntlets: <><circle cx="9" cy="24" r="5" /><circle cx="24" cy="24" r="5" /><circle cx="39" cy="24" r="5" /><path d="M14 24h5M29 24h5" /></>,
 };
 
 // The card art behind each tile, pinned to one printing so the picture does not change
@@ -110,6 +112,7 @@ const MENU_ART: Record<string, string> = {
   draft: 'c:Cogwork Librarian|CNS|1',
   sealed: 'c:Booster Tutor|UND|1',
   puzzles: "c:Teferi's Puzzle Box|J22|1",
+  gauntlets: 'c:Arena of Glory|MH3|1',
 };
 
 /** A tile's art once it has loaded, as a CSS url. The tile keeps its drawn look until then, and for good when the server has no art. */

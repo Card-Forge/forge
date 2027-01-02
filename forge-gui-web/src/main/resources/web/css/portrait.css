@@ -778,6 +778,15 @@ html[data-form="portrait"] {
   .puzzle-row .brief-level:not(.unscaled) > span:first-child, .puzzle-row .unscaled .pips { display: none; }
   .puzzle-details { position: relative; top: 0; max-height: none; margin-bottom: 12px; }
   .brief-banner .brief-pic { aspect-ratio: 16 / 8; }
+  .puzzle-tools .gt-quick { flex: 1 1 45%; }
+  .limited-page > .gt-progress { margin: 10px 0 12px; }
+  .gt-split { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .gt-panel { order: 0; position: relative; top: 0; }
+  .gt-pic .brief-pic { aspect-ratio: 16 / 9; }
+  /* A long name runs over the picture, so the picture is darkened under it */
+  .gt-bands .brief-pic { z-index: -2; inset: 0 0 0 52%; }
+  .gt-bands.todo li::before { content: ''; position: absolute; z-index: -1; inset: 0; background: linear-gradient(90deg, var(--surface) 50%, color-mix(in srgb, var(--surface) 62%, transparent) 80%, transparent); }
+  .gt-bands b { text-shadow: 0 0 3px var(--surface), 0 0 6px var(--surface); }
   #dialog-layer .dialog.briefing-card { grid-template-columns: minmax(0, 1fr); min-height: 0; padding: 0; border-width: 1px; border-radius: 14px; }
   /* It covers the prompt bar too, which asks nothing until the match starts */
   #dialog-layer .backdrop.briefing-layer { inset: 0; align-items: center; padding: 16px; }

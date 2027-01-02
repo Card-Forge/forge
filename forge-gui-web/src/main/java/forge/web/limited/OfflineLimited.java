@@ -11,7 +11,6 @@ import forge.gamemodes.net.EventFormat;
 import forge.gamemodes.net.server.FServerManager;
 import forge.gamemodes.net.server.ServerGameLobby;
 import forge.gamemodes.tournament.Tournament.Settings;
-import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.model.FModel;
 import forge.player.LobbyPlayerHuman;
 import forge.util.IHasForgeLog;
@@ -335,10 +334,7 @@ public final class OfflineLimited implements IHasForgeLog {
             channel.send(WebSession.error(Localizer.getInstance().getMessage("lblWebSessionYourDeck", illegal)));
             return;
         }
-        if (play.games() == 1 || play.games() == 3 || play.games() == 5) {
-            FModel.getPreferences().setPref(FPref.UI_MATCHES_PER_GAME, String.valueOf(play.games()));
-            FModel.getPreferences().save();
-        }
+        Lobby.saveMatchLength(play.games());
         final PoolPlayMode mode = play.mode() == null ? PoolPlayMode.one : play.mode();
         final List<Integer> numbers = new ArrayList<>();
         if (mode == PoolPlayMode.several) {

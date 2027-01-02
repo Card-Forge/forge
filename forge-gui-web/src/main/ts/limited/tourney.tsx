@@ -1,5 +1,6 @@
 // A tournament's page: the round, every match's state, the structure, the standings and the event log
 
+import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { Backdrop, Confirm } from '../dialog';
 import { HeadControls, PageHeader, SetupHead } from '../header';
@@ -91,19 +92,14 @@ let announced = '';
 export const announcedInMatch = (id: string): void => { announced = id; };
 
 /**
- * A table's tournament quits from beside its title, and its save can be loaded again. A pool's is ended from its tabs, which deletes
- * it. Both ask first. edit opens the player's deck between rounds.
+ * The moment shown when the player wins or is out, or null. It is shown only for a change seen on this page, so a tournament loaded already
+ * won or lost has none. fresh is true once the page has shown it, or a match's end screen has.
  */
-export function Tourney({ tourney: { id, view, avatar }, actions, quits, edit }: {
-  tourney: TourneyState; actions: Actions; quits?: boolean; edit?: () => void;
-}) {
-  const [ending, setEnding] = useState(false);
-  const [quitting, setQuitting] = useState(false);
+export function useMoment({ id, view, avatar }: TourneyState): [moment: JSX.Element | null, fresh: boolean] {
   const [moment, setMoment] = useState<'won' | 'out' | null>(null);
   const [fresh, setFresh] = useState(false);
   const won = view.over && view.champion === YOU;
   const out = !!view.entrants[YOU]?.out;
-  // A moment only for a change seen on this page: a tournament loaded already won or lost shows none
   useEffect(() => {
     const news = drawn.id !== id ? null : won && !drawn.won ? 'won' : out && !drawn.out ? 'out' : null;
     if (news && announced === id) setFresh(true);
@@ -111,6 +107,27 @@ export function Tourney({ tourney: { id, view, avatar }, actions, quits, edit }:
     announced = '';
     drawn = { ...drawn, id, won, out };
   }, [id, won, out]);
+  const lost = lostMatch(view);
+  return [moment && (
+    <Moment face={avatar} won={moment === 'won'} kicker={moment === 'won' ? t('lblWebTourneyOver') : lost ? t('lblWebTourneyYourMatch', lost.round) : ''}
+      title={moment === 'won' ? t('lblWebTourneyChampion', nameOf(view, YOU)) : t('lblWebTourneyEliminated')}
+      line={moment === 'won' ? structureLabel(view.settings.structure, view.rounds) : lost ? beatLine(view, lost) : ''}
+      done={() => { setMoment(null); setFresh(true); }} />
+  ), fresh];
+}
+
+/**
+ * A table's tournament quits from beside its title, and its save can be loaded again. A pool's is ended from its tabs, which deletes
+ * it. Both ask first. edit opens the player's deck between rounds.
+ */
+export function Tourney({ tourney, actions, quits, edit }: {
+  tourney: TourneyState; actions: Actions; quits?: boolean; edit?: () => void;
+}) {
+  const { id, view } = tourney;
+  const [ending, setEnding] = useState(false);
+  const [quitting, setQuitting] = useState(false);
+  const [moment, fresh] = useMoment(tourney);
+  const out = !!view.entrants[YOU]?.out;
   // Rounds can pass without this page, when the player goes from match to match. Only the last of them is shown
   const [at, setAt] = useState(() => (drawn.id === id ? Math.min(view.round, Math.max(drawn.round, view.round - 1)) : view.round));
   // at < view.round while the finished round stays shown
@@ -184,12 +201,7 @@ export function Tourney({ tourney: { id, view, avatar }, actions, quits, edit }:
           </div>
         </>
       )}
-      {moment && (
-        <Moment face={avatar} won={moment === 'won'} kicker={moment === 'won' ? t('lblWebTourneyOver') : lost ? t('lblWebTourneyYourMatch', lost.round) : ''}
-          title={moment === 'won' ? t('lblWebTourneyChampion', nameOf(view, YOU)) : t('lblWebTourneyEliminated')}
-          line={moment === 'won' ? structureLabel(view.settings.structure, view.rounds) : lost ? beatLine(view, lost) : ''}
-          done={() => { setMoment(null); setFresh(true); }} />
-      )}
+      {moment}
       {quitting && <Confirm title={t('lblWebTourneyQuitAsk')} text={t('lblWebTourneyQuitSay')} back={() => setQuitting(false)} backLabel={t('lblWebTourneyKeep')} escape
         go={() => { setQuitting(false); actions.tourneyEnd(); }} goLabel={t('btnSaveQuit')} />}
       {ending && <Confirm title={t('lblWebTourneyEnd')} text={t('lblWebTourneyEndAsk')} back={() => setEnding(false)} backLabel={t('lblWebTourneyKeep')} escape

@@ -1,6 +1,7 @@
 package forge.gamemodes.tournament;
 
 import static org.testng.Assert.assertEquals;
+import static org.testng.Assert.assertFalse;
 import static org.testng.Assert.assertTrue;
 
 import java.io.File;
@@ -36,6 +37,7 @@ import forge.gamemodes.tournament.Tournament.MatchShape;
 import forge.gamemodes.tournament.Tournament.Settings;
 import forge.gamemodes.tournament.Tournament.Structure;
 import forge.gamemodes.tournament.system.TournamentPairing;
+import forge.localinstance.properties.ForgeConstants;
 import forge.player.GamePlayerUtil;
 
 public class TournamentFieldTest extends AITest {
@@ -116,6 +118,63 @@ public class TournamentFieldTest extends AITest {
         assertEquals(GauntletIO.read(dir).getDecks().stream().map(Deck::getName).toList(), List.of("One", "Two", "Ten", "Extra"));
     }
 
+    @Test
+    public void gauntletDetailsAreReadFromItsFolder() throws IOException {
+        initAndCreateGame();
+        File dir = Files.createTempDirectory("gauntlet").toFile();
+        Deck deck = new Deck("One");
+        deck.getMain().add("Forest", 1);
+        DeckSerializer.writeDeck(deck, new File(dir, "01 One.dck"));
+        assertEquals(GauntletIO.read(dir).getTitle(), dir.getName());
+        Files.writeString(new File(dir, "gauntlet.txt").toPath(), "[metadata]\nName=Modern Metagame\nDescription=Ranked decks from weakest to strongest.\nDate=2021-10\nFormat=\n");
+        Gauntlet g = GauntletIO.read(dir);
+        assertEquals(g.getTitle(), "Modern Metagame");
+        assertEquals(g.getDatedTitle(), "Modern Metagame (October 2021)");
+        assertEquals(g.getDetails(), new Gauntlet.Details("Modern Metagame", "Ranked decks from weakest to strongest.", null, "2021-10", null));
+    }
+
+    /** Ends the gauntlet's run with the player's next match, which is its only one if they win. */
+    private static void endRun(Gauntlet g, boolean won) {
+        Tournament t = g.getRun().tournament();
+        TournamentPairing pairing = t.pairingOf(0);
+        int mine = Tournament.entrants(pairing).indexOf(0);
+        t.report(pairing, won ? mine : 1 - mine, (mine == 0) == won ? List.of(1, 0) : List.of(0, 1), Tournament.Decided.PLAYED);
+        g.save();
+        g.settle();
+    }
+
+    @Test
+    public void onlyAWonRunCompletesItsContest() throws IOException {
+        initAndCreateGame();
+        assertTrue(ForgeConstants.USER_GAUNTLET_DIR.replace(File.separatorChar, '/').contains("/target/test-home/"), ForgeConstants.USER_GAUNTLET_DIR);
+        // A new folder each run, because its completion is kept in the test home
+        File dir = Files.createTempDirectory("contest").toFile();
+        Deck deck = new Deck("One");
+        deck.getMain().add("Forest", 1);
+        DeckSerializer.writeDeck(deck, new File(dir, "01 One.dck"));
+        Files.writeString(new File(dir, "gauntlet.txt").toPath(), "[metadata]\nName=One: " + dir.getName() + "\nFormat=Modern\n");
+        Gauntlet contest = GauntletIO.read(dir);
+
+        Gauntlet run = GauntletIO.startContest(contest, deck);
+        // A folder's name cannot have the title's colon
+        assertEquals(run.getName(), "One " + dir.getName());
+        endRun(run, false);
+        assertFalse(GauntletIO.isCompleted(contest));
+
+        Gauntlet edited = GauntletIO.create(run.getName(), List.of(deck), false, deck);
+        assertEquals(GauntletIO.read(edited.getFolder()).getDetails().format(), "Modern");
+        endRun(edited, true);
+        assertFalse(GauntletIO.isCompleted(contest));
+        GauntletIO.delete(edited);
+
+        run = GauntletIO.startContest(contest, deck);
+        GauntletIO.rename(run, "Renamed " + dir.getName());
+        run = GauntletIO.read(run.getFolder());
+        endRun(run, true);
+        assertTrue(GauntletIO.isCompleted(contest));
+        GauntletIO.delete(run);
+    }
+
     /** The old file has one win over three opponents. */
     @Test
     public void oldGauntletKeepsItsPlace() throws IOException {
@@ -157,7 +216,7 @@ public class TournamentFieldTest extends AITest {
         DeckSerializer.writeDeck(deck, new File(dir, "01 One.dck"));
         File save = TournamentSaves.poolSave(dir);
         Files.writeString(save.toPath(), "damaged");
-        GauntletIO.read(dir).newRun(deck, 0);
+        GauntletIO.read(dir).newRun(deck, players().get(0), 0);
         assertEquals(Files.readString(new File(dir, save.getName() + ".bak").toPath()), "damaged");
     }
 }

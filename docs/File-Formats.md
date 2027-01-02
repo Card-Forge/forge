@@ -45,8 +45,18 @@ All formats:
   - Events - set/_events.txt
 
 # Gauntlet contests
-A contest is a folder in `res/gauntlet/`, and the folder name is the name players see. It holds one `.dck` file per opponent, in the same format as any other deck.
+A contest is a folder in `res/gauntlet/`. It holds one `.dck` file per opponent, in the same format as any other deck.
 
 Opponents are played in the order of the number at the start of the file name, such as `01 Elves.dck` and `02 Goblins.dck`. Files without a number come last, in order of name. The opponent is shown by the `Name` in the deck, or by the file name if the deck has none.
+
+An optional `gauntlet.txt` describes the contest. Every field can be left out. Without `Name`, players see the folder name. `Date` is a year, a month or a day.
+
+```
+[metadata]
+Name=Modern Metagame
+Description=Ranked decks from weakest to strongest.
+Format=Modern
+Date=2021-10
+```
 
 To add a contest, make a new folder and put the decks in it. To change one, edit, add, remove or renumber its decks.

@@ -199,7 +199,8 @@ public final class Lobby {
     private Decks decks() {
         synchronized (DeckCatalog.DECKS) {
             final GameFormat cardPool = cardPool();
-            return new Decks(catalog.refresh(format(), cardPool, guest.getAsBoolean(), device, eventFilter()),
+            final GameType format = format();
+            return new Decks(format, catalog.refresh(format, cardPool, guest.getAsBoolean(), device, eventFilter()),
                     cardPool == null ? null : cardPool.getName(), guest.getAsBoolean() ? null
                             : new ToBrowser.DeckGenOptions(FModel.getPreferences().getPrefBoolean(FPref.DECKGEN_SINGLETONS),
                                     FModel.getPreferences().getPrefBoolean(FPref.DECKGEN_ARTIFACTS)));
@@ -931,8 +932,13 @@ public final class Lobby {
 
     /** Sets the host's match length preference. Returns whether it changed, because no lobby update reports it. */
     public boolean setMatchLength(final int games) {
+        return host() != null && saveMatchLength(games);
+    }
+
+    /** Saves the match length preference. Returns whether it changed. */
+    public static boolean saveMatchLength(final int games) {
         final var prefs = FModel.getPreferences();
-        if (host() == null || (games != 1 && games != 3 && games != 5) || prefs.getPrefInt(FPref.UI_MATCHES_PER_GAME) == games) {
+        if ((games != 1 && games != 3 && games != 5) || prefs.getPrefInt(FPref.UI_MATCHES_PER_GAME) == games) {
             return false;
         }
         prefs.setPref(FPref.UI_MATCHES_PER_GAME, String.valueOf(games));

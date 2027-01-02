@@ -27,6 +27,7 @@ import forge.util.Localizer;
 import forge.web.WebGuiBase;
 import forge.web.WebSession;
 import forge.web.WebSession.Event;
+import forge.web.WebSession.Gauntlets;
 import forge.web.WebSession.Setup;
 import forge.web.WebSession.Stage;
 import forge.web.WebSession.Tourney;
@@ -48,6 +49,7 @@ import forge.web.protocol.FromBrowser.TourneyMatch;
 import forge.web.protocol.FromBrowser.TourneyRename;
 import forge.web.protocol.FromBrowser.TourneyStart;
 import forge.web.protocol.ToBrowser.PoolRun;
+import forge.web.protocol.ToBrowser.TourneyGauntlet;
 import forge.web.protocol.ToBrowser.TourneyMessage;
 import forge.web.protocol.ToBrowser.TourneySave;
 import forge.web.protocol.ToBrowser.TourneySaves;
@@ -60,7 +62,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
 
-/** One session's tournament against the computer: a saved pool's decks, or the AI seats at a table. Its {@link TournamentRunner} runs the matches. */
+/** One session's tournament against the computer: a saved pool's decks, the AI seats at a table, or a gauntlet. Its {@link TournamentRunner} runs the matches. */
 public final class TournamentSession implements IHasForgeLog {
     /** The player's entrant, and the player's seat. */
     private static final int PLAYER = 0;
@@ -115,12 +117,14 @@ public final class TournamentSession implements IHasForgeLog {
         };
     }
 
-    /** An open tournament and the file it saves to. back is the page its matches return to: a table's tournament page, or a pool's page. */
+    /** An open tournament and the file it saves to. back is the page its matches return to: a table's tournament page, a pool's page, or a gauntlet's. */
     private final class Open implements TournamentRunner.Host {
         private final String id;
         private final Stage back;
         private final File file;
         private final TournamentRunner runner;
+        /** Null unless it is a gauntlet from the gauntlets page. */
+        private TourneyGauntlet gauntlet;
         /** The player's deck as last edited, while the tournament does not allow it. Otherwise null, and the tournament has the edited deck. */
         private volatile Deck refused;
         /** Whether a match is on screen. One that did not start is not a match the player left. */
@@ -260,7 +264,7 @@ public final class TournamentSession implements IHasForgeLog {
     }
 
     /** Whether a match of the open tournament is on screen, so it cannot be left for another. */
-    private boolean inMatch() {
+    public boolean inMatch() {
         final Open now = open;
         return now != null && now.runner.onScreen() != null;
     }
@@ -359,6 +363,13 @@ public final class TournamentSession implements IHasForgeLog {
         });
     }
 
+    /** Opens a gauntlet's run. Runs on the host UI thread. */
+    public void openGauntlet(final Gauntlets page, final TournamentField field, final File save, final TourneyGauntlet gauntlet) {
+        final Open next = new Open(field, page, TournamentSaves.newId(), save);
+        next.gauntlet = gauntlet;
+        begin(next);
+    }
+
     /** Opens a tournament in place of the open one, which stays saved. */
     private void begin(final Open next) {
         final Open was = open;
@@ -436,8 +447,8 @@ public final class TournamentSession implements IHasForgeLog {
         return group == null ? null : group.getHumanDeck();
     }
 
-    /** Leaves the tournament. A table's stays saved and the table is set up again. A pool's is ended, and its save deleted. */
-    private void end() {
+    /** Leaves the tournament. A table's stays saved and the table is set up again. A pool's is ended, and its save deleted. A gauntlet's stays saved. */
+    public void end() {
         final Open now = open;
         if (now == null || inMatch()) {
             return;
@@ -447,7 +458,7 @@ public final class TournamentSession implements IHasForgeLog {
         send();
         if (now.back instanceof Tourney table) {
             session.tourneyToTable(table);
-        } else {
+        } else if (now.back instanceof Event) {
             now.delete();
             tellPools();
         }
@@ -515,7 +526,7 @@ public final class TournamentSession implements IHasForgeLog {
         final Open now = open;
         final Event pool = now != null && now.back instanceof Event e ? e : null;
         return new TourneyMessage(now == null ? null : new TourneyState(now.id, pool == null ? null : pool.kind(), pool == null ? null : pool.pool(),
-                now.runner.view(), now.runner.onScreen() != null, now.runner.field().player(PLAYER).avatar()));
+                now.runner.view(), now.runner.onScreen() != null, now.runner.field().player(PLAYER).avatar(), now.gauntlet));
     }
 
     // Synchronized so that an older state cannot reach the browser after a newer one

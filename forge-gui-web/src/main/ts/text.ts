@@ -46,6 +46,13 @@ export function shortDay(iso?: string): string {
   return (iso ? new Date(y, m - 1, d) : new Date()).toLocaleDateString(language, { day: 'numeric', month: 'short' });
 }
 
+/** A year, a month or a day in Forge's language, such as "October 2021". date is yyyy, yyyy-mm or yyyy-mm-dd. Any other text is returned as it is. */
+export function longDate(date: string): string {
+  const [y, m, d] = date.split('-').map(Number);
+  const day = new Date(y, (m ?? 1) - 1, d ?? 1);
+  return isNaN(day.getTime()) ? date : day.toLocaleDateString(language, { year: 'numeric', month: m ? 'long' : undefined, day: d ? 'numeric' : undefined });
+}
+
 /** The text for a key, with {0}, {1}… filled from the arguments as Forge's Localizer fills them. */
 export function t(key: TextKey, ...args: Arg[]): string {
   return pieces(key, args).join('');

@@ -1,0 +1,5 @@
+[metadata]
+Name=Modern Metagame
+Description=Ranked decks from weakest to strongest.
+Format=Modern
+Date=2021-10

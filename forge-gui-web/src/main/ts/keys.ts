@@ -7,7 +7,7 @@ import type { UiState } from './ui';
 export type KeyCommand =
   | 'closeOptions' | 'closeConcede' | 'closeGameMenu' | 'closeVolume' | 'closeHandSettings' | 'closeStackMenu' | 'closeStops' | 'closeZones' | 'closePicker' | 'declineHostChoice'
   | 'ok' | 'cancel' | 'nextFace' | 'cardText' | 'startMatch'
-  | 'closeCardMenu' | `pickCardMenu${Digit}` | `pickChoice${Digit}` | 'continueScene' | 'castWithoutCost' | 'castWithCost' | 'closeShown' | 'confirmRequest' | 'foldRequest' | 'unfoldRequest' | 'editorUndo' | 'closeImporter' | 'closeBrowse' | 'back'
+  | 'closeCardMenu' | `pickCardMenu${Digit}` | `pickChoice${Digit}` | 'continueScene' | 'castWithoutCost' | 'castWithCost' | 'closeShown' | 'confirmRequest' | 'foldRequest' | 'unfoldRequest' | 'editorUndo' | 'closeImporter' | 'closeBrowse' | 'closeGauntletDeck' | 'back'
   | ShortcutCommand;
 
 /** What each of Forge's shortcut preferences does on the web. Alpha strike is a prompt button, so it is handled with the prompt's keys. */
@@ -152,6 +152,9 @@ export function keyCommand(press: KeyPress, model: Model, ui: UiState, keys: Key
     }
     if (ui.browse && !model.editor) {
       return escape ? 'closeBrowse' : null;
+    }
+    if (model.screen === 'gauntlets' && ui.gauntletDeck) {
+      return escape ? 'closeGauntletDeck' : null;
     }
     if (model.screen === 'setup' && ui.picker) {
       return escape ? 'closePicker' : null;

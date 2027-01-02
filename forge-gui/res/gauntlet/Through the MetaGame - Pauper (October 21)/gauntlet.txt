@@ -1,0 +1,5 @@
+[metadata]
+Name=Pauper Metagame
+Description=Ranked decks from weakest to strongest.
+Format=Pauper
+Date=2021-10

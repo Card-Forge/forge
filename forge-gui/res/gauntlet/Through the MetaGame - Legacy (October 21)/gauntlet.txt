@@ -1,0 +1,5 @@
+[metadata]
+Name=Legacy Metagame
+Description=Ranked decks from weakest to strongest.
+Format=Legacy
+Date=2021-10

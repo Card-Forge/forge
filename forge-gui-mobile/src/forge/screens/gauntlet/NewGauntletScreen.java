@@ -174,8 +174,9 @@ public class NewGauntletScreen extends LaunchScreen {
             FDeckChooser.promptForDeck(Forge.getLocalizer().getMessage("lblSelectYourDeck"), contest.isCommander() ? GameType.CommanderGauntlet : GameType.Gauntlet, false, userDeck -> {
                 if (userDeck == null) { return; }
 
-                //create copy of contest to use as gauntlet
-                launchGauntlet(GauntletIO.freeName(contest.getName()), contest.getDecks(), contest.isCommander(), userDeck);
+                if (GauntletRun.canStart()) {
+                    GauntletRun.start(GauntletIO.startContest(contest, userDeck));
+                }
             });
         });
     }

@@ -9,6 +9,7 @@ import forge.gamemodes.quest.QuestWinLoseController;
 import forge.model.FModel;
 import forge.player.GamePlayerUtil;
 import forge.web.campaign.Campaign;
+import forge.web.deck.DeckFacts;
 import forge.web.protocol.CampaignProtocol.CampaignResult;
 import forge.web.protocol.CampaignProtocol.ResultButton;
 import forge.web.protocol.CampaignProtocol.RewardStep;
@@ -34,7 +35,7 @@ final class QuestBattle implements QuestMatch {
         quest.getDuelsManager().randomizeOpponents();
         quest.setCurrentEvent(event);
         quest.save();
-        final String face = QuestPages.cover(event.getEventDeck());
+        final String face = DeckFacts.cover(event.getEventDeck());
         host.startMatch(QuestGame.MODE, quest.getName(), () -> {
             final PreparedMatch match = QuestUtil.prepareMatch();
             match.players().get(1).getPlayer().setAvatarCardImageKey(face);

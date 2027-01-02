@@ -44,7 +44,7 @@ public class ContestGauntletLister extends JPanel {
         this.removeAll();
         final List<RowPanel> tempRows = new ArrayList<>();
         final List<Gauntlet> sorted = new ArrayList<>(gd0);
-        sorted.sort(Comparator.comparing(Gauntlet::getName));
+        sorted.sort(Comparator.comparing(Gauntlet::getTitle));
 
         // Title row
         // Note: careful with the widths of the rows here;
@@ -63,7 +63,7 @@ public class ContestGauntletLister extends JPanel {
         RowPanel row;
         String name;
         for (final Gauntlet gd : sorted) {
-            name = gd.getName();
+            name = gd.getDatedTitle();
 
             row = new RowPanel(gd);
             row.setToolTipText(name);

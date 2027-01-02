@@ -20,10 +20,12 @@ import forge.deck.Deck;
 import forge.deck.DeckSection;
 import forge.deck.io.DeckFileHeader;
 import forge.deck.io.DeckSerializer;
+import forge.gamemodes.gauntlet.Gauntlet.Details;
 import forge.gamemodes.quest.QuestUtil;
 import forge.gamemodes.tournament.TournamentField;
 import forge.gamemodes.tournament.TournamentSaves;
 import forge.localinstance.properties.ForgeConstants;
+import forge.player.GamePlayerUtil;
 import forge.util.FileSection;
 import forge.util.FileUtil;
 import forge.util.IHasForgeLog;
@@ -40,8 +42,12 @@ public class GauntletIO implements IHasForgeLog {
     public static final String PREFIX_COMMANDER = "Commander_";
 
     private static final String SUFFIX_DECK = ".dck";
+    private static final String SUFFIX_COMPLETE = ".complete";
+    private static final String DETAILS = "gauntlet.txt";
     private static final Pattern DECK_NUMBER = Pattern.compile("^(\\d{1,9})(?!\\d)");
     private static final int MAX_DECK_FILE_NAME = 100;
+    /** What a name read from a file can have but a file's or folder's name cannot, including dots that would hide a folder. */
+    private static final Pattern UNUSABLE = Pattern.compile("^\\.+|[\\\\/:*?\"<>|\\p{Cntrl}]");
 
     /** The player's gauntlets. A run found already over is settled first. */
     public static List<Gauntlet> list() {
@@ -54,13 +60,15 @@ public class GauntletIO implements IHasForgeLog {
         return out;
     }
 
-    /** The contests shipped with Forge and the player's own. One of the player's replaces a shipped one with the same name. */
+    /** The contests shipped with Forge and the player's own, by title. One of the player's replaces a shipped one with the same folder name. */
     public static List<Gauntlet> contests() {
         final Map<String, Gauntlet> contests = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         for (final String dir : List.of(ForgeConstants.GAUNTLET_DIR, ForgeConstants.USER_CUSTOM_GAUNTLET_DIR)) {
             readAll(new File(dir)).forEach(g -> contests.put(g.getName(), g));
         }
-        return new ArrayList<>(contests.values());
+        final List<Gauntlet> out = new ArrayList<>(contests.values());
+        out.sort(Comparator.comparing(Gauntlet::getTitle, String.CASE_INSENSITIVE_ORDER));
+        return out;
     }
 
     private static List<Gauntlet> readAll(final File dir) {
@@ -104,11 +112,19 @@ public class GauntletIO implements IHasForgeLog {
         final TournamentField run = TournamentSaves.load(TournamentSaves.poolSave(folder));
         if (decks.isEmpty() && run != null) {
             // The run has its own copies
-            for (int seat = 1; seat < run.tournament().view().entrants().size(); seat++) {
-                decks.add(run.deck(seat));
-            }
+            decks.addAll(Gauntlet.opponents(run));
         }
-        return decks.isEmpty() ? null : new Gauntlet(folder, decks, run);
+        return decks.isEmpty() ? null : new Gauntlet(folder, details(folder), decks, run);
+    }
+
+    private static Details details(final File folder) {
+        final File file = new File(folder, DETAILS);
+        try {
+            return file.isFile() ? Details.parse(FileUtil.readFile(file)) : Details.NONE;
+        } catch (final RuntimeException ex) {
+            guiLog.warn(ex, "Gauntlet details {} could not be read", file);
+            return Details.NONE;
+        }
     }
 
     private static int deckNumber(final File f) {
@@ -118,15 +134,28 @@ public class GauntletIO implements IHasForgeLog {
 
     /** Makes one of the player's gauntlets, in place of any with the same name. userDeck is null if they have still to choose it. */
     public static Gauntlet create(final String name, final List<Deck> decks, final boolean commander, final Deck userDeck) {
+        final File old = find(userDir(), name);
+        // Its decks can have changed, so it is no longer a run of its contest
+        return create(name, old == null ? Details.NONE : details(old).started(null), decks, commander, userDeck);
+    }
+
+    /** Copies a contest into the player's gauntlets, to be played with userDeck, or null if they have still to choose it. */
+    public static Gauntlet startContest(final Gauntlet contest, final Deck userDeck) {
+        final String name = UNUSABLE.matcher(contest.getTitle()).replaceAll("").trim();
+        return create(freeName(name.isEmpty() ? contest.getName() : name), contest.getDetails().started(contest.getName()), contest.getDecks(),
+                contest.isCommander(), userDeck);
+    }
+
+    private static Gauntlet create(final String name, final Details details, final List<Deck> decks, final boolean commander, final Deck userDeck) {
         try {
-            return write(userDir(), name, decks, commander, userDeck, 0, 0);
+            return write(userDir(), name, details, decks, commander, userDeck, 0, 0);
         } catch (final IOException ex) {
             throw new UncheckedIOException(ex);
         }
     }
 
     /** lastPlayed dates the run, or is 0 for now. */
-    static Gauntlet write(final File dir, final String name, final List<Deck> decks, final boolean commander, final Deck userDeck,
+    static Gauntlet write(final File dir, final String name, final Details details, final List<Deck> decks, final boolean commander, final Deck userDeck,
             final int wins, final long lastPlayed) throws IOException {
         // A crash part-way through must not leave half a gauntlet under its real name
         final File temp = new File(dir, "." + name + ".tmp");
@@ -142,9 +171,12 @@ public class GauntletIO implements IHasForgeLog {
             written.add(deck);
             FileUtil.replaceFile(new File(temp, deckFileName(written.size(), deck)), String.join("\n", DeckSerializer.serializeDeck(deck)));
         }
-        final Gauntlet gauntlet = new Gauntlet(temp, written, null);
+        if (!details.equals(Details.NONE)) {
+            FileUtil.replaceFile(new File(temp, DETAILS), String.join("\n", details.lines()));
+        }
+        final Gauntlet gauntlet = new Gauntlet(temp, details, written, null);
         if (userDeck != null) {
-            gauntlet.newRun(userDeck, wins);
+            gauntlet.newRun(userDeck, GamePlayerUtil.getGuiPlayer().getIdentity(), wins);
             if (lastPlayed > 0) {
                 TournamentSaves.poolSave(temp).setLastModified(lastPlayed);
             }
@@ -164,7 +196,7 @@ public class GauntletIO implements IHasForgeLog {
     }
 
     private static String deckFileName(final int number, final Deck deck) {
-        final String name = deck.getName().replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "").trim();
+        final String name = UNUSABLE.matcher(deck.getName()).replaceAll("").trim();
         return String.format(Locale.ROOT, "%02d %s", number, StringUtils.left(name, MAX_DECK_FILE_NAME)).trim() + SUFFIX_DECK;
     }
 
@@ -193,6 +225,23 @@ public class GauntletIO implements IHasForgeLog {
             throw new UncheckedIOException(ex);
         }
         gauntlet.setFolder(folder);
+    }
+
+    /** Whether the player has won a run of this contest. */
+    public static boolean isCompleted(final Gauntlet contest) {
+        return completion(contest.getName()).isFile();
+    }
+
+    static void complete(final String contestFolder) {
+        try {
+            FileUtil.writeFile(completion(contestFolder), "");
+        } catch (final RuntimeException ex) {
+            guiLog.warn(ex, "Gauntlet contest {} could not be recorded as completed", contestFolder);
+        }
+    }
+
+    private static File completion(final String contestFolder) {
+        return new File(userDir(), contestFolder + SUFFIX_COMPLETE);
     }
 
     public static void delete(final Gauntlet gauntlet) {

@@ -8,6 +8,7 @@ import forge.card.DraftOptions.DoublePick;
 import forge.deck.CommanderBracketCalculator;
 import forge.deck.CommanderOptions;
 import forge.deck.DeckSection;
+import forge.deck.DeckType;
 import forge.game.GameEntityView;
 import forge.game.GameFormat.FormatType;
 import forge.game.GameLogEntry;
@@ -46,8 +47,8 @@ public final class ToBrowser {
     public record Ref(int ref) {
     }
 
-    /** The page the browser shows: the start page, a seat being taken, match setup, the Limited pages, a campaign page, a table's tournament, the puzzles, or a match. */
-    public enum Screen { menu, opening, setup, event, campaign, tourney, puzzles, playing }
+    /** The page the browser shows: the start page, a seat being taken, match setup, the Limited pages, a campaign page, a table's tournament, the puzzles, the gauntlets, or a match. */
+    public enum Screen { menu, opening, setup, event, campaign, tourney, puzzles, gauntlets, playing }
 
     /**
      * eventKind is set on the event screen, and campaign on the campaign screen.
@@ -97,7 +98,7 @@ public final class ToBrowser {
     }
 
     @Message("decks")
-    public record Decks(List<DeckSummary> decks, @Nullable String cardPool, @Nullable DeckGenOptions deckGen) {
+    public record Decks(GameType format, List<DeckSummary> decks, @Nullable String cardPool, @Nullable DeckGenOptions deckGen) {
     }
 
     /** How the host's generators build their decks, as desktop's lobby sets it. Sent only to the host, because these are the host's preferences. */
@@ -756,9 +757,11 @@ public final class ToBrowser {
 
     /**
      * kind and pool name the saved pool the tournament is played with, and are null when it was started from a table. inMatch is true
-     * while one of its matches is open, the player's own or one they watch. avatar is the player's.
+     * while one of its matches is open, the player's own or one they watch. avatar is the player's. gauntlet is set only for a gauntlet from
+     * the gauntlets page.
      */
-    public record TourneyState(String id, @Nullable EventFormat kind, @Nullable String pool, TournamentView view, boolean inMatch, int avatar) {
+    public record TourneyState(String id, @Nullable EventFormat kind, @Nullable String pool, TournamentView view, boolean inMatch, int avatar,
+            @Nullable TourneyGauntlet gauntlet) {
     }
 
     /** A structure, the rounds a field plays it in, and why the field cannot play it, or null. */
@@ -800,6 +803,26 @@ public final class ToBrowser {
     /** Every puzzle, those for the newest set first. */
     @Message("puzzles")
     public record PuzzleList(List<PuzzleRow> puzzles) {
+    }
+
+    /**
+     * A contest or one of the player's gauntlets. id is its folder's name. art is a card's image key. date is a year, a month or a day, as in
+     * 2021-10. wins, deck and colors are the player's run, and a gauntlet with no run has no deck. completed is only for contests.
+     */
+    public record GauntletRow(String id, String name, @Nullable String description, @Nullable String format, @Nullable String date, @Nullable String art,
+            List<String> opponents, boolean commander, boolean completed, int wins, @Nullable String deck, @Nullable String colors) {
+    }
+
+    @Message("gauntlets")
+    public record GauntletList(List<GauntletRow> saved, List<GauntletRow> contests, List<DeckType> quickTypes, List<DeckType> commanderTypes) {
+    }
+
+    /** What a gauntlet's tournament does not say: its name, the player's deck, and the opponents' decks in the order they are played. */
+    public record TourneyGauntlet(String name, @Nullable String description, @Nullable String date, boolean commander, String deck, String colors, List<GauntletOpponent> opponents) {
+    }
+
+    /** An opponent's deck. art is a card's image key. */
+    public record GauntletOpponent(String name, @Nullable String art) {
     }
 
     /** Every message record. The TypeScript is generated from these. */

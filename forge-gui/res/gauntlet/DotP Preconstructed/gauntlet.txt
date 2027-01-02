@@ -1,0 +1,3 @@
+[metadata]
+Name=Duels of the Planeswalkers
+Description=Planeswalker and legend decks from the games.

@@ -20,6 +20,7 @@ import { confirmShown } from './match/questionparts';
 import { renderMatch, renderSky, resetTable } from './match/board';
 import { resetZoom } from './match/boardzoom';
 import { startTable } from './lobby/lobby';
+import { followRename } from './gauntlets';
 import { arriveAtMatch } from './match/matchentry';
 import { renderPrompt, flash, pressPromptButton } from './match/prompt';
 import { appendLog, clearLog, initLog, logTints } from './match/log';
@@ -147,6 +148,26 @@ const actions = {
     model.error = null;
     wire.tourneyStart(pool);
   },
+  gauntletStart: (contest, deck) => {
+    model.error = null;
+    wire.gauntletStart(contest, deck);
+  },
+  gauntletQuick: (commander, opponents, types, games, deck) => {
+    model.error = null;
+    wire.gauntletQuick(commander, opponents, types, games, deck);
+  },
+  gauntletPlay: (name, deck) => {
+    model.error = null;
+    wire.gauntletPlay(name, deck);
+  },
+  gauntletRename: (name, to) => {
+    model.error = null;
+    wire.gauntletRename(name, to);
+  },
+  gauntletDelete: name => {
+    model.error = null;
+    wire.gauntletDelete(name);
+  },
   dismissError: () => {
     model.error = null;
     schedule();
@@ -240,6 +261,7 @@ function runKey(command: KeyCommand): void {
     case 'closePicker': changeUi(u => { u.picker = null; }); break;
     case 'closeImporter': changeUi(u => { u.importer = null; }); break;
     case 'closeBrowse': changeUi(u => { u.browse = null; }); break;
+    case 'closeGauntletDeck': changeUi(u => { u.gauntletDeck = null; }); break;
     // An open dialog or popup hears the same press and closes itself, so the page stays where it is
     case 'back': if (!ui.volumeOpen && !covered()) goBack(); break;
     case 'continueScene': if (!covered()) pressScene(null); break;
@@ -367,7 +389,15 @@ function apply(msg: ServerMessage): void {
     case 'limitedPools': model.limitedPools = msg; break;
     case 'puzzles': model.puzzles = msg.puzzles; break;
     case 'puzzle': model.puzzle = msg; break;
-    case 'tourney': model.tourney = msg.tourney ?? null; break;
+    case 'gauntlets':
+      followRename(model.gauntlets, msg);
+      model.gauntlets = msg;
+      break;
+    case 'tourney':
+      model.tourney = msg.tourney ?? null;
+      // The open run changes the list, so it is read again when the player returns to it
+      if (model.tourney?.gauntlet) model.gauntlets = null;
+      break;
     case 'tourneySaves': model.tourneySaves = msg.saves; break;
     case 'draft':
       model.draft = msg;
@@ -381,6 +411,7 @@ function apply(msg: ServerMessage): void {
       break;
     case 'decks':
       model.decks = msg.decks;
+      model.decksFormat = msg.format;
       model.deckCardPool = msg.cardPool ?? null;
       model.deckGen = msg.deckGen ?? null;
       break;

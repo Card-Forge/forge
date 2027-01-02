@@ -26,6 +26,7 @@ import forge.web.campaign.rogue.RogueGame;
 import forge.web.deck.CardCatalog;
 import forge.web.deck.DeckCatalog;
 import forge.web.deck.DeckWorkspace;
+import forge.web.gauntlet.GauntletSession;
 import forge.web.images.SkinSprites;
 import forge.web.limited.Draft;
 import forge.web.limited.DraftOwner;
@@ -172,6 +173,7 @@ public final class WebSession implements IHasForgeLog {
     private final OfflineLimited limited;
     private final TournamentSession tournament;
     private final PuzzleSession puzzles;
+    private final GauntletSession gauntlets;
     private final EventSeat eventSeat;
     private final TableCommands table;
     private final CampaignSession campaigns;
@@ -185,7 +187,7 @@ public final class WebSession implements IHasForgeLog {
     private volatile long leftAt;
 
     /** Where the browser is. Each stage holds only what exists at that stage. */
-    public sealed interface Stage permits Menu, Opening, Setup, Event, InCampaign, Tourney, Puzzles, Playing { }
+    public sealed interface Stage permits Menu, Opening, Setup, Event, InCampaign, Tourney, Puzzles, Gauntlets, Playing { }
 
     /** The start page. For a guest, this is waiting for the host to open a game. */
     public record Menu() implements Stage { }
@@ -216,7 +218,10 @@ public final class WebSession implements IHasForgeLog {
     /** The list of puzzles. */
     public record Puzzles() implements Stage { }
 
-    /** In a match, playing it or watching the computer play it. back is where leaving returns to: a pool, a campaign, a tournament, the puzzles, or null for the table. */
+    /** The list of gauntlets, or the open one's page. open is its name, or null. */
+    public record Gauntlets(String open) implements Stage { }
+
+    /** In a match, playing it or watching the computer play it. back is where leaving returns to: a pool, a campaign, a tournament, the puzzles, a gauntlet, or null for the table. */
     public record Playing(WebGuiGame gui, boolean invited, boolean spectating, Stage back) implements Stage { }
 
     /** This session's name in the log. */
@@ -241,6 +246,7 @@ public final class WebSession implements IHasForgeLog {
         this.tournament = new TournamentSession(this, ui, lobby, decks, local);
         this.limited = new OfflineLimited(this, ui, lobby, decks, local, tournament);
         this.puzzles = new PuzzleSession(this, ui, local);
+        this.gauntlets = new GauntletSession(this, ui, lobby, decks, tournament);
         this.eventSeat = new EventSeat(this, ui, lobby, decks, local, sessions::hostLobby, sessions::seatsChanged);
         this.table = new TableCommands(this, lobby, decks, limited, ui, sessions);
         modes.put("planarconquest", new ConquestGame());
@@ -288,7 +294,8 @@ public final class WebSession implements IHasForgeLog {
     /** Whether this session is holding a game open. This keeps the host's seat reserved. */
     boolean hasGame() {
         final Stage now = stage;
-        return now instanceof Setup || now instanceof Event || now instanceof InCampaign || now instanceof Tourney || now instanceof Puzzles || now instanceof Playing;
+        return now instanceof Setup || now instanceof Event || now instanceof InCampaign || now instanceof Tourney || now instanceof Puzzles
+                || now instanceof Gauntlets || now instanceof Playing;
     }
 
     /** Moves to the next stage only if the browser is still at the stage the caller saw. The old GUI is closed unless the new stage keeps it. */
@@ -444,6 +451,11 @@ public final class WebSession implements IHasForgeLog {
             tournament.resend(channel);
         } else if (now instanceof Puzzles) {
             puzzles.sendList(channel);
+        } else if (now instanceof Gauntlets g) {
+            tournament.resend(channel);
+            if (g.open() == null) {
+                gauntlets.sendList(channel);
+            }
         } else if (now instanceof Event) {
             limited.sendLimited(channel);
             limited.resendDraft(channel);
@@ -484,7 +496,8 @@ public final class WebSession implements IHasForgeLog {
         } else if (COMMANDS.run(this, channel, command) || TableCommands.COMMANDS.run(table, channel, command)
                 || OfflineLimited.COMMANDS.run(limited, channel, command)
                 || TournamentSession.COMMANDS.run(tournament, channel, command)
-                || PuzzleSession.COMMANDS.run(puzzles, channel, command)) {
+                || PuzzleSession.COMMANDS.run(puzzles, channel, command)
+                || GauntletSession.COMMANDS.run(gauntlets, channel, command)) {
             return;
         } else if (DeckWorkspace.COMMANDS.handles(command)) {
             deckCommand(channel, command);
@@ -857,6 +870,9 @@ public final class WebSession implements IHasForgeLog {
         if (stage instanceof Puzzles) {
             return Screen.puzzles;
         }
+        if (stage instanceof Gauntlets) {
+            return Screen.gauntlets;
+        }
         return stage instanceof Playing ? Screen.playing : Screen.menu;
     }
 
@@ -973,7 +989,7 @@ public final class WebSession implements IHasForgeLog {
         }
     }
 
-    /** Leaves the match: to the pool, campaign, tournament or puzzles it came from, to a new table of the same kind for the host, or to the menu for a guest. */
+    /** Leaves the match: to the pool, campaign, tournament, puzzles or gauntlet it came from, to a new table of the same kind for the host, or to the menu for a guest. */
     public void leave(final String choice) {
         final Stage from = stage;
         if (!(from instanceof Playing playing)) {
@@ -989,7 +1005,7 @@ public final class WebSession implements IHasForgeLog {
             if (playing.back() instanceof InCampaign c) {
                 campaigns.left(playing, c, choice);
             } else if (move(from, playing.back()) && b != null) {
-                if (playing.back() instanceof Tourney) {
+                if (playing.back() instanceof Tourney || playing.back() instanceof Gauntlets) {
                     tournament.resend(b);
                 } else if (playing.back() instanceof Puzzles) {
                     puzzles.sendList(b);
