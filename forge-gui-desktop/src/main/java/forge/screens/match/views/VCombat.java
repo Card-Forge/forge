@@ -110,10 +110,11 @@ public class VCombat implements IVDoc<CCombat> {
     //========= Observer update methods
 
     public void updateCombat(final int cntAttackers, final String desc) {
+        tab.setText(cntAttackers > 0 ? (Localizer.getInstance().getMessage("lblCombatTab") + " : " + cntAttackers) : Localizer.getInstance().getMessage("lblCombatTab"));
+
         // No need to update this unless it's showing
         if (parentCell == null || !this.equals(parentCell.getSelected())) { return; }
 
-        tab.setText(cntAttackers > 0 ? (Localizer.getInstance().getMessage("lblCombatTab") + " : " + cntAttackers) : Localizer.getInstance().getMessage("lblCombatTab"));
         tar.setText(desc);
     }
 }
