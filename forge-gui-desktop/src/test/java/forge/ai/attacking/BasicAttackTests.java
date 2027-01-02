@@ -181,4 +181,82 @@ public class BasicAttackTests extends SimulationTest {
         AbilityUtils.resolve(pumpYou);
         AssertJUnit.assertFalse(AiAttackController.isDamageProtected(opp, bear));
     }
+
+    @Test
+    public void attackTheOpponentThatCanBeKilled() {
+        Game game = initAndCreateThreePlayerGame();
+        Player attacker = game.getPlayers().get(1);
+        Player threat = game.getPlayers().get(0);
+        Player open = game.getPlayers().get(2);
+        attacker.setTeam(0);
+        threat.setTeam(1);
+        open.setTeam(2);
+
+        // the big board makes this opponent the preferred target, but its blockers keep it alive
+        addCards("Craw Wurm", 4, threat);
+        // no blockers and less life than the attacker's power
+        open.setLife(5, null);
+        Card wurm = addCard("Craw Wurm", attacker);
+        wurm.setSickness(false);
+
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, attacker);
+        game.getAction().checkStateEffects(true);
+
+        Combat combat = new Combat(attacker);
+        new AiAttackController(attacker).declareAttackers(combat);
+        AssertJUnit.assertEquals(open, combat.getDefenderPlayerByAttacker(wurm));
+    }
+
+    @Test
+    public void singleAttackerCheckStaysSingle() {
+        Game game = initAndCreateThreePlayerGame();
+        Player attacker = game.getPlayers().get(1);
+        Player threat = game.getPlayers().get(0);
+        Player other = game.getPlayers().get(2);
+        attacker.setTeam(0);
+        threat.setTeam(1);
+        other.setTeam(2);
+
+        // nobody can be killed, so the preferred opponent stays
+        addCards("Craw Wurm", 4, threat);
+        Card bear = addCard("Grizzly Bears", attacker);
+        bear.setSickness(false);
+        Card wurm = addCard("Craw Wurm", attacker);
+        wurm.setSickness(false);
+
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, attacker);
+        game.getAction().checkStateEffects(true);
+
+        // judging only the bear must not send the wurm too
+        Combat combat = new Combat(attacker);
+        new AiAttackController(attacker, bear).declareAttackers(combat);
+        AssertJUnit.assertFalse(combat.isAttacking(wurm));
+    }
+
+    @Test
+    public void removedBlockerStaysRemoved() {
+        Game game = initAndCreateThreePlayerGame();
+        Player attacker = game.getPlayers().get(1);
+        Player threat = game.getPlayers().get(0);
+        Player low = game.getPlayers().get(2);
+        attacker.setTeam(0);
+        threat.setTeam(1);
+        low.setTeam(2);
+
+        addCards("Craw Wurm", 4, threat);
+        low.setLife(5, null);
+        Card lowBlocker = addCard("Craw Wurm", low);
+        Card wurm = addCard("Craw Wurm", attacker);
+        wurm.setSickness(false);
+
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, attacker);
+        game.getAction().checkStateEffects(true);
+
+        // planning as if the low-life opponent's only blocker were removed, that opponent can be killed
+        AiAttackController aiAtk = new AiAttackController(attacker);
+        aiAtk.removeBlocker(lowBlocker);
+        Combat combat = new Combat(attacker);
+        aiAtk.declareAttackers(combat);
+        AssertJUnit.assertEquals(low, combat.getDefenderPlayerByAttacker(wurm));
+    }
 }
