@@ -12,10 +12,13 @@ import forge.game.spellability.OptionalCostValue;
 import forge.game.spellability.SpellAbility;
 import forge.game.zone.Zone;
 import forge.game.zone.ZoneType;
+import forge.util.MyRandom;
 import org.testng.AssertJUnit;
 import org.testng.annotations.Test;
 
 import java.util.List;
+import java.util.Random;
+import java.util.stream.Collectors;
 
 public class AIIntegrationTests extends AITest {
     @Test
@@ -140,6 +143,91 @@ public class AIIntegrationTests extends AITest {
 
         AssertJUnit.assertEquals(AiPlayDecision.WillPlay, decision);
         AssertJUnit.assertEquals("AI should choose both available modes", 2, sa.getChosenList().size());
+    }
+
+    @Test
+    public void testMassExileHeldWhenAheadOfEachOpponent() {
+        Game game = initAndCreateThreePlayerGame();
+        Player p = game.getPlayers().get(1);
+        addCards("Serra Angel", 4, p);
+        addCards("Sol Ring", 3, p);
+        for (Player opponent : p.getOpponents()) {
+            addCards("Serra Angel", 3, opponent);
+            addCards("Sol Ring", 2, opponent);
+        }
+
+        SpellAbility sa = addCardToZone("Farewell", p, ZoneType.Hand).getFirstSpellAbility();
+        sa.setActivatingPlayer(p);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, p);
+
+        AssertJUnit.assertEquals(AiPlayDecision.CantPlayAi, ((PlayerControllerAi) p.getController()).getAi().canPlaySa(sa));
+    }
+
+    @Test
+    public void testMassBounceOnEnteringHeldWhenAheadOfEachOpponent() {
+        Game game = initAndCreateThreePlayerGame();
+        Player p = game.getPlayers().get(1);
+        addCards("Serra Angel", 4, p);
+        for (Player opponent : p.getOpponents()) {
+            addCards("Serra Angel", 3, opponent);
+        }
+
+        SpellAbility sa = addCardToZone("Kederekt Leviathan", p, ZoneType.Hand).getFirstSpellAbility();
+        sa.setActivatingPlayer(p);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, p);
+
+        AssertJUnit.assertEquals(AiPlayDecision.BadEtbEffects, ((PlayerControllerAi) p.getController()).getAi().canPlaySa(sa));
+    }
+
+    @Test
+    public void testMassExileCastForSmallGainsOnEveryOpponent() {
+        Game game = initAndCreateThreePlayerGame();
+        Player p = game.getPlayers().get(1);
+        addCard("Serra Angel", p);
+        for (Player opponent : p.getOpponents()) {
+            addCard("Serra Angel", opponent);
+            addCard("Grizzly Bears", opponent);
+        }
+
+        SpellAbility sa = addCardToZone("Final Judgment", p, ZoneType.Hand).getFirstSpellAbility();
+        sa.setActivatingPlayer(p);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, p);
+
+        Random previous = MyRandom.getRandom();
+        MyRandom.setRandom(new Random(1));
+        try {
+            AssertJUnit.assertEquals(AiPlayDecision.WillPlay, ((PlayerControllerAi) p.getController()).getAi().canPlaySa(sa));
+        } finally {
+            MyRandom.setRandom(previous);
+        }
+    }
+
+    @Test
+    public void testMassExileChoosesOnlyModesThatHurtAnOpponentMore() {
+        Game game = initAndCreateThreePlayerGame();
+        Player p = game.getPlayers().get(1);
+        addCard("Serra Angel", p);
+        addCards("Sol Ring", 4, p);
+        Player opponent = game.getPlayers().get(0);
+        addCards("Serra Angel", 6, opponent);
+        addCard("Sol Ring", opponent);
+        addCard("Exploration", opponent);
+
+        SpellAbility sa = addCardToZone("Farewell", p, ZoneType.Hand).getFirstSpellAbility();
+        sa.setActivatingPlayer(p);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, p);
+
+        Random previous = MyRandom.getRandom();
+        MyRandom.setRandom(new Random(0));
+        try {
+            AssertJUnit.assertEquals(AiPlayDecision.WillPlay, ((PlayerControllerAi) p.getController()).getAi().canPlaySa(sa));
+        } finally {
+            MyRandom.setRandom(previous);
+        }
+        List<String> exiled = sa.getChosenList().stream().map(mode -> mode.getParam("ChangeType")).collect(Collectors.toList());
+        AssertJUnit.assertTrue("AI should exile the opponent's better creatures", exiled.contains("Creature"));
+        AssertJUnit.assertTrue("AI should add a mode that costs it nothing", exiled.contains("Enchantment"));
+        AssertJUnit.assertFalse("AI should keep its own artifacts", exiled.contains("Artifact"));
     }
 
     @Test

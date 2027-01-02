@@ -3,6 +3,7 @@ package forge.ai.ability;
 import forge.ai.*;
 import forge.game.Game;
 import forge.game.ability.AbilityUtils;
+import forge.game.ability.ApiType;
 import forge.game.card.*;
 import forge.game.cost.Cost;
 import forge.game.phase.PhaseType;
@@ -17,6 +18,7 @@ import forge.util.MyRandom;
 
 import java.util.Collections;
 import java.util.Map;
+import java.util.function.ToIntFunction;
 
 public class ChangeZoneAllAi extends SpellAbilityAi {
 
@@ -167,6 +169,8 @@ public class ChangeZoneAllAi extends SpellAbilityAi {
                     return new AiAbilityDecision(0, AiPlayDecision.CantPlaySa);
                 }
                 computerType = new CardCollection();
+            } else {
+                computerType = AbilityUtils.filterListByType(ai.getYourTeam().getCardsIn(origin), sa.getParam("ChangeType"), sa);
             }
 
             int creatureEvalThreshold; // value difference (in evaluateCreatureList units)
@@ -179,8 +183,7 @@ public class ChangeZoneAllAi extends SpellAbilityAi {
                 nonCreatureEvalThreshold = AiProfileUtil.getIntProperty(ai, AiProps.BOUNCE_ALL_ELSEWHERE_NONCREAT_EVAL_DIFF);
             }
 
-            // mass zone change for creatures: if in dire danger, do it; otherwise, only do it if the opponent's
-            // creatures are better in value
+            // mass zone change for creatures: if in dire danger, do it
             if (CardLists.getNotType(oppType, "Creature").isEmpty() && CardLists.getNotType(computerType, "Creature").isEmpty()) {
                 if (game.getCombat() != null && ComputerUtilCombat.lifeInSeriousDanger(ai, game.getCombat())) {
                     if (game.getPhaseHandler().is(PhaseType.COMBAT_DECLARE_BLOCKERS)
@@ -190,12 +193,8 @@ public class ChangeZoneAllAi extends SpellAbilityAi {
                         return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
                     }
                 }
-                if ((ComputerUtilCard.evaluateCreatureList(computerType) + creatureEvalThreshold) >= ComputerUtilCard
-                        .evaluateCreatureList(oppType)) {
-                    return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
-                }
-            } else if ((ComputerUtilCard.evaluatePermanentList(computerType) + nonCreatureEvalThreshold) >= ComputerUtilCard
-                    .evaluatePermanentList(oppType)) {
+            }
+            if (!isWorthSweeping(ai, oppType, computerType, creatureEvalThreshold, nonCreatureEvalThreshold)) {
                 return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
             }
             if (game.getPhaseHandler().is(PhaseType.MAIN1, ai) && !aiLogic.equals("Main1")) {
@@ -266,6 +265,28 @@ public class ChangeZoneAllAi extends SpellAbilityAi {
         return result ? new AiAbilityDecision(100, AiPlayDecision.WillPlay) : new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
     }
 
+    /** Whether the AI's team gains enough on a single opposing team, or on all of them taken together, counting its own loss against each. */
+    private static boolean isWorthSweeping(final Player ai, final CardCollectionView oppType, final CardCollectionView teamType,
+            final int creatureThreshold, final int nonCreatureThreshold) {
+        final boolean onlyCreatures = CardLists.getNotType(oppType, "Creature").isEmpty() && CardLists.getNotType(teamType, "Creature").isEmpty();
+        final ToIntFunction<CardCollectionView> evaluator = onlyCreatures ? ComputerUtilCard::evaluateCreatureList : ComputerUtilCard::evaluatePermanentList;
+        final int threshold = onlyCreatures ? creatureThreshold : nonCreatureThreshold;
+
+        final int ownLoss = evaluator.applyAsInt(teamType);
+        int totalGain = 0;
+        final PlayerCollection opponents = ai.getOpponents();
+        while (!opponents.isEmpty()) {
+            final PlayerCollection opposingTeam = opponents.getFirst().getYourTeam();
+            opponents.removeAll(opposingTeam);
+            final int gain = evaluator.applyAsInt(CardLists.filterControlledBy(oppType, opposingTeam)) - ownLoss;
+            if (gain > threshold) {
+                return true;
+            }
+            totalGain += gain;
+        }
+        return totalGain > threshold;
+    }
+
     /**
      * <p>
      * changeZoneAllPlayDrawbackAI.
@@ -277,6 +298,19 @@ public class ChangeZoneAllAi extends SpellAbilityAi {
      */
     @Override
     public AiAbilityDecision chkDrawback(Player aiPlayer, SpellAbility sa) {
+        // an extra mode that CharmAi is still choosing costs nothing more, so any gain is enough
+        final SpellAbility root = sa.getRootAbility();
+        if (root.getApi() == ApiType.Charm && root.getChosenList() == null
+                && root.getAdditionalAbilityList("Choices").contains(sa) && !sa.usesTargeting()
+                && ZoneType.listValueOf(sa.getParam("Origin")).get(0) == ZoneType.Battlefield) {
+            final String type = sa.getParam("ChangeType");
+            if (!isWorthSweeping(aiPlayer,
+                    AbilityUtils.filterListByType(aiPlayer.getOpponents().getCardsIn(ZoneType.Battlefield), type, sa),
+                    AbilityUtils.filterListByType(aiPlayer.getYourTeam().getCardsIn(ZoneType.Battlefield), type, sa), 0, 0)) {
+                return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+            }
+        }
+
         // if putting cards from hand to library and parent is drawing cards
         // make sure this will actually do something:
 
@@ -347,11 +381,8 @@ public class ChangeZoneAllAi extends SpellAbilityAi {
             if (mandatory) {
                 return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
             }
-            if (CardLists.getNotType(humanType, "Creature").isEmpty() && CardLists.getNotType(computerType, "Creature").isEmpty()) {
-                if (ComputerUtilCard.evaluateCreatureList(computerType) >= ComputerUtilCard.evaluateCreatureList(humanType)) {
-                    return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
-                }
-            } else if (ComputerUtilCard.evaluatePermanentList(computerType) >= ComputerUtilCard.evaluatePermanentList(humanType)) {
+            final CardCollectionView teamType = AbilityUtils.filterListByType(ai.getYourTeam().getCardsIn(origin), sa.getParam("ChangeType"), sa);
+            if (!isWorthSweeping(ai, humanType, teamType, 0, 0)) {
                 return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
             }
         } else if (origin.equals(ZoneType.Graveyard)) {
